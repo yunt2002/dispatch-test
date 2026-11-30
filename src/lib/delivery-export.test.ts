@@ -96,6 +96,46 @@ describe("delivery excel export", () => {
     assert.deepEqual(plan, expected);
   });
 
+  it("내보낸 엑셀에 파렛트수량(PLT)과 용차비용 열이 함께 실린다", async () => {
+    const date = "2026-11-26";
+    const buffer = await buildDeliveryWorkbook(date, [
+      {
+        deliveryDate: date,
+        customerName: "씨앤엠 김해",
+        locationName: "김해",
+        productName: "CNM SBW",
+        quantity: 59400,
+        boxCount: 27,
+        palletCount: 1,
+        logistics: "용차",
+        notes: "주소: 김해시 상동로 504\n용차비: 200000",
+      },
+      {
+        deliveryDate: date,
+        customerName: "고려전자",
+        locationName: "충주",
+        productName: "자차 품목",
+        quantity: 100,
+        boxCount: 10,
+        palletCount: 2,
+        logistics: "1호 차량(4t)",
+      },
+    ]);
+    const workbook = await loadWorkbook(buffer);
+    const sheet = workbook.getWorksheet("26년 11월")!;
+    const headers = sheet.getRow(2).values as Array<string | null | undefined>;
+    assert.ok(headers.includes("용차비용"));
+    assert.ok(headers.includes("파렛트수량(PLT)"));
+    const rows = parseExcelDayRegisterRows(workbook, date);
+    assert.deepEqual(
+      rows.map((row) => [row.customerName, row.palletCount, row.charterFare, row.vehicleHint]),
+      [
+        ["고려전자", 2, null, "1호차"],
+        ["씨앤엠 김해", 1, 200000, "용차"],
+      ],
+    );
+  });
+
   it("writes one original-style sheet per month", async () => {
     const buffer = await buildAllSheetsWorkbook(
       [

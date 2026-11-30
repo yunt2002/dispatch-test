@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
 import { formatSheetDate } from "@/lib/format";
 import { DELIVERY_PALLET_HEADER } from "@/lib/delivery-excel";
+import { extractNoteCharterFare, setNoteCharterFare } from "@/lib/excel-day-register";
 
 export { formatSheetDate };
 
@@ -19,6 +20,7 @@ export const DELIVERY_HEADERS = [
   "박스ㅊ",
   "물류",
   "납품직원",
+  "용차비용",
   "ERP 현재고",
   "비고 / 개별화물 도착지",
   "성적서",
@@ -29,7 +31,10 @@ const FONT = { name: "Malgun Gothic", family: 3, charset: 129, size: 12 } as con
 const THIN = { style: "thin" as const, color: { argb: "FF000000" } };
 const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 const CENTER = { horizontal: "center" as const, vertical: "middle" as const };
-const COL_WIDTHS = [13.1, 24.4, 12, 32.2, 58.6, 12.1, 12.4, 0.1, 13.5, 15.7, 14.1, 15.6, 15.6, 18.1, 51.5, 10.7, 18];
+const COL_WIDTHS = [13.1, 24.4, 12, 32.2, 58.6, 12.1, 12.4, 0.1, 13.5, 15.7, 14.1, 15.6, 15.6, 14, 18.1, 51.5, 10.7, 18];
+const PALLET_COL = DELIVERY_HEADERS.indexOf(DELIVERY_PALLET_HEADER);
+const FARE_COL = DELIVERY_HEADERS.indexOf("용차비용");
+const CERT_COL = DELIVERY_HEADERS.indexOf("성적서");
 
 export type DeliveryExportRow = {
   deliveryDate: string;
@@ -41,6 +46,8 @@ export type DeliveryExportRow = {
   boxCount?: number | null;
   piecesPerBox?: number | null;
   palletCount?: number | null;
+  /** 있으면 우선. 없으면 notes의 용차비 메모를 쓴다. */
+  charterFare?: number | null;
   logistics?: string | null;
   recommendedVehicleJson?: string | null;
   selectedVehicleJson?: string | null;
@@ -209,6 +216,7 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     const qty = row.quantity ?? null;
     const perBox = row.piecesPerBox ?? null;
 
+    const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
     const values: Array<string | number | null> = [
       formatSheetDate(row.deliveryDate),
       row.customerName || null,
@@ -223,8 +231,10 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
       perBox,
       logisticsFromEntry(row) || null,
       row.staff || null,
+      fare,
       null,
-      row.notes || null,
+      // 용차비용 열에 넣었으므로 비고의 용차비 줄은 빼서 중복 표기를 피한다.
+      setNoteCharterFare(row.notes, null),
       null,
       row.palletCount ?? null,
     ];
@@ -233,11 +243,18 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
       const cell = excelRow.getCell(colIndex + 1);
       const isDate = colIndex === 0;
       const isQty = colIndex === 8 || colIndex === 9 || colIndex === 10;
-      const isPallet = colIndex === 16;
+      const isPallet = colIndex === PALLET_COL;
+      const isFare = colIndex === FARE_COL;
       applyCell(cell, {
-        font: { bold: colIndex <= 2 || isQty || isPallet },
-        fill: isDate ? "FFEEECE1" : colIndex === 15 ? "FF00B050" : undefined,
-        numFmt: isDate ? "@" : isPallet ? "#,##0.###" : isQty ? "#,##0_ ;[Red]-#,##0 " : undefined,
+        font: { bold: colIndex <= 2 || isQty || isPallet || isFare },
+        fill: isDate ? "FFEEECE1" : colIndex === CERT_COL ? "FF00B050" : undefined,
+        numFmt: isDate
+          ? "@"
+          : isPallet
+            ? "#,##0.###"
+            : isFare || isQty
+              ? "#,##0_ ;[Red]-#,##0 "
+              : undefined,
       });
       cell.value = value as ExcelJS.CellValue;
     });

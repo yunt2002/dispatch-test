@@ -13,6 +13,7 @@ import {
   notesWithWorkbookAddress,
   parseExcelDayRegisterRows,
   recommendExcelDayRow,
+  setNoteCharterFare,
   summarizeExcelDayRegisterRows,
 } from "./excel-day-register";
 import { excelUploadError } from "./excel-upload";
@@ -176,4 +177,10 @@ test("용차비 메모를 붙이고 읽는다", () => {
   assert.equal(extractNoteCharterFare("용차비: 250000"), 250000);
   assert.equal(extractNoteCharterFare("주소: A\n용차비: 500,000"), 500000);
   assert.equal(extractNoteCharterFare("일반 메모"), null);
+});
+
+test("용차비 메모를 수정·삭제한다", () => {
+  assert.equal(setNoteCharterFare("주소: A\n용차비: 200000", 180000), "주소: A\n용차비: 180000");
+  assert.equal(setNoteCharterFare("용차비: 200000", null), null);
+  assert.equal(setNoteCharterFare("주소: A", 250000), "주소: A\n용차비: 250000");
 });

@@ -30,6 +30,7 @@ import { deleteActiveScheduleEntries, transitionScheduleStatus } from "@/lib/sch
 import { findCustomProduct } from "@/lib/custom-product";
 import { loadCustomProducts } from "@/lib/custom-product-server";
 import { explicitScheduleVehicleReason } from "@/lib/schedule-vehicle-source";
+import { extractNoteCharterFare, setNoteCharterFare } from "@/lib/excel-day-register";
 
 function go(formData: FormData, params: Record<string, string | undefined>): never {
   const q = new URLSearchParams();
@@ -404,6 +405,19 @@ export async function updateSchedule(formData: FormData) {
   const productName = optionalText(formData, "productName");
   const qtyUnit = text(formData, "qtyUnit") === "plt" ? "plt" : "box";
   const quantity = parsePositive(optionalText(formData, "quantity") ?? undefined);
+  const editingCharterFare = formData.has("charterFare");
+  let nextCharterFare: number | null | undefined;
+  if (editingCharterFare) {
+    const raw = text(formData, "charterFare");
+    if (!raw) nextCharterFare = null;
+    else {
+      const amount = Number(raw.replace(/,/g, ""));
+      if (!Number.isFinite(amount) || amount < 0) {
+        go(formData, { date, error: "용차비를 확인하세요." });
+      }
+      nextCharterFare = Math.round(amount);
+    }
+  }
 
   if (!locationName) {
     go(formData, { date, error: "지역(위치)은 필수입니다." });
@@ -427,8 +441,11 @@ export async function updateSchedule(formData: FormData) {
     qtyUnit === "plt" ? !sameQty(entry.palletCount, palletCount) : !sameQty(entry.boxCount, boxCount);
   const customerChanged = (customerName ?? null) !== (entry.customerName ?? null);
   const productChanged = (productName ?? null) !== (entry.productName ?? null);
+  const currentFare = extractNoteCharterFare(entry.notes);
+  const fareChanged = editingCharterFare && nextCharterFare !== currentFare;
+  const nextNotes = fareChanged ? setNoteCharterFare(entry.notes, nextCharterFare ?? null) : entry.notes;
 
-  if (!locationChanged && !qtyChanged && !customerChanged && !productChanged) {
+  if (!locationChanged && !qtyChanged && !customerChanged && !productChanged && !fareChanged) {
     go(formData, { date, ok: "변경된 내용이 없습니다." });
   }
 
@@ -442,17 +459,20 @@ export async function updateSchedule(formData: FormData) {
     // 지역 필드는 그대로 제출된 값만 유지 (자동 매핑은 클라이언트에서 이미 반영)
     await prisma.scheduleEntry.update({
       where: { id },
-      data: { customerName },
+      data: { customerName, ...(fareChanged ? { notes: nextNotes } : {}) },
     });
     await prisma.appLog.create({
       data: {
         userAction: "schedule_update",
         routeCode: date,
-        selectedResult: customerName,
+        selectedResult: fareChanged ? `용차비 ${nextCharterFare ?? "삭제"}` : customerName,
       },
     });
     revalidatePath("/");
-    go(formData, { date, ok: "거래처를 수정했습니다." });
+    go(formData, {
+      date,
+      ok: fareChanged && !customerChanged ? "용차비를 수정했습니다." : "거래처를 수정했습니다.",
+    });
   }
 
   const deliveryDate = entry.deliveryDate;
@@ -531,6 +551,7 @@ export async function updateSchedule(formData: FormData) {
         ...(productChanged ? { productCode: null } : {}), boxCount, palletCount: nextPallet,
         recommendedVehicleJson: result.recommended ? JSON.stringify(result.recommended) : null,
         recommendationReason, warningsJson: JSON.stringify(result.warnings),
+        ...(fareChanged ? { notes: nextNotes } : {}),
       } }),
       prisma.scheduleEntry.updateMany({ where: { id: { in: members.map((member) => member.id) } }, data: {
         selectedVehicleJson: shared ? JSON.stringify(shared) : null, logistics: shared?.vehicleName ?? null,
@@ -556,6 +577,7 @@ export async function updateSchedule(formData: FormData) {
       recommendationReason,
       warningsJson: JSON.stringify(result.warnings),
       logistics,
+      ...(fareChanged ? { notes: nextNotes } : {}),
     },
   });
 

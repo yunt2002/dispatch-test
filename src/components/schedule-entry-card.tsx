@@ -100,6 +100,11 @@ export function ScheduleEntryCard({
     ? `${selectedName}${selectedCount > 1 ? ` ×${selectedCount}` : ""}`
     : logistics || "차량 미지정";
   const vehicleShort = selectedName === "스타리아" ? "S" : selectedName?.replace("차", "") || "—";
+  const showCharterFareEdit =
+    selectedVehicleTypeId === "external:charter" ||
+    selectedName === "용차" ||
+    /용차/.test(logistics ?? "") ||
+    charterFare != null;
 
   if (editing) {
     return (
@@ -168,6 +173,22 @@ export function ScheduleEntryCard({
                 </select>
               </div>
             </div>
+            {showCharterFareEdit ? (
+              <div className="dispatch-field dispatch-field-wide">
+                <label htmlFor={`charter-fare-${id}`}>용차비 (원)</label>
+                <input
+                  className="dispatch-input"
+                  defaultValue={charterFare ?? ""}
+                  id={`charter-fare-${id}`}
+                  inputMode="numeric"
+                  min={0}
+                  name="charterFare"
+                  placeholder="비우면 용차비 삭제"
+                  step={1}
+                  type="number"
+                />
+              </div>
+            ) : null}
           </div>
           <div className="dispatch-card-actions">
             <button className="dispatch-primary-button dispatch-card-action" type="submit">저장</button>
