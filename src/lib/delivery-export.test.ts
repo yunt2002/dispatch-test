@@ -112,6 +112,17 @@ describe("delivery excel export", () => {
       },
       {
         deliveryDate: date,
+        customerName: "씨앤엠 김해",
+        locationName: "김해",
+        productName: "CNM ETRS",
+        quantity: 47400,
+        boxCount: 30,
+        palletCount: 1,
+        logistics: "용차",
+        notes: "용차비: 200000",
+      },
+      {
+        deliveryDate: date,
         customerName: "고려전자",
         locationName: "충주",
         productName: "자차 품목",
@@ -126,11 +137,23 @@ describe("delivery excel export", () => {
     const headers = sheet.getRow(2).values as Array<string | null | undefined>;
     assert.ok(headers.includes("용차비용"));
     assert.ok(headers.includes("파렛트수량(PLT)"));
+    const fareCol = headers.findIndex((value) => value === "용차비용");
+    const merges = sheet.model.merges ?? [];
+    assert.ok(
+      merges.some((range) => {
+        const match = String(range).match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+        if (!match || match[1] !== match[3]) return false;
+        const col = match[1].split("").reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+        return col === fareCol && Number(match[4]) - Number(match[2]) >= 1;
+      }),
+      `용차비용 병합 없음: ${JSON.stringify(merges)}`,
+    );
     const rows = parseExcelDayRegisterRows(workbook, date);
     assert.deepEqual(
       rows.map((row) => [row.customerName, row.palletCount, row.charterFare, row.vehicleHint]),
       [
         ["고려전자", 2, null, "1호차"],
+        ["씨앤엠 김해", 1, 200000, "용차"],
         ["씨앤엠 김해", 1, 200000, "용차"],
       ],
     );

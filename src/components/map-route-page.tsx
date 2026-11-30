@@ -39,11 +39,12 @@ export default async function MapRoutePage({
   const batchId = params.batch?.trim() || null;
   const allConfirmed = batchId === "all-confirmed";
 
+  const boardOrder = [{ visitOrder: { sort: "asc" as const, nulls: "last" as const } }, { createdAt: "asc" as const }, { id: "asc" as const }];
   const [entries, batches, scope] = await Promise.all([prisma.scheduleEntry.findMany({
     where: { deliveryDate: date, status: { not: "CANCELLED" } },
-    orderBy: [{ createdAt: "desc" }, { locationName: "asc" }],
+    orderBy: boardOrder,
   }), listDispatchBatches(date), allConfirmed ? Promise.resolve({ where: { deliveryDate: date, status: { in: ["CONFIRMED", "DONE"] } }, valid: true }) : resolveRouteScope(date, batchId)]);
-  const activeEntries = await prisma.scheduleEntry.findMany({ where: scope.where, orderBy: [{ createdAt: "desc" }, { locationName: "asc" }] });
+  const activeEntries = await prisma.scheduleEntry.findMany({ where: scope.where, orderBy: boardOrder });
   const entryIds = new Set(entries.filter((entry) => entry.status === "CONFIRMED" || entry.status === "DONE").map((entry) => entry.id));
   const batchOptions = visibleDispatchBatches(batches, entryIds).map(({ batch, number, remaining }) => {
     const time = new Date(batch.createdAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" });

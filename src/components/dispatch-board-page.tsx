@@ -39,7 +39,8 @@ export type DispatchBoardSearchParams = {
 async function loadEntries(date: string) {
   return prisma.scheduleEntry.findMany({
     where: { deliveryDate: date, status: { not: "CANCELLED" } },
-    orderBy: [{ createdAt: "desc" }, { locationName: "asc" }],
+    // visitOrder·id로 고정. createdAt만 쓰면 수정 직후 같은 시각 행이 맨 위로 튀는 경우가 있다.
+    orderBy: [{ visitOrder: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }, { id: "asc" }],
   });
 }
 

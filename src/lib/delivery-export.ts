@@ -264,16 +264,12 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     }
   });
 
+  const logisticsKey = (row: DeliveryExportRow) =>
+    `${row.deliveryDate}|${row.customerName}|${logisticsFromEntry(row)}`;
   mergeRuns(sheet, 3, sorted, 1, (row) => row.deliveryDate);
   mergeRuns(sheet, 3, sorted, 2, (row) => `${row.deliveryDate}|${row.customerName}`);
   mergeRuns(sheet, 3, sorted, 3, (row) => `${row.deliveryDate}|${row.customerName}|${row.locationName}`);
-  mergeRuns(
-    sheet,
-    3,
-    sorted,
-    12,
-    (row) => `${row.deliveryDate}|${row.customerName}|${logisticsFromEntry(row)}`,
-  );
+  mergeRuns(sheet, 3, sorted, 12, logisticsKey);
   mergeRuns(
     sheet,
     3,
@@ -281,6 +277,11 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     13,
     (row) => `${row.deliveryDate}|${row.customerName}|${row.staff ?? ""}`,
   );
+  // 실무 양식: 용차비용은 품목 행이 아니라 같은 날·거래처·물류(용차 1회) 단위로 병합
+  mergeRuns(sheet, 3, sorted, FARE_COL + 1, (row) => {
+    const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
+    return fare == null ? "" : `${logisticsKey(row)}|${Math.round(fare)}`;
+  });
 }
 
 function groupRowsByMonth(rows: DeliveryExportRow[]): Map<string, DeliveryExportRow[]> {

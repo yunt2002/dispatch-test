@@ -434,8 +434,9 @@ export async function updateSchedule(formData: FormData) {
     go(formData, { date, error: "완료된 일정은 완료 취소 후 수정하세요." });
   }
 
-  const boxCount = qtyUnit === "box" ? quantity : null;
-  const palletCount = qtyUnit === "plt" ? quantity : entry.boxCount != null ? entry.palletCount : 0;
+  // 박스·PLT가 같이 있는 용차 등은 수정 단위만 바꾸고 다른 쪽 수량은 유지한다.
+  const boxCount = qtyUnit === "box" ? quantity : entry.boxCount;
+  const palletCount = qtyUnit === "plt" ? quantity : entry.palletCount;
   const locationChanged = locationName.trim() !== entry.locationName;
   const qtyChanged =
     qtyUnit === "plt" ? !sameQty(entry.palletCount, palletCount) : !sameQty(entry.boxCount, boxCount);
