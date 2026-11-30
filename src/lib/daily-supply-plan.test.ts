@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { loadWorkbook } from "./delivery-excel";
+import {
+  parseDailySupplyPlan,
+  parseSupplyPlanDateFromFilename,
+  supplyPlanRowsToExcelDayRows,
+} from "./daily-supply-plan";
+
+const fixture = path.resolve("fixtures/daily-supply-plan_261130.xlsx");
+
+test("파일명에서 공급 계획 일자를 읽는다", () => {
+  assert.equal(parseSupplyPlanDateFromFilename("일일 공급 계획_261130.xlsx"), "2026-11-30");
+  assert.equal(parseSupplyPlanDateFromFilename("plan-251201.xlsx"), "2025-12-01");
+});
+
+test("일일 공급 계획에서 공급 행을 추출한다", async () => {
+  const wb = await loadWorkbook(readFileSync(fixture));
+  // 현담 시트 샘플: 12/03에 공급 12,000
+  const parsed = parseDailySupplyPlan(wb, "2026-12-03");
+  assert.ok(parsed.rows.length > 0, `공급 행 없음: ${JSON.stringify(parsed.sheetReports)}`);
+  assert.ok(
+    parsed.rows.some((row) => row.quantityEa >= 1000),
+    `유의미한 공급 수량이 있어야 함: ${JSON.stringify(parsed.rows.slice(0, 8))}`,
+  );
+  const registerRows = supplyPlanRowsToExcelDayRows(parsed);
+  assert.equal(registerRows.length, parsed.rows.length);
+  assert.ok(registerRows.every((row) => row.deliveryDate === "2026-12-03"));
+});
+
+test("기간·전체 공급일을 읽을 수 있다", async () => {
+  const wb = await loadWorkbook(readFileSync(fixture));
+  const ranged = parseDailySupplyPlan(wb, { start: "2026-12-01", end: "2026-12-05" });
+  assert.ok(ranged.rows.length > 0);
+  assert.ok(ranged.rows.every((row) => row.deliveryDate >= "2026-12-01" && row.deliveryDate <= "2026-12-05"));
+  const all = parseDailySupplyPlan(wb, {});
+  assert.ok(all.rows.length >= ranged.rows.length);
+  const dates = new Set(all.rows.map((row) => row.deliveryDate));
+  assert.ok(dates.size >= 2, `여러 일자 기대: ${[...dates].slice(0, 10)}`);
+});
+
+test("공급 수량이 없는 날짜는 빈 결과를 준다", async () => {
+  const wb = await loadWorkbook(readFileSync(fixture));
+  const parsed = parseDailySupplyPlan(wb, "2026-01-01");
+  assert.equal(parsed.rows.length, 0);
+});

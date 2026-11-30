@@ -48,6 +48,7 @@ export function ScheduleEntryCard({
   allowConfirm = true,
   transportFee = null,
   charterFare = null,
+  charterCompany = null,
   boxLoadingMode,
   boxPallets,
   boxLoadingTarget,
@@ -78,6 +79,7 @@ export function ScheduleEntryCard({
   transportFee?: string | null;
   /** 엑셀에서 읽은 용차 운임(원). 운행 1회 기준이며 품목 행에 반복될 수 있다. */
   charterFare?: number | null;
+  charterCompany?: string | null;
   boxLoadingMode: BoxLoadingMode | null;
   boxPallets: number | null;
   boxLoadingTarget: string;
@@ -174,20 +176,32 @@ export function ScheduleEntryCard({
               </div>
             </div>
             {showCharterFareEdit ? (
-              <div className="dispatch-field dispatch-field-wide">
-                <label htmlFor={`charter-fare-${id}`}>용차비 (원)</label>
-                <input
-                  className="dispatch-input"
-                  defaultValue={charterFare ?? ""}
-                  id={`charter-fare-${id}`}
-                  inputMode="numeric"
-                  min={0}
-                  name="charterFare"
-                  placeholder="비우면 용차비 삭제"
-                  step={1}
-                  type="number"
-                />
-              </div>
+              <>
+                <div className="dispatch-field">
+                  <label htmlFor={`charter-fare-${id}`}>용차비 (원)</label>
+                  <input
+                    className="dispatch-input"
+                    defaultValue={charterFare ?? ""}
+                    id={`charter-fare-${id}`}
+                    inputMode="numeric"
+                    min={0}
+                    name="charterFare"
+                    placeholder="비우면 용차비 삭제"
+                    step={1}
+                    type="number"
+                  />
+                </div>
+                <div className="dispatch-field">
+                  <label htmlFor={`charter-company-${id}`}>용차업체명</label>
+                  <input
+                    className="dispatch-input"
+                    defaultValue={charterCompany ?? ""}
+                    id={`charter-company-${id}`}
+                    name="charterCompany"
+                    placeholder="예: 금수레"
+                  />
+                </div>
+              </>
             ) : null}
           </div>
           <div className="dispatch-card-actions">
@@ -221,9 +235,15 @@ export function ScheduleEntryCard({
       </div>
       <div className="dispatch-job-client">{customerName || "거래처 미입력"}</div>
       <div className="dispatch-job-item"><span className="dispatch-job-product">{productName || "품명 미입력"}</span><b>{qtyLabel}</b></div>
-      {charterFare != null ? (
-        <p className="dispatch-job-charter-fare" title="엑셀 용차비용 · 같은 운행에 품목 행마다 같은 금액이 반복될 수 있음">
-          용차비 <strong>{Math.round(charterFare).toLocaleString("ko-KR")}원</strong>
+      {charterFare != null || charterCompany ? (
+        <p className="dispatch-job-charter-fare" title="용차 운임·업체">
+          {charterFare != null ? (
+            <>
+              용차비 <strong>{Math.round(charterFare).toLocaleString("ko-KR")}원</strong>
+            </>
+          ) : null}
+          {charterFare != null && charterCompany ? " · " : null}
+          {charterCompany ? <>업체 <strong>{charterCompany}</strong></> : null}
         </p>
       ) : null}
 

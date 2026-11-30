@@ -20,9 +20,9 @@ import { getDispatchSettings } from "@/lib/settings";
 import { matchRouteZone } from "@/lib/route-master";
 import { summarizeVehicleWeight } from "@/lib/vehicle-weight-summary";
 import { groupScheduleCards } from "@/lib/schedule-card-groups";
-import MapRoutePage from "@/components/map-route-page";
 import { EXTERNAL_TRANSPORTS, externalTransport, transportFeeKey } from "@/lib/external-transport";
-import { extractNoteCharterFare } from "@/lib/excel-day-register";
+import { extractNoteCharterCompany, extractNoteCharterFare } from "@/lib/excel-day-register";
+import { TripSchedulePreview } from "@/components/trip-schedule-preview";
 import { boxLoadingKey, boxLoadingTargetKey, currentLoadingWarning, isBoxLoadingMode } from "@/lib/schedule-box-loading";
 
 type ScheduleEntry = Awaited<ReturnType<typeof loadEntries>>[number];
@@ -211,6 +211,7 @@ export default async function HomePage({
         status={entry.status}
         transportFee={selected ? fees.get(transportFeeKey(entry.id, selected.vehicleTypeId)) ?? null : null}
         charterFare={extractNoteCharterFare(entry.notes)}
+        charterCompany={extractNoteCharterCompany(entry.notes)}
         vehicles={vehicleOptions}
         warnings={[...new Set([...parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning), ...(entry.boxCount != null && !boxModes.get(boxLoadingKey(entry.id)) ? ["기존 박스 납품의 PLT·적재 방식 확인 필요"] : entry.boxCount != null && boxModes.get(boxLoadingKey(entry.id)) === "unknown" ? ["박스 적재 공간·방식 확인 필요"] : [])])]}
         returnTo={view}
@@ -260,7 +261,7 @@ export default async function HomePage({
         <div>
           <p className="dispatch-eyebrow">DAILY DELIVERY BOARD</p>
           <h1>{view === "request" ? "배차 신청" : "배차 확정"}</h1>
-          <p>{view === "request" ? "납품과 차량을 준비하고 아래 지도에서 경로를 확인하세요." : "확정 대기를 확인하고, 확정된 납품을 오른쪽에서 관리하세요."}</p>
+          <p>{view === "request" ? "엑셀 등록 후 1호·2호·용차 납품일정을 확인하고, 아래에서 호차를 조정하세요." : "확정 대기를 확인하고, 확정된 납품을 오른쪽에서 관리하세요."}</p>
         </div>
         <div className="dispatch-head-actions">
           {view === "request" ? <ScheduleRegisterDialog
@@ -275,6 +276,7 @@ export default async function HomePage({
           /> : null}
           <a className="dispatch-secondary-button dispatch-next-link" href={`${view === "request" ? "/confirm" : "/"}?date=${encodeURIComponent(date)}`}>{view === "request" ? "다음: 배차 확정" : "배차 신청으로"}</a>
           <div className="dispatch-export-actions" role="group" aria-label="엑셀 내보내기">
+            <a className="dispatch-secondary-button" href={`/api/schedule/trip-export?date=${date}`}>납품일정</a>
             <a className="dispatch-secondary-button" href={`/api/schedule/export?date=${date}`}>이 달 내보내기</a>
             <a className="dispatch-secondary-button" href="/api/schedule/export?scope=all">전체 내보내기</a>
           </div>
@@ -315,14 +317,39 @@ export default async function HomePage({
         {regions.map((region) => <option key={region.id} value={region.locationName} />)}
       </datalist>
 
-      <div className={`dispatch-workspace${view === "confirm" ? " dispatch-workspace-confirm" : ""}`}>
+      {view === "request" ? (
+        <TripSchedulePreview
+          embedded
+          date={date}
+          entries={entries.map((entry) => ({
+            deliveryDate: entry.deliveryDate,
+            customerName: entry.customerName,
+            locationName: entry.locationName,
+            productName: entry.productName,
+            boxCount: entry.boxCount,
+            palletCount: entry.palletCount,
+            logistics: entry.logistics,
+            recommendedVehicleJson: entry.recommendedVehicleJson,
+            selectedVehicleJson: entry.selectedVehicleJson,
+            notes: entry.notes,
+          }))}
+        />
+      ) : null}
+
+      <div className={`dispatch-workspace${view === "confirm" ? " dispatch-workspace-confirm" : " dispatch-workspace-request"}`}>
         <ScheduleSelectionRoot date={date} returnTo={view} allowConfirm={view === "confirm"} entryIds={(view === "request" ? reviewEntries : activeEntries).map((entry) => entry.id)} confirmableEntryIds={reviewEntries.map((entry) => entry.id)} dayDeletableCount={reviewEntries.length + confirmedEntries.length}>
         <section className={`dispatch-board ${view === "confirm" ? "dispatch-board-confirm" : "dispatch-board-request"}`} aria-label={`${formatSheetDate(date)} 배차 보드`}>
           <section className={`dispatch-column dispatch-column-review${view === "request" && !reviewEntries.length ? " dispatch-column-compact" : ""}`}>
-            <div className="dispatch-column-head"><div><i /><strong>{view === "confirm" ? "확정 대기" : "배차 신청 내역"}</strong><span>차량과 납품 확인</span></div><b>{reviewEntries.length}</b></div>
-            {view === "request" ? <a className="dispatch-secondary-button request-map-link" href="#request-map">지도 보기 ↓</a> : null}
+            <div className="dispatch-column-head">
+              <div>
+                <i />
+                <strong>{view === "confirm" ? "확정 대기" : "호차·품목 상세"}</strong>
+                <span>{view === "confirm" ? "차량과 납품 확인" : "호차 변경·용차비·합차"}</span>
+              </div>
+              <b>{reviewEntries.length}</b>
+            </div>
             <div className="dispatch-card-list">
-              {reviewEntries.length ? cards(reviewEntries) : <p className="dispatch-column-empty">확인할 추천이 없습니다.</p>}
+              {reviewEntries.length ? cards(reviewEntries) : <p className="dispatch-column-empty">{view === "confirm" ? "확인할 추천이 없습니다." : "상세 수정할 신청이 없습니다."}</p>}
             </div>
           </section>
           {view === "confirm" ? <section className="dispatch-column dispatch-column-confirmed">
@@ -396,11 +423,10 @@ export default async function HomePage({
             ) : null}
           </section>
           <section className="dispatch-export-note">
-            잔여 PLT를 보고 유동 권역(충청·세종 등)은 1호/2호를 고르세요. 아래 지도에서 거리와 예상 통행료를 확인할 수 있습니다.
+            위 표가 1호·2호·용차 납품일정입니다. 호차·용차비 수정은 아래 상세 카드에서 하세요.
           </section>
         </aside> : null}
       </div>
-      {view === "request" ? <section className="request-map-section" id="request-map" aria-label="납품 경로 확인" tabIndex={-1}><MapRoutePage embedded searchParams={Promise.resolve({ date, batch: params.batch })} /></section> : null}
     </div>
   );
 }

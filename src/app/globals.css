@@ -2687,3 +2687,29 @@ body {
 .confirmed-batch-list li div { min-width: 0; display: grid; gap: 4px; }
 .confirmed-batch-list li strong { font-size: 14px; overflow-wrap: anywhere; }
 .confirmed-batch-list li span { color: #5d5b55; font-size: 14px; }
+
+.trip-schedule-preview { margin-top: 28px; scroll-margin-top: 24px; }
+.trip-schedule-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.trip-schedule-head h2 { margin: 0; font-size: 20px; }
+.trip-schedule-head p { margin: 4px 0 0; color: #858279; font-size: 13px; }
+.trip-schedule-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.trip-schedule-block { border: 1px solid #e1ddd4; border-radius: 10px; background: #fff; min-width: 0; overflow: hidden; }
+.trip-schedule-block h3 { margin: 0; padding: 10px 12px; background: #f4f1ea; border-bottom: 1px solid #e1ddd4; font-size: 15px; text-align: center; }
+.trip-schedule-scroll { overflow-x: auto; }
+.trip-schedule-block table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.trip-schedule-block th, .trip-schedule-block td { border: 1px solid #ebe6dc; padding: 6px 8px; text-align: center; vertical-align: middle; }
+.trip-schedule-block th { background: #faf8f4; font-weight: 700; white-space: nowrap; }
+.trip-schedule-empty { color: #8a8680; }
+@media (max-width: 1100px) { .trip-schedule-grid { grid-template-columns: 1fr; } }
+
+.dispatch-checkbox-label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.dispatch-checkbox-label input { width: 16px; height: 16px; }
+
+.trip-schedule-preview.is-embedded { margin-top: 8px; margin-bottom: 20px; }
+.trip-schedule-preview.is-embedded h2 { font-size: 22px; }
+.trip-schedule-sheet-wrap { overflow-x: auto; border: 1px solid #1f1f1f; background: #fff; }
+.trip-schedule-sheet { width: 100%; min-width: 1100px; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.trip-schedule-sheet th, .trip-schedule-sheet td { border: 1px solid #1f1f1f; padding: 6px 4px; text-align: center; vertical-align: middle; word-break: break-word; }
+.trip-schedule-group-row th { background: #f3f3f3; font-size: 14px; font-weight: 800; }
+.trip-schedule-sheet thead tr:last-child th { background: #fafafa; font-weight: 700; white-space: nowrap; }
+.dispatch-workspace-request { margin-top: 8px; }

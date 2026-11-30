@@ -16,15 +16,23 @@ import {
   extractNoteAddress,
   missingLocationNames,
   missingProductNames,
+  isIsoDate,
   notesWithExcelDayMeta,
   normalizeProductKey,
   parseExcelDayRegisterRows,
   recommendExcelDayRow,
   summarizeExcelDayRegisterRows,
+  type ExcelDateRange,
   type ExcelDayRegisterRow,
   type ExcelDayRegisterSummary,
   type LogisticsVehicleHint,
 } from "@/lib/excel-day-register";
+import {
+  parseDailySupplyPlan,
+  parseSupplyPlanDateFromFilename,
+  summarizeSupplyPlan,
+  supplyPlanRowsToExcelDayRows,
+} from "@/lib/daily-supply-plan";
 import { loadWorkbook, type RegionLookup } from "@/lib/delivery-excel";
 import { excelUploadError } from "@/lib/excel-upload";
 import { EXCEL_LOGISTICS_REASON_PREFIX } from "@/lib/schedule-vehicle-source";
@@ -212,39 +220,30 @@ export async function retryExcelDayFollowUp(formData: FormData) {
   go({ date, ok: response.excelRetry ? undefined : "엑셀 등록 후처리를 완료했습니다.", ...response });
 }
 
-async function readExcelDayRows(file: File, deliveryDate: string) {
-  const fileError = excelUploadError(file);
-  if (fileError) throw new Error(fileError);
-  return parseExcelDayRegisterRows(await loadWorkbook(await file.arrayBuffer()), deliveryDate);
+function readDateRange(formData: FormData): ExcelDateRange {
+  const limitRange = formData.get("limitRange") === "on" || formData.get("limitRange") === "true";
+  if (!limitRange) return {};
+  const start = optionalText(formData, "dateStart");
+  const end = optionalText(formData, "dateEnd");
+  if (start && !isIsoDate(start)) throw new Error("시작일 형식을 확인하세요. (YYYY-MM-DD)");
+  if (end && !isIsoDate(end)) throw new Error("종료일 형식을 확인하세요. (YYYY-MM-DD)");
+  if (start && end && start > end) throw new Error("기간 시작일이 종료일보다 늦습니다.");
+  if (!start && !end) throw new Error("기간을 쓰려면 시작일 또는 종료일을 입력하세요.");
+  return { start, end };
 }
 
-/** 선택한 납품일을 엑셀 물류 그대로 덮어쓴다. DONE/CANCELLED만 유지. */
-export async function registerExcelDay(formData: FormData) {
-  const deliveryDate = text(formData, "deliveryDate");
-  const file = formData.get("file");
+async function readExcelDayRows(file: File, range: ExcelDateRange) {
+  const fileError = excelUploadError(file);
+  if (fileError) throw new Error(fileError);
+  return parseExcelDayRegisterRows(await loadWorkbook(await file.arrayBuffer()), range);
+}
 
-  if (!deliveryDate || !/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) {
-    go({ error: "납품일을 확인하세요." });
-  }
-  if (!(file instanceof File)) {
-    go({ date: deliveryDate, error: "납품예상 일정표 엑셀 파일을 선택하세요." });
-  }
-
-  let rows: ExcelDayRegisterRow[];
-  try {
-    rows = await readExcelDayRows(file, deliveryDate);
-  } catch (error) {
-    const message = error instanceof Error ? error.message.slice(0, 160) : "엑셀을 읽지 못했습니다.";
-    go({ date: deliveryDate, error: message });
-  }
-
-  if (!rows.length) {
-    go({
-      date: deliveryDate,
-      error: `${deliveryDate} 일정이 엑셀에 없습니다. 월 시트와 일자를 확인하세요.`,
-    });
-  }
-
+async function finalizeExcelDayRegistration(
+  rows: ExcelDayRegisterRow[],
+  label: string,
+): Promise<never> {
+  const dates = [...new Set(rows.map((row) => row.deliveryDate))].sort();
+  const focusDate = dates[0];
   const [vehicles, regionRows, settings, customProducts, existingProducts] = await Promise.all([
     prisma.vehicleType.findMany({ where: { isActive: true } }),
     prisma.regionMaster.findMany({ select: { locationName: true } }),
@@ -268,7 +267,11 @@ export async function registerExcelDay(formData: FormData) {
   const regions = await loadRegions();
   const refreshedCustoms = await loadCustomProducts();
 
-  const entryData = rows.map((row, index) => {
+  const visitOrderByDate = new Map<string, number>();
+  const entryData = rows.map((row) => {
+    const deliveryDate = row.deliveryDate;
+    const visitOrder = visitOrderByDate.get(deliveryDate) ?? 0;
+    visitOrderByDate.set(deliveryDate, visitOrder + 1);
     const locationName = row.locationName || "미확인";
     const customProduct = findCustomProduct(refreshedCustoms, row.productName);
     const { quantity, boxCount, palletCount, result } = recommendExcelDayRow(row, {
@@ -327,60 +330,74 @@ export async function registerExcelDay(formData: FormData) {
         }),
         status: "PLANNED" as const,
         source: "EXCEL" as const,
-        visitOrder: index,
+        visitOrder,
       },
     };
   });
 
-  const replaceDay = () => prisma.$transaction(async (tx) => {
-    const existing = await tx.scheduleEntry.findMany({
-      where: { deliveryDate },
-      select: { id: true, status: true, ...scheduleImportMatchSelect },
-    });
-    const preserved = existing.filter((row) => EXCEL_DAY_PRESERVED_STATUSES.some((status) => status === row.status));
-    const preservedIds = new Set(preserved.map((row) => row.id));
-    const toCreate = excludePreservedImportRows(entryData, preserved, ({ schedule }) => schedule);
-    const { count } = await tx.scheduleEntry.deleteMany({
-      where: { deliveryDate, status: { notIn: [...EXCEL_DAY_PRESERVED_STATUSES] } },
-    });
-    const settingKeys = existing
-      .filter(({ id }) => !preservedIds.has(id))
-      .flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
-    if (settingKeys.length) await tx.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
-    if (toCreate.length) await tx.scheduleEntry.createMany({ data: toCreate.map(({ schedule }) => schedule) });
-    const boxSettings = toCreate
-      .filter(({ schedule }) => schedule.boxCount != null)
-      .map(({ schedule }) => ({ key: boxLoadingKey(schedule.id), value: "unknown" }));
-    if (boxSettings.length) await tx.appSetting.createMany({ data: boxSettings });
+  const replaceDays = () => prisma.$transaction(async (tx) => {
+    let removedCount = 0;
+    const createdRows: typeof entryData = [];
+    for (const deliveryDate of dates) {
+      const dayEntries = entryData.filter((item) => item.schedule.deliveryDate === deliveryDate);
+      const existing = await tx.scheduleEntry.findMany({
+        where: { deliveryDate },
+        select: { id: true, status: true, ...scheduleImportMatchSelect },
+      });
+      const preserved = existing.filter((row) => EXCEL_DAY_PRESERVED_STATUSES.some((status) => status === row.status));
+      const preservedIds = new Set(preserved.map((row) => row.id));
+      const toCreate = excludePreservedImportRows(dayEntries, preserved, ({ schedule }) => schedule);
+      const deleted = await tx.scheduleEntry.deleteMany({
+        where: { deliveryDate, status: { notIn: [...EXCEL_DAY_PRESERVED_STATUSES] } },
+      });
+      removedCount += deleted.count;
+      const settingKeys = existing
+        .filter(({ id }) => !preservedIds.has(id))
+        .flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
+      if (settingKeys.length) await tx.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
+      if (toCreate.length) await tx.scheduleEntry.createMany({ data: toCreate.map(({ schedule }) => schedule) });
+      const boxSettings = toCreate
+        .filter(({ schedule }) => schedule.boxCount != null)
+        .map(({ schedule }) => ({ key: boxLoadingKey(schedule.id), value: "unknown" }));
+      if (boxSettings.length) await tx.appSetting.createMany({ data: boxSettings });
+      createdRows.push(...toCreate);
+    }
     await tx.appLog.create({
       data: {
         userAction: "schedule_register_excel_day",
-        routeCode: deliveryDate,
-        recommendation: `${toCreate.length}건 · 물류 그대로`,
-        selectedResult: `삭제 ${count} · 품명+${addedProducts} · 지역+${addedRegions}`,
+        routeCode: dates.join(","),
+        recommendation: `${createdRows.length}건 · ${label} · ${dates.length}일`,
+        selectedResult: `삭제 ${removedCount} · 품명+${addedProducts} · 지역+${addedRegions}`,
       },
     });
-    return { removedCount: count, createdRows: toCreate };
+    return { removedCount, createdRows };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-  let replacement: Awaited<ReturnType<typeof replaceDay>>;
+  let replacement: Awaited<ReturnType<typeof replaceDays>>;
   try {
-    replacement = await replaceDay();
+    replacement = await replaceDays();
   } catch (error) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2034") throw error;
-    go({ date: deliveryDate, error: "다른 작업과 동시에 일정이 변경되었습니다. 현재 일정을 확인한 뒤 다시 등록해 주세요." });
+    go({ date: focusDate, error: "다른 작업과 동시에 일정이 변경되었습니다. 현재 일정을 확인한 뒤 다시 등록해 주세요." });
   }
 
   const { removedCount, createdRows } = replacement;
   const matchedPreservedCount = entryData.length - createdRows.length;
-  const followUp = await finishExcelDay(deliveryDate, () => createdRows.map(({ address, schedule }) => ({
-    address, customerName: schedule.customerName,
-  })), true);
+  let followUp: Awaited<ReturnType<typeof finishExcelDay>> = { excelRetry: undefined, notice: undefined };
+  for (const deliveryDate of dates) {
+    const dayCreated = createdRows.filter((item) => item.schedule.deliveryDate === deliveryDate);
+    const dayFollowUp = await finishExcelDay(deliveryDate, () => dayCreated.map(({ address, schedule }) => ({
+      address, customerName: schedule.customerName,
+    })), true);
+    if (dayFollowUp.excelRetry) followUp = dayFollowUp;
+  }
 
   const warnCount = createdRows.filter(({ logisticsFallback }) => logisticsFallback).length;
+  const dateLabel =
+    dates.length === 1 ? dates[0] : `${dates[0]}~${dates[dates.length - 1]} (${dates.length}일)`;
 
   const parts = [
-    `${deliveryDate} 엑셀 ${createdRows.length}건 등록`,
+    `${dateLabel} ${label} ${createdRows.length}건 등록`,
     removedCount ? `기존 ${removedCount}건 덮어씀` : null,
     matchedPreservedCount ? `같은 완료·취소 ${matchedPreservedCount}건 유지` : null,
     addedProducts ? `신규 품명 ${addedProducts}` : null,
@@ -389,10 +406,79 @@ export async function registerExcelDay(formData: FormData) {
   ].filter(Boolean);
 
   go({
-    date: deliveryDate,
+    date: focusDate,
     ok: parts.join(" · "),
     ...followUp,
   });
+}
+
+/** 엑셀 납품일을 물류 그대로 덮어쓴다. 기본은 파일 전체, 선택 시 기간만. DONE/CANCELLED 유지. */
+export async function registerExcelDay(formData: FormData) {
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    go({ error: "납품예상 일정표 엑셀 파일을 선택하세요." });
+  }
+
+  let range: ExcelDateRange;
+  try {
+    range = readDateRange(formData);
+  } catch (error) {
+    go({ error: error instanceof Error ? error.message : "기간을 확인하세요." });
+  }
+
+  let rows: ExcelDayRegisterRow[];
+  try {
+    rows = await readExcelDayRows(file, range);
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 160) : "엑셀을 읽지 못했습니다.";
+    go({ error: message });
+  }
+
+  if (!rows.length) {
+    go({
+      error: range.start || range.end
+        ? "선택한 기간에 일정이 없습니다. 기간·월 시트를 확인하세요."
+        : "엑셀에서 납품 일정을 찾지 못했습니다. 월 시트를 확인하세요.",
+    });
+  }
+
+  return finalizeExcelDayRegistration(rows, "엑셀");
+}
+
+/** 일일 공급 계획 → 배차 신청 등록. 기본은 파일 전체 공급일, 선택 시 기간만. */
+export async function registerSupplyPlan(formData: FormData) {
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    go({ error: "일일 공급 계획 엑셀 파일을 선택하세요." });
+  }
+
+  let range: ExcelDateRange;
+  try {
+    range = readDateRange(formData);
+  } catch (error) {
+    go({ error: error instanceof Error ? error.message : "기간을 확인하세요." });
+  }
+
+  let rows: ExcelDayRegisterRow[];
+  try {
+    const fileError = excelUploadError(file);
+    if (fileError) throw new Error(fileError);
+    const parsed = parseDailySupplyPlan(await loadWorkbook(await file.arrayBuffer()), range);
+    rows = supplyPlanRowsToExcelDayRows(parsed);
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 160) : "공급 계획을 읽지 못했습니다.";
+    go({ error: message });
+  }
+
+  if (!rows.length) {
+    go({
+      error: range.start || range.end
+        ? "선택한 기간에 공급 수량이 없습니다."
+        : "공급 수량이 없습니다. 파일의 「공급」 행을 확인하세요.",
+    });
+  }
+
+  return finalizeExcelDayRegistration(rows, "공급계획");
 }
 
 export type ExcelDayPreviewResult =
@@ -401,23 +487,53 @@ export type ExcelDayPreviewResult =
       summary: ExcelDayRegisterSummary;
       newProducts: string[];
       newLocations: string[];
+      dateCount: number;
+      dateLabel: string;
+      supplyNote?: string;
     }
   | { error: string };
 
+export type SupplyPlanPreviewResult =
+  | {
+      ok: true;
+      summary: ExcelDayRegisterSummary;
+      newProducts: string[];
+      newLocations: string[];
+      dateCount: number;
+      dateLabel: string;
+      supplyNote: string;
+      suggestedDate: string | null;
+    }
+  | { error: string };
+
+function summarizeDates(rows: ExcelDayRegisterRow[]) {
+  const dates = [...new Set(rows.map((row) => row.deliveryDate))].sort();
+  return {
+    dateCount: dates.length,
+    dateLabel:
+      dates.length === 0
+        ? "일자 없음"
+        : dates.length === 1
+          ? dates[0]
+          : `${dates[0]} ~ ${dates[dates.length - 1]} (${dates.length}일)`,
+  };
+}
+
 /** 다이얼로그 미리보기용. 서버에서만 엑셀을 연다. */
 export async function previewExcelDay(formData: FormData): Promise<ExcelDayPreviewResult> {
-  const deliveryDate = optionalText(formData, "deliveryDate") ?? "";
   const file = formData.get("file");
-  if (!deliveryDate || !/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) {
-    return { error: "납품일을 확인하세요." };
-  }
   if (!(file instanceof File)) {
     return { error: "엑셀 파일을 선택하세요." };
   }
   try {
-    const rows = await readExcelDayRows(file, deliveryDate);
+    const range = readDateRange(formData);
+    const rows = await readExcelDayRows(file, range);
     if (!rows.length) {
-      return { error: `${deliveryDate} 일정이 엑셀에 없습니다.` };
+      return {
+        error: range.start || range.end
+          ? "선택한 기간에 일정이 없습니다."
+          : "엑셀에서 납품 일정을 찾지 못했습니다.",
+      };
     }
     const [regionRows, products, customs] = await Promise.all([
       prisma.regionMaster.findMany({ select: { locationName: true } }),
@@ -435,10 +551,59 @@ export async function previewExcelDay(formData: FormData): Promise<ExcelDayPrevi
       summary: summarizeExcelDayRegisterRows(rows),
       newProducts: missingProductNames(rows, knownProducts),
       newLocations: missingLocationNames(rows, knownLocations),
+      ...summarizeDates(rows),
     };
   } catch (error) {
     return {
       error: error instanceof Error ? error.message.slice(0, 160) : "엑셀을 읽지 못했습니다.",
+    };
+  }
+}
+
+/** 일일 공급 계획 미리보기. */
+export async function previewSupplyPlan(formData: FormData): Promise<SupplyPlanPreviewResult> {
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    return { error: "공급 계획 엑셀 파일을 선택하세요." };
+  }
+  try {
+    const fileError = excelUploadError(file);
+    if (fileError) return { error: fileError };
+    const range = readDateRange(formData);
+    const suggestedDate = parseSupplyPlanDateFromFilename(file.name);
+    const parsed = parseDailySupplyPlan(await loadWorkbook(await file.arrayBuffer()), range);
+    const rows = supplyPlanRowsToExcelDayRows(parsed);
+    if (!rows.length) {
+      return {
+        error: range.start || range.end
+          ? "선택한 기간에 공급 수량이 없습니다."
+          : "공급 수량이 없습니다.",
+      };
+    }
+    const [regionRows, products, customs] = await Promise.all([
+      prisma.regionMaster.findMany({ select: { locationName: true } }),
+      prisma.product.findMany({ where: { isActive: true }, select: { productName: true } }),
+      loadCustomProducts(),
+    ]);
+    const knownProducts = [
+      ...listErpProductNames(),
+      ...products.map((row) => row.productName),
+      ...customs.map((row) => row.productName),
+    ];
+    const knownLocations = regionRows.map((row) => row.locationName);
+    const supply = summarizeSupplyPlan(parsed);
+    return {
+      ok: true,
+      summary: summarizeExcelDayRegisterRows(rows),
+      newProducts: missingProductNames(rows, knownProducts),
+      newLocations: missingLocationNames(rows, knownLocations),
+      ...summarizeDates(rows),
+      supplyNote: `공급 ${supply.count}건 · ${supply.dateCount}일 · 시트 ${supply.activeSheets} · 환산 경고 ${supply.warnings}`,
+      suggestedDate,
+    };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message.slice(0, 160) : "공급 계획을 읽지 못했습니다.",
     };
   }
 }

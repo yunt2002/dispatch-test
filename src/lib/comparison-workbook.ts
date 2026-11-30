@@ -47,8 +47,8 @@ export function findComparisonSheet(workbook: ExcelJS.Workbook, date: string): E
   }) ?? null;
 }
 
-/** 비교용 원본은 빈 지역과 운송 방식을 다른 행에서 임의로 상속하지 않는다. */
-export function extractComparisonShipments(sheet: ExcelJS.Worksheet, date: string): ComparisonShipment[] {
+/** 비교용 원본은 빈 지역과 운송 방식을 다른 행에서 임의로 상속하지 않는다. date가 없으면 시트 전체 일자를 읽는다. */
+export function extractComparisonShipments(sheet: ExcelJS.Worksheet, date?: string | null): ComparisonShipment[] {
   let headerRow = 0;
   const columns: Record<string, number> = {};
   for (let n = 1; n <= Math.min(sheet.rowCount, 20); n++) {
@@ -72,7 +72,8 @@ export function extractComparisonShipments(sheet: ExcelJS.Worksheet, date: strin
   for (let n = headerRow + 1; n <= sheet.rowCount; n++) {
     const row = sheet.getRow(n);
     const rowDate = normalizeDate(value(row, columns.일자), yearFromSheetName(sheet.name));
-    if (rowDate !== date) continue;
+    if (!rowDate) continue;
+    if (date && rowDate !== date) continue;
     const customer = cellText(value(row, columns.업체명));
     const product = cellText(value(row, columns.품명));
     if (!customer && !product) continue;

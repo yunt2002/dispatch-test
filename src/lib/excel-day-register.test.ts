@@ -7,12 +7,15 @@ import {
   logisticsVehicleHint,
   missingLocationNames,
   missingProductNames,
+  extractNoteCharterCompany,
   extractNoteCharterFare,
+  notesWithCharterCompany,
   notesWithCharterFare,
   notesWithExcelDayMeta,
   notesWithWorkbookAddress,
   parseExcelDayRegisterRows,
   recommendExcelDayRow,
+  setNoteCharterCompany,
   setNoteCharterFare,
   summarizeExcelDayRegisterRows,
 } from "./excel-day-register";
@@ -51,6 +54,22 @@ test("선택한 납품일 행만 추출한다", () => {
   assert.deepEqual([noBox.quantity, noBox.boxCount, noBox.palletCount], [5, null, null]);
   const withBox = recommendExcelDayRow(rows[0], options);
   assert.deepEqual([withBox.quantity, withBox.boxCount, withBox.palletCount], [10, 2, 0]);
+});
+
+test("기간·전체 납품일을 읽을 수 있다", () => {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("26년 11월");
+  sheet.addRow(["일자", "업체명", "업체위치", "품명", "수량 합계", "박스수량", "물류"]);
+  sheet.addRow(["11/25", "거래처A", "안양", "품목A", 10, 2, "1호 차량"]);
+  sheet.addRow(["11/26", "거래처C", "대구", "품목C", 3, 1, "2호 차량"]);
+  sheet.addRow(["11/27", "거래처D", "광주", "품목D", 4, 1, "용차"]);
+  const all = parseExcelDayRegisterRows(workbook, {});
+  assert.equal(all.length, 3);
+  const ranged = parseExcelDayRegisterRows(workbook, { start: "2026-11-26", end: "2026-11-27" });
+  assert.deepEqual(
+    ranged.map((row) => row.deliveryDate),
+    ["2026-11-26", "2026-11-27"],
+  );
 });
 
 test("개정안 PLT·용차비용 헤더에서 PLT만 읽고 수량합계는 PLT로 쓰지 않는다", () => {
@@ -183,4 +202,16 @@ test("용차비 메모를 수정·삭제한다", () => {
   assert.equal(setNoteCharterFare("주소: A\n용차비: 200000", 180000), "주소: A\n용차비: 180000");
   assert.equal(setNoteCharterFare("용차비: 200000", null), null);
   assert.equal(setNoteCharterFare("주소: A", 250000), "주소: A\n용차비: 250000");
+});
+
+test("용차업체 메모를 붙이고 수정한다", () => {
+  assert.equal(notesWithCharterCompany("금수레"), "용차업체: 금수레");
+  assert.equal(notesWithCharterCompany("금수레", "용차비: 500000"), "용차비: 500000\n용차업체: 금수레");
+  assert.equal(extractNoteCharterCompany("용차업체: 금수레"), "금수레");
+  assert.equal(setNoteCharterCompany("용차비: 1\n용차업체: A", "B"), "용차비: 1\n용차업체: B");
+  assert.equal(setNoteCharterCompany("용차업체: A", null), null);
+  assert.equal(
+    notesWithExcelDayMeta({ charterFare: 1000, charterCompany: "금수레" }),
+    "용차비: 1000\n용차업체: 금수레",
+  );
 });

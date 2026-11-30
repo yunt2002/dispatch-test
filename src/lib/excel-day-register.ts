@@ -70,21 +70,71 @@ function fromComparison(row: ComparisonShipment): ExcelDayRegisterRow {
   };
 }
 
-/** 월 시트에서 선택한 납품일 행만 뽑는다. */
+export type ExcelDateRange = {
+  /** 포함 시작일 YYYY-MM-DD. 없으면 하한 없음 */
+  start?: string | null;
+  /** 포함 종료일 YYYY-MM-DD. 없으면 상한 없음 */
+  end?: string | null;
+};
+
+export function isIsoDate(value: string | null | undefined): value is string {
+  return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+export function dateInRange(date: string, range?: ExcelDateRange | null): boolean {
+  if (!isIsoDate(date)) return false;
+  if (range?.start && isIsoDate(range.start) && date < range.start) return false;
+  if (range?.end && isIsoDate(range.end) && date > range.end) return false;
+  return true;
+}
+
+function monthSheets(workbook: ExcelJS.Workbook) {
+  return workbook.worksheets.filter((sheet) => /^\d{2}년\s*\d{1,2}월$/.test(sheet.name.trim()));
+}
+
+/**
+ * 납품예상 일정표 행을 읽는다.
+ * - date 문자열: 해당 일자만 (기존 동작)
+ * - range 객체: 기간 필터. start/end 없으면 파일의 모든 납품일
+ */
 export function parseExcelDayRegisterRows(
   workbook: ExcelJS.Workbook,
-  date: string,
+  dateOrRange: string | ExcelDateRange = {},
 ): ExcelDayRegisterRow[] {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    throw new Error("납품일 형식을 확인하세요. (YYYY-MM-DD)");
+  if (typeof dateOrRange === "string") {
+    if (!isIsoDate(dateOrRange)) {
+      throw new Error("납품일 형식을 확인하세요. (YYYY-MM-DD)");
+    }
+    const sheet = findComparisonSheet(workbook, dateOrRange);
+    if (!sheet) {
+      throw new Error(`${dateOrRange.slice(0, 7)} 월 시트를 일정표에서 찾지 못했습니다.`);
+    }
+    return extractComparisonShipments(sheet, dateOrRange)
+      .filter((row) => row.customer.trim() || row.product.trim())
+      .map(fromComparison);
   }
-  const sheet = findComparisonSheet(workbook, date);
-  if (!sheet) {
-    throw new Error(`${date.slice(0, 7)} 월 시트를 일정표에서 찾지 못했습니다.`);
+
+  const range = dateOrRange;
+  if (range.start && !isIsoDate(range.start)) throw new Error("시작일 형식을 확인하세요. (YYYY-MM-DD)");
+  if (range.end && !isIsoDate(range.end)) throw new Error("종료일 형식을 확인하세요. (YYYY-MM-DD)");
+  if (range.start && range.end && range.start > range.end) {
+    throw new Error("기간 시작일이 종료일보다 늦습니다.");
   }
-  return extractComparisonShipments(sheet, date)
-    .filter((row) => row.customer.trim() || row.product.trim())
-    .map(fromComparison);
+
+  const sheets = monthSheets(workbook);
+  if (!sheets.length) {
+    throw new Error("일정표에서 `26년 11월` 형식의 월 시트를 찾지 못했습니다.");
+  }
+
+  const rows: ExcelDayRegisterRow[] = [];
+  for (const sheet of sheets) {
+    for (const row of extractComparisonShipments(sheet, null)) {
+      if (!dateInRange(row.date, range)) continue;
+      if (!row.customer.trim() && !row.product.trim()) continue;
+      rows.push(fromComparison(row));
+    }
+  }
+  return rows.sort((a, b) => a.deliveryDate.localeCompare(b.deliveryDate) || a.rowNumber - b.rowNumber);
 }
 
 export function summarizeExcelDayRegisterRows(
@@ -176,13 +226,43 @@ export function setNoteCharterFare(notes: string | null | undefined, fare: numbe
   return cleaned ? `${cleaned}\n${line}` : line;
 }
 
+export function extractNoteCharterCompany(notes: string | null | undefined): string | null {
+  if (!notes?.trim()) return null;
+  const match = notes.match(/용차업체\s*:\s*([^\n\r]+)/);
+  const value = match?.[1]?.trim();
+  return value || null;
+}
+
+export function notesWithCharterCompany(company: string | null | undefined, existingNotes?: string | null) {
+  const base = existingNotes?.trim() || "";
+  const name = company?.trim();
+  if (!name) return base || null;
+  const line = `용차업체: ${name}`;
+  if (/용차업체\s*:/.test(base)) return base;
+  return base ? `${base}\n${line}` : line;
+}
+
+export function setNoteCharterCompany(notes: string | null | undefined, company: string | null) {
+  const cleaned = (notes ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^용차업체\s*:/.test(line))
+    .join("\n");
+  const name = company?.trim();
+  if (!name) return cleaned || null;
+  const line = `용차업체: ${name}`;
+  return cleaned ? `${cleaned}\n${line}` : line;
+}
+
 export function notesWithExcelDayMeta(input: {
   address?: string | null;
   charterFare?: number | null;
+  charterCompany?: string | null;
   existingNotes?: string | null;
 }) {
   const withAddress = notesWithWorkbookAddress(input.address ?? null, input.existingNotes);
-  return notesWithCharterFare(input.charterFare, withAddress);
+  const withFare = notesWithCharterFare(input.charterFare, withAddress);
+  return notesWithCharterCompany(input.charterCompany, withFare);
 }
 
 /** 메모(비고)에 `주소: ...` 또는 도로명 주소가 있으면 추출한다. */

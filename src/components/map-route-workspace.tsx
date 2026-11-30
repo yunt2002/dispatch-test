@@ -13,9 +13,10 @@ type Props = {
   boardHref: string;
   initialResult: RouteSolveResult | null;
   batchId: string | null;
+  emptyHint?: string;
 };
 
-export function MapRouteWorkspace({ date, markers, boardHref, initialResult, batchId }: Props) {
+export function MapRouteWorkspace({ date, markers, boardHref, initialResult, batchId, emptyHint }: Props) {
   const [result, setResult] = useState<RouteSolveResult | null>(initialResult);
   const [mapExpanded, setMapExpanded] = useState(false);
 
@@ -70,6 +71,7 @@ export function MapRouteWorkspace({ date, markers, boardHref, initialResult, bat
     <div className={`map-page-workspace${mapExpanded ? " is-map-expanded" : ""}`}>
       <div className="map-page-map">
         <DispatchMap
+          emptyHint={emptyHint}
           expanded={mapExpanded}
           height="100%"
           markers={markers}

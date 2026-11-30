@@ -21,6 +21,8 @@ type Props = {
   height?: string;
   expanded?: boolean;
   onToggleExpand?: () => void;
+  /** 마커가 없을 때 기본 Geocoding 안내 대신 보여줄 문구 */
+  emptyHint?: string;
 };
 
 export function DispatchMap({
@@ -29,6 +31,7 @@ export function DispatchMap({
   height = "220px",
   expanded = false,
   onToggleExpand,
+  emptyHint,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<kakao.maps.Map | null>(null);
@@ -386,7 +389,7 @@ export function DispatchMap({
       ) : null}
       {!markers.length && status === "ready" ? (
         <p className="dispatch-map-hint">
-          고객 주소 또는 지역명이 Geocoding되면 마커가 표시됩니다.
+          {emptyHint ?? "고객 주소 또는 지역명이 Geocoding되면 마커가 표시됩니다."}
         </p>
       ) : null}
       {routes.length && status === "ready" ? (

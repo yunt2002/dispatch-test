@@ -5,8 +5,9 @@ import { useFormStatus } from "react-dom";
 import { registerSchedule } from "@/app/schedule/actions";
 import {
   previewExcelDay,
+  previewSupplyPlan,
   registerExcelDay,
-  type ExcelDayPreviewResult,
+  registerSupplyPlan,
 } from "@/app/schedule/register-excel-day";
 import { ProductCombobox } from "@/components/product-combobox";
 import { findCustomProduct, type CustomProductInfo } from "@/lib/custom-product";
@@ -56,7 +57,7 @@ export function ScheduleRegisterDialog({
   hiddenProductNames: string[];
 }) {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"manual" | "excel">("manual");
+  const [mode, setMode] = useState<"manual" | "excel" | "supply">("manual");
   const [productName, setProductName] = useState("");
   const [qtyUnit, setQtyUnit] = useState<"box" | "plt">("box");
   const [extraProducts, setExtraProducts] = useState<number[]>([]);
@@ -67,7 +68,9 @@ export function ScheduleRegisterDialog({
   const [suggestNote, setSuggestNote] = useState<string | null>(null);
   const [customerManual, setCustomerManual] = useState(false);
   const [locationManual, setLocationManual] = useState(false);
-  const [excelDate, setExcelDate] = useState(date);
+  const [limitRange, setLimitRange] = useState(false);
+  const [dateStart, setDateStart] = useState("");
+  const [dateEnd, setDateEnd] = useState("");
   const [excelFile, setExcelFile] = useState<File | null>(null);
   const [excelDragActive, setExcelDragActive] = useState(false);
   const excelInputRef = useRef<HTMLInputElement>(null);
@@ -75,6 +78,9 @@ export function ScheduleRegisterDialog({
     summary: ExcelDayRegisterSummary;
     newProducts: string[];
     newLocations: string[];
+    supplyNote?: string;
+    dateCount?: number;
+    dateLabel?: string;
   } | null>(null);
   const [excelError, setExcelError] = useState("");
   const [previewPending, startPreview] = useTransition();
@@ -110,14 +116,23 @@ export function ScheduleRegisterDialog({
   }, [open]);
 
   useEffect(() => {
-    if (!open || !excelFile || !excelDate) return;
+    if (!open || !excelFile || (mode !== "excel" && mode !== "supply")) return;
+    if (limitRange && !dateStart && !dateEnd) {
+      setExcelPreview(null);
+      setExcelError("기간을 쓰려면 시작일 또는 종료일을 입력하세요.");
+      return;
+    }
     let cancelled = false;
     startPreview(async () => {
       try {
         const form = new FormData();
-        form.set("deliveryDate", excelDate);
         form.set("file", excelFile);
-        const result: ExcelDayPreviewResult = await previewExcelDay(form);
+        if (limitRange) {
+          form.set("limitRange", "on");
+          if (dateStart) form.set("dateStart", dateStart);
+          if (dateEnd) form.set("dateEnd", dateEnd);
+        }
+        const result = mode === "supply" ? await previewSupplyPlan(form) : await previewExcelDay(form);
         if (cancelled) return;
         if ("error" in result) {
           setExcelPreview(null);
@@ -128,6 +143,9 @@ export function ScheduleRegisterDialog({
           summary: result.summary,
           newProducts: result.newProducts,
           newLocations: result.newLocations,
+          dateCount: result.dateCount,
+          dateLabel: result.dateLabel,
+          supplyNote: "supplyNote" in result ? result.supplyNote : undefined,
         });
         setExcelError("");
       } catch {
@@ -137,7 +155,7 @@ export function ScheduleRegisterDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, excelFile, excelDate]);
+  }, [open, excelFile, mode, limitRange, dateStart, dateEnd]);
 
   function resetFields() {
     setProductName("");
@@ -156,7 +174,9 @@ export function ScheduleRegisterDialog({
     if (excelInputRef.current) excelInputRef.current.value = "";
     setExcelPreview(null);
     setExcelError("");
-    setExcelDate(date);
+    setLimitRange(false);
+    setDateStart("");
+    setDateEnd("");
   }
 
   function applyExcelFile(file: File | null, syncInput = false) {
@@ -243,7 +263,7 @@ export function ScheduleRegisterDialog({
               <div>
                 <h2 id="schedule-register-title">새 납품 등록</h2>
                 <p>
-                  수기로 한 건씩 넣거나, 납품예상 일정표 엑셀로 하루치를 물류 열 그대로 등록합니다.
+                  수기·납품예상 일정표·일일 공급 계획으로 하루치를 등록합니다. 공급 계획은 차량 추천 후 납품일정으로 정리하세요.
                 </p>
               </div>
               <button
@@ -268,11 +288,28 @@ export function ScheduleRegisterDialog({
               <button
                 aria-selected={mode === "excel"}
                 className={mode === "excel" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
-                onClick={() => setMode("excel")}
+                onClick={() => {
+                  setExcelPreview(null);
+                  setExcelError("");
+                  setMode("excel");
+                }}
                 role="tab"
                 type="button"
               >
-                엑셀 자동 등록
+                납품예상 일정표
+              </button>
+              <button
+                aria-selected={mode === "supply"}
+                className={mode === "supply" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
+                onClick={() => {
+                  setExcelPreview(null);
+                  setExcelError("");
+                  setMode("supply");
+                }}
+                role="tab"
+                type="button"
+              >
+                일일 공급 계획
               </button>
             </div>
             {mode === "manual" ? (
@@ -415,7 +452,7 @@ export function ScheduleRegisterDialog({
             </form>
             ) : (
             <form
-              action={registerExcelDay}
+              action={mode === "supply" ? registerSupplyPlan : registerExcelDay}
               className="dispatch-modal-body"
               encType="multipart/form-data"
               onSubmit={(event) => {
@@ -432,24 +469,55 @@ export function ScheduleRegisterDialog({
               }}
             >
               <div className="dispatch-form-grid">
-                <div className="dispatch-field">
-                  <label htmlFor="excelDeliveryDate">납품일 *</label>
-                  <input
-                    className="dispatch-input"
-                    id="excelDeliveryDate"
-                    name="deliveryDate"
-                    onChange={(event) => {
-                      setExcelDate(event.target.value);
-                      setExcelPreview(null);
-                      if (excelFile) setExcelError("");
-                    }}
-                    required
-                    type="date"
-                    value={excelDate}
-                  />
-                </div>
                 <div className="dispatch-field dispatch-field-full">
-                  <label htmlFor="excelFile">납품예상 일정표 (.xlsx) *</label>
+                  <label className="dispatch-checkbox-label">
+                    <input
+                      checked={limitRange}
+                      name="limitRange"
+                      onChange={(event) => {
+                        setLimitRange(event.target.checked);
+                        setExcelPreview(null);
+                        setExcelError("");
+                      }}
+                      type="checkbox"
+                      value="on"
+                    />
+                    일부 기간만 등록
+                  </label>
+                  <p className="dispatch-form-note" style={{ marginTop: 6 }}>
+                    기본은 엑셀에 있는 납품일을 모두 등록합니다. 필요할 때만 기간을 지정하세요.
+                  </p>
+                </div>
+                {limitRange ? (
+                  <>
+                    <div className="dispatch-field">
+                      <label htmlFor="excelDateStart">시작일</label>
+                      <input
+                        className="dispatch-input"
+                        id="excelDateStart"
+                        name="dateStart"
+                        onChange={(event) => setDateStart(event.target.value)}
+                        type="date"
+                        value={dateStart}
+                      />
+                    </div>
+                    <div className="dispatch-field">
+                      <label htmlFor="excelDateEnd">종료일</label>
+                      <input
+                        className="dispatch-input"
+                        id="excelDateEnd"
+                        name="dateEnd"
+                        onChange={(event) => setDateEnd(event.target.value)}
+                        type="date"
+                        value={dateEnd}
+                      />
+                    </div>
+                  </>
+                ) : null}
+                <div className="dispatch-field dispatch-field-full">
+                  <label htmlFor="excelFile">
+                    {mode === "supply" ? "일일 공급 계획 (.xlsx) *" : "납품예상 일정표 (.xlsx) *"}
+                  </label>
                   <input
                     ref={excelInputRef}
                     accept=".xlsx"
@@ -461,7 +529,7 @@ export function ScheduleRegisterDialog({
                     type="file"
                   />
                   <div
-                    aria-label="납품예상 일정표 엑셀 드래그 앤 드롭 영역"
+                    aria-label={mode === "supply" ? "일일 공급 계획 엑셀 드래그 앤 드롭 영역" : "납품예상 일정표 엑셀 드래그 앤 드롭 영역"}
                     className={`dispatch-dropzone${excelDragActive ? " is-dragover" : ""}${excelFile ? " has-file" : ""}`}
                     onClick={() => excelInputRef.current?.click()}
                     onDragEnter={(event) => {
@@ -533,14 +601,19 @@ export function ScheduleRegisterDialog({
                             ? "여기에 파일을 놓으세요"
                             : "엑셀 파일을 여기에 끌어다 놓거나 클릭해 선택하세요"}
                         </strong>
-                        <span>납품예상 일정표 (.xlsx) · {EXCEL_UPLOAD_SIZE_LABEL}</span>
+                        <span>
+                          {mode === "supply" ? "일일 공급 계획" : "납품예상 일정표"} (.xlsx) ·{" "}
+                          {EXCEL_UPLOAD_SIZE_LABEL}
+                        </span>
                       </div>
                     )}
                   </div>
                 </div>
               </div>
               <p className="dispatch-form-note dispatch-route-note-warn">
-                선택한 납품일의 신청·확정 일정을 엑셀 행으로 교체합니다. 완료·취소 건은 그대로 두고 같은 엑셀 행은 다시 등록하지 않습니다. 차량은 엑셀 물류 열을 그대로 씁니다(AI 재배정 없음).
+                {mode === "supply"
+                  ? "엑셀 「공급」 수량을 읽어 해당 일자 신청 일정을 교체합니다. 지역·호차는 고객 마스터·추천으로 채우며, 박스·PLT는 입수로 환산합니다. 완료·취소 건은 유지됩니다."
+                  : "엑셀 행의 납품일별로 신청·확정 일정을 교체합니다. 완료·취소 건은 그대로 두고 같은 엑셀 행은 다시 등록하지 않습니다. 차량은 엑셀 물류 열을 그대로 씁니다(AI 재배정 없음)."}
               </p>
               {previewPending ? <p className="dispatch-form-note">미리보기 읽는 중…</p> : null}
               {excelError ? <p className="dispatch-form-note dispatch-route-note-warn" role="alert">{excelError}</p> : null}
@@ -548,6 +621,8 @@ export function ScheduleRegisterDialog({
                 <div className="dispatch-excel-preview" aria-live="polite">
                   <p>
                     <strong>{excelPreview.summary.count}건</strong>
+                    {excelPreview.dateLabel ? ` · ${excelPreview.dateLabel}` : null}
+                    {excelPreview.supplyNote ? ` · ${excelPreview.supplyNote}` : null}
                     {logisticsSummary ? ` · ${logisticsSummary}` : null}
                   </p>
                   <p>

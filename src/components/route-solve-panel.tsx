@@ -554,9 +554,10 @@ export function RouteSolvePanel({
         </label>
         <button
           className="dispatch-secondary-button"
-          disabled={busy}
+          disabled={busy || markers.length === 0}
           onClick={() => void runSolve()}
           type="button"
+          title={markers.length === 0 ? "표시할 납품이 없습니다." : undefined}
         >
           {loading && !savingVehicleId ? "계산 중…" : result ? "경로 새로고침" : "경로 계산"}
         </button>
