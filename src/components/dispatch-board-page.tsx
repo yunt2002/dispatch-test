@@ -1,5 +1,4 @@
 import { DateSwitcher } from "@/components/date-switcher";
-import { GeumsureFare } from "@/components/geumsure-fare";
 import { ScheduleEntryCard } from "@/components/schedule-entry-card";
 import { ScheduleGroupCard } from "@/components/schedule-group-card";
 import { ScheduleRegisterDialog } from "@/components/schedule-register-dialog";
@@ -168,17 +167,21 @@ export default async function HomePage({
     vehicleName: vehicle.vehicleName,
   })), ...EXTERNAL_TRANSPORTS];
 
+  function qtyLabelFor(entry: Pick<ScheduleEntry, "boxCount" | "palletCount">) {
+    const parts: string[] = [];
+    if (entry.boxCount != null) parts.push(`${formatNumber(entry.boxCount)} 박스`);
+    if (entry.palletCount != null && (entry.palletCount > 0 || entry.boxCount == null)) {
+      parts.push(`${formatNumber(entry.palletCount)} PLT`);
+    }
+    return parts.join(" · ") || "-";
+  }
+
   function card(entry: ScheduleEntry) {
     const recommended = parseJson<VehicleRecommendation | null>(entry.recommendedVehicleJson, null);
     const selected = selectedVehicle(entry);
     const qtyUnit = entry.palletCount != null && entry.boxCount == null ? "plt" : "box";
     const quantity = qtyUnit === "plt" ? (entry.palletCount ?? 0) : (entry.boxCount ?? 0);
-    const qtyLabel =
-      entry.boxCount != null
-          ? `${formatNumber(entry.boxCount)} 박스`
-          : entry.palletCount != null
-            ? `${formatNumber(entry.palletCount)} PLT`
-            : "-";
+    const qtyLabel = qtyLabelFor(entry);
 
     return (
       <ScheduleEntryCard
@@ -244,7 +247,7 @@ export default async function HomePage({
             boxLoadingTarget: boxTargets.get(boxLoadingTargetKey(entry.id)) ?? "",
             transportFee: itemVehicle ? fees.get(transportFeeKey(entry.id, itemVehicle.vehicleTypeId)) ?? null : null,
             quantity: qtyUnit === "plt" ? entry.palletCount ?? 0 : entry.boxCount ?? 0, qtyUnit,
-            qtyLabel: entry.boxCount != null ? `${formatNumber(entry.boxCount)} 박스` : entry.palletCount != null ? `${formatNumber(entry.palletCount)} PLT` : "-" };
+            qtyLabel: qtyLabelFor(entry) };
         })}
       />;
     });
@@ -379,7 +382,6 @@ export default async function HomePage({
               </p>
             ) : null}
           </section>
-          <GeumsureFare date={date} />
           <section className="dispatch-notice-panel">
             <h2>오늘의 확인 사항</h2>
             {zoneHints.length ? (

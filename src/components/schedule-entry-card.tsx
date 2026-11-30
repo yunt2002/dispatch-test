@@ -200,6 +200,11 @@ export function ScheduleEntryCard({
       </div>
       <div className="dispatch-job-client">{customerName || "거래처 미입력"}</div>
       <div className="dispatch-job-item"><span className="dispatch-job-product">{productName || "품명 미입력"}</span><b>{qtyLabel}</b></div>
+      {charterFare != null ? (
+        <p className="dispatch-job-charter-fare" title="엑셀 용차비용 · 같은 운행에 품목 행마다 같은 금액이 반복될 수 있음">
+          용차비 <strong>{Math.round(charterFare).toLocaleString("ko-KR")}원</strong>
+        </p>
+      ) : null}
 
       <div className="dispatch-vehicle-row">
         <span className="dispatch-vehicle-badge" aria-hidden="true">{vehicleShort}</span>
@@ -230,11 +235,6 @@ export function ScheduleEntryCard({
           )}
           {changed && recommendedName ? <span>원래 추천 {recommendedName}</span> : null}
           {reason ? <span title={reason}>{reason}</span> : null}
-          {charterFare != null ? (
-            <span title="엑셀 용차비용 · 같은 운행에 품목 행마다 같은 금액이 반복될 수 있음">
-              용차비 {Math.round(charterFare).toLocaleString("ko-KR")}원
-            </span>
-          ) : null}
         </div>
       </div>
 
