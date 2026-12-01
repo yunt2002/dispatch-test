@@ -2380,6 +2380,11 @@ a.dispatch-workflow-step:hover {
   font-size: 13px;
   max-width: 52ch;
 }
+.request-plan-sync-hint {
+  margin: 6px 0 0 !important;
+  color: #8a4b12 !important;
+  font-weight: 700;
+}
 .request-plan-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -2613,6 +2618,18 @@ a.dispatch-workflow-step:hover {
 }
 .supply-plan-edit-message { color: #1b5e20; font-weight: 750; }
 .supply-plan-edit-message.is-error { color: #a34e35; }
+.supply-plan-sync-banner {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid #e6c89a;
+  background: #fff7e8;
+  color: #6b4510;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.supply-plan-sync-banner strong {
+  font-weight: 800;
+}
 .supply-plan-progress {
   position: relative;
   margin: 0 0 10px;

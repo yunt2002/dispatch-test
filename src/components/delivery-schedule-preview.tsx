@@ -97,7 +97,7 @@ export function DeliverySchedulePreview({
         <div className="delivery-schedule-empty">
           <p>
             이 날짜 납품예상 일정이 없습니다. 일일 공급 계획에서 수량을 확인한 뒤
-            <strong> 저장하고 납품예상 생성</strong>을 누르면 개정안 양식으로 만들어집니다.
+            <strong> 변경을 납품예상에 반영</strong>하거나 이 탭으로 이동하면 개정안 양식으로 맞춰집니다.
           </p>
           {otherSupplyDates.length ? (
             <p className="delivery-schedule-empty-dates">

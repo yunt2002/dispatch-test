@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { applyEditedSupplyPlanDay } from "@/app/schedule/register-excel-day";
+import { useSupplyPlanSync } from "@/components/supply-plan-sync";
 import {
   addSupplyPlanDateColumn,
+  diffSupplyPlanApplyDates,
   hydrateSupplyPlanIsoDates,
   listSupplyPlanDates,
-  listSupplyPlanDatesWithQty,
   patchSupplyPlanCell,
   refreshSupplyPlanDates,
   removeSupplyPlanDateColumn,
+  supplyPlanDateFingerprints,
+  supplyPlanFingerprintsEqual,
   supplyPlanMeta,
   type SupplyPlanDisplayCell,
   type SupplyPlanDisplaySheet,
@@ -33,6 +36,7 @@ export function SupplyPlanSheetPreview({
   boardDate?: string;
 }) {
   const router = useRouter();
+  const sync = useSupplyPlanSync();
   const [draft, setDraft] = useState<SupplyPlanDisplaySnapshot | null>(
     snapshot ? hydrateSupplyPlanIsoDates(snapshot) : null,
   );
@@ -52,14 +56,24 @@ export function SupplyPlanSheetPreview({
   const [retryFrom, setRetryFrom] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
   const snapshotKey = snapshot?.savedAt ?? "";
+  const baselineFpRef = useRef(supplyPlanDateFingerprints(snapshot));
+  const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
-    setDraft(snapshot ? hydrateSupplyPlanIsoDates(snapshot) : null);
+    const next = snapshot ? hydrateSupplyPlanIsoDates(snapshot) : null;
+    setDraft(next);
+    baselineFpRef.current = supplyPlanDateFingerprints(next);
+    setDirty(false);
+    sync?.setDirty(false);
     const sheets = snapshot?.sheets.filter((sheet) => !sheet.skipped) ?? [];
     setTab((current) => (sheets.some((sheet) => sheet.name === current) ? current : sheets[0]?.name ?? ""));
     // savedAt이 바뀔 때만 서버 스냅샷으로 덮어쓴다 (매 렌더 객체 참조로 루프 방지)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- snapshotKey
   }, [snapshotKey]);
+
+  useEffect(() => {
+    sync?.setPending(pending);
+  }, [pending, sync]);
 
   const activeSheets = draft?.sheets.filter((sheet) => !sheet.skipped) ?? [];
   const current =
@@ -71,11 +85,21 @@ export function SupplyPlanSheetPreview({
   );
   const visibleWorkRows = onlyWithQty ? workView.rows.filter((row) => row.hasQty) : workView.rows;
 
+  function commitDraft(next: SupplyPlanDisplaySnapshot) {
+    setDraft(next);
+    const nextDirty = !supplyPlanFingerprintsEqual(
+      baselineFpRef.current,
+      supplyPlanDateFingerprints(next),
+    );
+    setDirty(nextDirty);
+    sync?.setDirty(nextDirty);
+  }
+
   function updateCell(rowIndex: number, colIndex: number, text: string) {
     if (!draft || !current) return;
     setMessage(null);
     const yearHint = Number((draft.dateFrom || draft.dateTo || "").slice(0, 4)) || undefined;
-    setDraft({
+    commitDraft({
       ...draft,
       sheets: draft.sheets.map((sheet) => {
         if (sheet.name !== current.name) return sheet;
@@ -96,10 +120,10 @@ export function SupplyPlanSheetPreview({
   function handleAddDate() {
     if (!draft || !newDate) return;
     try {
-      setDraft(addSupplyPlanDateColumn(draft, newDate));
+      commitDraft(addSupplyPlanDateColumn(draft, newDate));
       setNewDate("");
       setMessage({
-        text: `${newDate} 열을 날짜 순으로 끼워 넣었습니다. 초록 칸에 수량을 넣고 저장하세요.`,
+        text: `${newDate} 열을 날짜 순으로 끼워 넣었습니다. 초록 칸에 수량을 넣으면 납품예상에 반영할 수 있습니다.`,
         tone: "ok",
       });
     } catch (error) {
@@ -120,10 +144,10 @@ export function SupplyPlanSheetPreview({
       return;
     }
     try {
-      setDraft(removeSupplyPlanDateColumn(draft, newDate));
+      commitDraft(removeSupplyPlanDateColumn(draft, newDate));
       setNewDate("");
       setMessage({
-        text: `${newDate} 열을 뺐습니다. 저장하면 납품예상에도 반영됩니다.`,
+        text: `${newDate} 열을 뺐습니다. 반영하면 해당 날짜 신청 일정도 정리됩니다.`,
         tone: "ok",
       });
     } catch (error) {
@@ -134,8 +158,8 @@ export function SupplyPlanSheetPreview({
     }
   }
 
-  function handleSave(fromIndex = 0) {
-    if (!draft) return;
+  function runSave(options?: { fromIndex?: number; openDelivery?: boolean }): Promise<boolean> {
+    if (!draft) return Promise.resolve(false);
     setMessage(null);
     setRetryFrom(null);
 
@@ -147,82 +171,135 @@ export function SupplyPlanSheetPreview({
       }),
     );
 
-    const dates = listSupplyPlanDatesWithQty(prepared);
+    const { toApply, toClear } = diffSupplyPlanApplyDates(
+      baselineFpRef.current,
+      supplyPlanDateFingerprints(prepared),
+    );
+    const clearSet = new Set(toClear);
+    const dates = [...toApply, ...toClear].sort();
+    const fromIndex = options?.fromIndex ?? 0;
+    const openDelivery = options?.openDelivery ?? true;
+
     if (!dates.length) {
+      setDirty(false);
+      sync?.setDirty(false);
       setMessage({
-        text: "유효한 공급 수량이 없습니다. 초록 칸을 확인하거나 엑셀을 다시 올려 주세요.",
-        tone: "error",
+        text: "납품예상에 이미 반영된 상태입니다. 공급 수량을 바꾸면 자동으로 다시 맞출 수 있습니다.",
+        tone: "ok",
       });
-      return;
+      if (openDelivery) {
+        const qs = new URLSearchParams();
+        if (boardDate) qs.set("date", boardDate);
+        qs.set("plan", "delivery");
+        router.push(`/?${qs.toString()}`);
+      } else {
+        router.refresh();
+      }
+      return Promise.resolve(true);
     }
 
     if (fromIndex < 0 || fromIndex >= dates.length) {
       setMessage({ text: "이어서 저장할 위치가 올바르지 않습니다.", tone: "error" });
-      return;
+      return Promise.resolve(false);
     }
 
     setDraft(prepared);
-    startTransition(async () => {
-      let createdTotal = 0;
-      let removedTotal = 0;
-      try {
-        for (let index = fromIndex; index < dates.length; index++) {
-          const deliveryDate = dates[index]!;
-          setProgress({ index: index + 1, total: dates.length, date: deliveryDate });
-          const form = new FormData();
-          form.set("snapshot", JSON.stringify(prepared));
-          form.set("deliveryDate", deliveryDate);
-          form.set("index", String(index));
-          form.set("total", String(dates.length));
-          if (boardDate) form.set("date", boardDate);
-          if (index === fromIndex) form.set("persistSnapshot", "1");
-          if (index === dates.length - 1) form.set("runFollowUp", "1");
 
-          const result = await applyEditedSupplyPlanDay(form);
-          if (!result.ok) {
-            setProgress(null);
-            setRetryFrom(result.index ?? index);
-            setMessage({
-              text: `${result.error}${
-                result.completedBefore
-                  ? ` · 이미 ${result.completedBefore}일 반영됨. 「이어서 저장」으로 남은 날짜만 다시 넣을 수 있습니다.`
-                  : ""
-              }`,
-              tone: "error",
-            });
-            return;
+    return new Promise((resolve) => {
+      startTransition(async () => {
+        let createdTotal = 0;
+        let removedTotal = 0;
+        try {
+          for (let index = fromIndex; index < dates.length; index++) {
+            const deliveryDate = dates[index]!;
+            setProgress({ index: index + 1, total: dates.length, date: deliveryDate });
+            const form = new FormData();
+            form.set("snapshot", JSON.stringify(prepared));
+            form.set("deliveryDate", deliveryDate);
+            form.set("index", String(index));
+            form.set("total", String(dates.length));
+            if (boardDate) form.set("date", boardDate);
+            if (index === fromIndex) form.set("persistSnapshot", "1");
+            if (index === dates.length - 1) form.set("runFollowUp", "1");
+            if (clearSet.has(deliveryDate)) form.set("forceClear", "1");
+
+            const result = await applyEditedSupplyPlanDay(form);
+            if (!result.ok) {
+              setProgress(null);
+              setRetryFrom(result.index ?? index);
+              setMessage({
+                text: `${result.error}${
+                  result.completedBefore
+                    ? ` · 이미 ${result.completedBefore}일 반영됨. 「이어서 반영」으로 남은 날짜만 다시 넣을 수 있습니다.`
+                    : ""
+                }`,
+                tone: "error",
+              });
+              resolve(false);
+              return;
+            }
+            createdTotal += result.created;
+            removedTotal += result.removed;
+            if (result.done) {
+              setProgress(null);
+              baselineFpRef.current = supplyPlanDateFingerprints(prepared);
+              setDirty(false);
+              sync?.setDirty(false);
+              const summary =
+                result.message ||
+                `변경 ${dates.length}일 반영 · 생성 ${createdTotal}건${
+                  removedTotal ? ` · 정리 ${removedTotal}` : ""
+                }`;
+              if (openDelivery) {
+                const qs = new URLSearchParams();
+                qs.set("date", result.focusDate);
+                qs.set("ok", summary);
+                qs.set("plan", "delivery");
+                if (result.excelRetry) qs.set("excelRetry", result.excelRetry);
+                if (result.notice) qs.set("notice", result.notice);
+                router.push(`/?${qs.toString()}`);
+              } else {
+                setMessage({ text: summary, tone: "ok" });
+              }
+              router.refresh();
+              resolve(true);
+              return;
+            }
           }
-          createdTotal += result.created;
-          removedTotal += result.removed;
-          if (result.done) {
-            setProgress(null);
-            const qs = new URLSearchParams();
-            qs.set("date", result.focusDate);
-            qs.set("ok", result.message || `${dates.length}일 공급계획 ${createdTotal}건 반영`);
-            if (result.excelRetry) qs.set("excelRetry", result.excelRetry);
-            if (result.notice) qs.set("notice", result.notice);
-            router.push(`/?${qs.toString()}`);
-            router.refresh();
-            return;
-          }
+          setProgress(null);
+          baselineFpRef.current = supplyPlanDateFingerprints(prepared);
+          setDirty(false);
+          sync?.setDirty(false);
+          setMessage({
+            text: `변경 ${dates.length}일 반영 · 생성 ${createdTotal}건${
+              removedTotal ? ` · 정리 ${removedTotal}` : ""
+            }`,
+            tone: "ok",
+          });
+          router.refresh();
+          resolve(true);
+        } catch (error) {
+          setProgress(null);
+          setMessage({
+            text: error instanceof Error ? error.message.slice(0, 200) : "저장에 실패했습니다.",
+            tone: "error",
+          });
+          resolve(false);
         }
-        setProgress(null);
-        setMessage({
-          text: `${dates.length}일 반영 · 생성 ${createdTotal}건${
-            removedTotal ? ` · 덮어씀 ${removedTotal}` : ""
-          }`,
-          tone: "ok",
-        });
-        router.refresh();
-      } catch (error) {
-        setProgress(null);
-        setMessage({
-          text: error instanceof Error ? error.message.slice(0, 200) : "저장에 실패했습니다.",
-          tone: "error",
-        });
-      }
+      });
     });
   }
+
+  useEffect(() => {
+    if (!sync) return;
+    sync.registerFlush(async () => {
+      if (!dirty) return true;
+      return runSave({ openDelivery: false });
+    });
+    return () => sync.registerFlush(null);
+    // dirty/draft 변경 시 최신 flush 등록
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- register latest closure
+  }, [sync, dirty, draft, boardDate]);
 
   if (!draft || !activeSheets.length) {
     return (
@@ -325,26 +402,35 @@ export function SupplyPlanSheetPreview({
             <button
               type="button"
               className="dispatch-secondary-button"
-              onClick={() => handleSave(retryFrom)}
+              onClick={() => void runSave({ fromIndex: retryFrom, openDelivery: true })}
               disabled={pending}
             >
-              {pending ? "이어서 저장 중…" : `이어서 저장 (${retryFrom + 1}일부터)`}
+              {pending ? "이어서 반영 중…" : `이어서 반영 (${retryFrom + 1}일부터)`}
             </button>
           ) : null}
           <button
             type="button"
             className="dispatch-primary-button"
-            onClick={() => handleSave(0)}
+            onClick={() => void runSave({ openDelivery: true })}
             disabled={pending}
           >
             {pending && progress
               ? `${progress.index}/${progress.total}일 반영 중`
               : pending
                 ? "반영 중…"
-                : "저장하고 납품예상 생성"}
+                : dirty
+                  ? "변경을 납품예상에 반영"
+                  : "납품예상과 다시 맞추기"}
           </button>
         </div>
       </div>
+
+      {dirty && !pending ? (
+        <p className="supply-plan-sync-banner" role="status">
+          공급 계획이 바뀌었습니다. <strong>납품예상 일정표</strong> 탭으로 이동하면 자동으로 맞추고,
+          여기서는 <strong>변경을 납품예상에 반영</strong>을 눌러도 됩니다.
+        </p>
+      ) : null}
 
       {progress ? (
         <div className="supply-plan-progress" aria-live="polite">

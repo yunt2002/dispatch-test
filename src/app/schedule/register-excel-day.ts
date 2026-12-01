@@ -430,7 +430,7 @@ async function finalizeExcelDayRegistration(
     if (/Transaction not found|Transaction API error|P2028/i.test(message)) {
       go({
         date: completedDates[completedDates.length - 1] ?? focusDate,
-        error: `등록 처리 중 DB 연결이 끊겼습니다. 다시 「저장하고 납품예상 생성」을 누르면 됩니다.${partial}`,
+        error: `등록 처리 중 DB 연결이 끊겼습니다. 다시 납품예상에 반영하면 됩니다.${partial}`,
       });
     }
     go({
@@ -600,7 +600,7 @@ export async function applyEditedSupplyPlan(formData: FormData) {
     go({
       date: preferredDate ?? undefined,
       error:
-        "유효한 공급 수량이 없습니다. 일일 공급 계획을 다시 업로드한 뒤 「저장하고 납품예상 생성」을 눌러 주세요.",
+        "유효한 공급 수량이 없습니다. 일일 공급 계획을 다시 업로드한 뒤 납품예상에 반영해 주세요.",
     });
   }
 
@@ -668,6 +668,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
   const preferredDate = optionalText(formData, "date");
   const persistSnapshot = formData.get("persistSnapshot") === "1";
   const runFollowUp = formData.get("runFollowUp") === "1";
+  const forceClear = formData.get("forceClear") === "1";
 
   let snapshot: SupplyPlanDisplaySnapshot;
   try {
@@ -704,10 +705,43 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
 
   if (persistSnapshot) await writeSupplyPlanDisplay(snapshot);
 
-  // 공급 수량이 없는 날짜는 기존 일정을 지우지 않는다 (헤더만 있는 열).
+  // 공급 수량이 없는 날짜: 기본은 기존 일정 유지. forceClear면 신청(PLANNED)만 비운다.
   if (!dayRows.length) {
+    let removed = 0;
+    if (forceClear) {
+      try {
+        const removable = await prisma.scheduleEntry.findMany({
+          where: { deliveryDate, status: { notIn: [...EXCEL_DAY_PRESERVED_STATUSES] } },
+          select: { id: true },
+        });
+        removed = (
+          await prisma.scheduleEntry.deleteMany({
+            where: { id: { in: removable.map((row) => row.id) } },
+          })
+        ).count;
+        const settingKeys = removable.flatMap(({ id }) => [
+          boxLoadingKey(id),
+          boxLoadingTargetKey(id),
+        ]);
+        if (settingKeys.length) {
+          await prisma.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          error:
+            error instanceof Error
+              ? error.message.slice(0, 160)
+              : "공급이 사라진 날짜의 일정을 비우지 못했습니다.",
+          date: deliveryDate,
+          index,
+          total,
+          completedBefore: index,
+        };
+      }
+    }
     if (!runFollowUp) {
-      return { ok: true, done: false, index, total, date: deliveryDate, created: 0, removed: 0 };
+      return { ok: true, done: false, index, total, date: deliveryDate, created: 0, removed };
     }
     const focusDate = preferredDate && isIsoDate(preferredDate) ? preferredDate : deliveryDate;
     const followUp = await finishExcelDay(focusDate, null, true);
@@ -718,9 +752,11 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
       total,
       date: deliveryDate,
       created: 0,
-      removed: 0,
+      removed,
       focusDate,
-      message: `${total}일 공급계획 반영 완료 · ${deliveryDate}에 공급 수량 없음 · 차량 재배정은 ${focusDate}`,
+      message: forceClear
+        ? `${total}일 반영 완료 · ${deliveryDate} 공급 삭제분 정리 · 차량 재배정은 ${focusDate}`
+        : `${total}일 공급계획 반영 완료 · ${deliveryDate}에 공급 수량 없음 · 차량 재배정은 ${focusDate}`,
       ...followUp,
     };
   }
@@ -912,7 +948,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
     if (/Transaction not found|Transaction API error|P2028/i.test(message)) {
       return {
         ok: false,
-        error: `DB 연결이 끊겼습니다. ${index}/${total}일(${deliveryDate})부터 다시 「저장하고 납품예상 생성」을 누르세요.`,
+        error: `DB 연결이 끊겼습니다. ${index}/${total}일(${deliveryDate})부터 다시 납품예상에 반영하세요.`,
         date: deliveryDate,
         index,
         total,

@@ -261,6 +261,88 @@ export function listSupplyPlanDatesWithQty(snapshot: SupplyPlanDisplaySnapshot |
   return [...dates].sort();
 }
 
+/**
+ * 날짜별 공급 수량 지문. 값이 같으면 납품예상 재반영을 건너뛸 수 있다.
+ * 키는 ISO 날짜, 값은 정렬된 `시트|품명|수량` 목록 해시 문자열.
+ */
+export function supplyPlanDateFingerprints(
+  snapshot: SupplyPlanDisplaySnapshot | null,
+): Record<string, string> {
+  if (!snapshot) return {};
+  const hydrated = hydrateSupplyPlanIsoDates(snapshot);
+  const linesByDate = new Map<string, string[]>();
+
+  for (const sheet of hydrated.sheets) {
+    if (sheet.skipped || !sheet.rows.length) continue;
+    const dateMaps: { row: number; cols: Map<string, number> }[] = [];
+    sheet.rows.forEach((row, rowIndex) => {
+      const cols = new Map<string, number>();
+      row.forEach((cell, colIndex) => {
+        if (cell.isoDate && isPlausibleSupplyPlanDate(cell.isoDate)) cols.set(cell.isoDate, colIndex);
+      });
+      if (cols.size >= 1 && row.some((cell) => cell.role === "date" || cell.isoDate)) {
+        dateMaps.push({ row: rowIndex, cols });
+      }
+    });
+    if (!dateMaps.length) continue;
+
+    sheet.rows.forEach((row, rowIndex) => {
+      const metric = row
+        .slice(0, 8)
+        .map((cell) => cell.text.replace(/\s+/g, ""))
+        .find((text) => /^(소요량|공급|업체재고|계획|재고|과부족|날짜)$/.test(text));
+      if (metric !== "공급") return;
+      const dateMap =
+        [...dateMaps].reverse().find((map) => map.row < rowIndex) ?? dateMaps[dateMaps.length - 1];
+      const customer = row[1]?.text.trim() || "";
+      const product = row[2]?.text.trim() || row[0]?.text.trim() || `row:${rowIndex}`;
+      const code = row[3]?.text.trim() || "";
+      const productKey = `${customer}|${product}|${code}`;
+      for (const [isoDate, col] of dateMap.cols) {
+        const cleaned = (row[col]?.text ?? "").replace(/,/g, "").trim();
+        const qty = cleaned ? Number(cleaned) : NaN;
+        if (!Number.isFinite(qty) || qty <= 0) continue;
+        const line = `${sheet.name}|${productKey}|${qty}`;
+        const list = linesByDate.get(isoDate) ?? [];
+        list.push(line);
+        linesByDate.set(isoDate, list);
+      }
+    });
+  }
+
+  const out: Record<string, string> = {};
+  for (const [date, lines] of linesByDate) {
+    out[date] = lines.sort().join("\n");
+  }
+  return out;
+}
+
+/** 기준 스냅샷 대비 다시 반영할 날짜 / 공급이 사라져 비울 날짜 */
+export function diffSupplyPlanApplyDates(
+  baseline: Record<string, string>,
+  next: Record<string, string>,
+): { toApply: string[]; toClear: string[] } {
+  const toApply: string[] = [];
+  const toClear: string[] = [];
+  for (const date of new Set([...Object.keys(baseline), ...Object.keys(next)])) {
+    const before = baseline[date];
+    const after = next[date];
+    if (after && after !== before) toApply.push(date);
+    else if (before && !after) toClear.push(date);
+  }
+  return { toApply: toApply.sort(), toClear: toClear.sort() };
+}
+
+export function supplyPlanFingerprintsEqual(
+  a: Record<string, string>,
+  b: Record<string, string>,
+): boolean {
+  const keysA = Object.keys(a).sort();
+  const keysB = Object.keys(b).sort();
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((key, index) => key === keysB[index] && a[key] === b[key]);
+}
+
 function yearFromFilename(fileName: string): number | null {
   const file = fileName.match(/(?:^|[_\s-])(\d{2})(\d{2})(\d{2})(?:\D|$)/);
   if (!file) return null;
