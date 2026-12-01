@@ -25,7 +25,8 @@ import { getDispatchSettings } from "@/lib/settings";
 import { confirmDispatchBatch } from "@/lib/dispatch-batches";
 import { externalTransport, parseTransportFee, transportFeeKey } from "@/lib/external-transport";
 import { boxLoadingKey, boxLoadingTargetKey, boxLoadingPallets, isBoxLoadingMode } from "@/lib/schedule-box-loading";
-import { deleteActiveScheduleEntries, transitionScheduleStatus } from "@/lib/schedule-status-transition";
+import { deleteActiveScheduleEntriesAndSettings } from "@/lib/schedule-entry-settings";
+import { transitionScheduleStatus } from "@/lib/schedule-status-transition";
 import { findCustomProduct } from "@/lib/custom-product";
 import { loadCustomProducts } from "@/lib/custom-product-server";
 import { explicitScheduleVehicleReason } from "@/lib/schedule-vehicle-source";
@@ -695,7 +696,7 @@ export async function deleteScheduleGroup(formData: FormData) {
   const date = text(formData, "date");
   const entry = await prisma.scheduleEntry.findUnique({ where: { id } });
   if (!entry || !entry.consolidateGroupId || entry.deliveryDate !== date) go(formData, { date, error: "삭제할 묶음을 확인해 주세요." });
-  const count = await deleteActiveScheduleEntries(prisma.scheduleEntry, {
+  const count = await deleteActiveScheduleEntriesAndSettings(prisma, {
     consolidateGroupId: entry.consolidateGroupId, deliveryDate: date, status: entry.status,
   });
   return finishScheduleDeletion(formData, date, count);
@@ -757,7 +758,7 @@ export async function deleteSchedule(formData: FormData) {
   if (!entry || (date && entry.deliveryDate !== date)) {
     go(formData, { date, error: "삭제할 일정을 찾지 못했습니다." });
   }
-  const count = await deleteActiveScheduleEntries(prisma.scheduleEntry, { id, deliveryDate: entry.deliveryDate });
+  const count = await deleteActiveScheduleEntriesAndSettings(prisma, { id, deliveryDate: entry.deliveryDate });
   return finishScheduleDeletion(formData, entry.deliveryDate, count);
 }
 
@@ -791,7 +792,7 @@ export async function deleteSchedules(formData: FormData) {
   if (scope === "selected" && !ids.length) {
     go(formData, { date, error: "삭제할 항목을 선택하세요." });
   }
-  const count = await deleteActiveScheduleEntries(prisma.scheduleEntry, {
+  const count = await deleteActiveScheduleEntriesAndSettings(prisma, {
     deliveryDate: date, ...(scope === "selected" ? { id: { in: ids } } : {}),
   });
   return finishScheduleDeletion(formData, date, count);

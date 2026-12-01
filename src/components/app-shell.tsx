@@ -26,6 +26,7 @@ const SETTINGS = [
     label: "AI 배차 시뮬레이션",
     match: (p: string) => p === "/simulation" || p.startsWith("/simulation/"),
   },
+  { href: "/settings", label: "배차 기준", match: (p: string) => p.startsWith("/settings") },
   { href: "/products", label: "상품", match: (p: string) => p.startsWith("/products") },
   { href: "/plan", label: "처음 가져오기", match: (p: string) => p.startsWith("/plan") },
   { href: "/vehicles", label: "차량", match: (p: string) => p.startsWith("/vehicles") },

@@ -9,8 +9,12 @@ export function externalTransport(id: string | null | undefined): VehicleRecomme
   const option = EXTERNAL_TRANSPORTS.find((item) => item.id === id);
   return option ? { vehicleTypeId: option.id, vehicleName: option.vehicleName, vehicleCount: 1, maxPallet: null, maxWeight: 0, loadingRate: null, primaryRegionType: option.id === "external:charter" ? "CHARTER" : "COURIER", boxPreferred: false } : null;
 }
+export function transportFeeKeyPrefix(entryId: string): string {
+  return `transport_fee:${encodeURIComponent(entryId)}:`;
+}
+
 export function transportFeeKey(entryId: string, vehicleId: string): string {
-  return `transport_fee:${encodeURIComponent(entryId)}:${encodeURIComponent(vehicleId)}`;
+  return `${transportFeeKeyPrefix(entryId)}${encodeURIComponent(vehicleId)}`;
 }
 
 export function parseTransportFee(input: string): string | null {
