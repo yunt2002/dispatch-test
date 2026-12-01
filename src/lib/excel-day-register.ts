@@ -233,8 +233,25 @@ export function summarizeExcelDayRegisterRows(
   };
 }
 
-/** 엑셀 당일 등록 시 유지하는 일정 상태 (덮어쓰지 않음). */
-export const EXCEL_DAY_PRESERVED_STATUSES = ["DONE", "CANCELLED"] as const;
+/**
+ * 엑셀/공급계획 재등록 때 절대 지우지 않는 상태.
+ * 실제 삭제는 `isExcelDayReplaceableEntry` 기준(엑셀·신청만)으로 한다.
+ */
+export const EXCEL_DAY_PRESERVED_STATUSES = ["DONE", "CANCELLED", "CONFIRMED"] as const;
+
+/** Prisma deleteMany용: 엑셀에서 올라온 신청 건만 교체. */
+export const EXCEL_DAY_REPLACE_WHERE = {
+  source: "EXCEL" as const,
+  status: "PLANNED" as const,
+};
+
+/** 재등록 시 덮어쓸 행인지. 수동(MANUAL)·확정 이상은 유지. */
+export function isExcelDayReplaceableEntry(row: {
+  source?: string | null;
+  status: string;
+}): boolean {
+  return row.source === "EXCEL" && row.status === "PLANNED";
+}
 
 /** 취소·조정(음수) 행은 적재 합산에 넣지 않는다. */
 export function isExcelDayAdjustmentRow(row: Pick<ExcelDayRegisterRow, "quantity" | "boxCount">) {

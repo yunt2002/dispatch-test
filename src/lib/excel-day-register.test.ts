@@ -3,7 +3,9 @@ import { test } from "node:test";
 import ExcelJS from "exceljs";
 import {
   EXCEL_DAY_PRESERVED_STATUSES,
+  EXCEL_DAY_REPLACE_WHERE,
   extractNoteAddress,
+  isExcelDayReplaceableEntry,
   logisticsVehicleHint,
   missingLocationNames,
   missingProductNames,
@@ -160,8 +162,14 @@ test("요약·신규 품명·지역·주소 건수를 집계한다", () => {
   assert.deepEqual(missingLocationNames(rows, ["안양"]), ["신규지역"]);
 });
 
-test("완료·취소 상태는 당일 덮어쓰기에서 보존한다", () => {
-  assert.deepEqual([...EXCEL_DAY_PRESERVED_STATUSES], ["DONE", "CANCELLED"]);
+test("엑셀 재등록은 엑셀 신청만 교체하고 확정·완료·취소·수동은 보존한다", () => {
+  assert.deepEqual([...EXCEL_DAY_PRESERVED_STATUSES], ["DONE", "CANCELLED", "CONFIRMED"]);
+  assert.deepEqual(EXCEL_DAY_REPLACE_WHERE, { source: "EXCEL", status: "PLANNED" });
+  assert.equal(isExcelDayReplaceableEntry({ source: "EXCEL", status: "PLANNED" }), true);
+  assert.equal(isExcelDayReplaceableEntry({ source: "EXCEL", status: "CONFIRMED" }), false);
+  assert.equal(isExcelDayReplaceableEntry({ source: "MANUAL", status: "PLANNED" }), false);
+  assert.equal(isExcelDayReplaceableEntry({ source: "MANUAL", status: "CONFIRMED" }), false);
+  assert.equal(isExcelDayReplaceableEntry({ source: null, status: "PLANNED" }), false);
 });
 
 test("엑셀 지정과 AI 반영을 배차 재추천에서 고정한다", () => {

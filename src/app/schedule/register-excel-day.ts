@@ -12,8 +12,9 @@ import {
 import { loadCustomProducts } from "@/lib/custom-product-server";
 import { findCustomProduct } from "@/lib/custom-product";
 import {
-  EXCEL_DAY_PRESERVED_STATUSES,
+  EXCEL_DAY_REPLACE_WHERE,
   extractNoteAddress,
+  isExcelDayReplaceableEntry,
   missingLocationNames,
   missingProductNames,
   isIsoDate,
@@ -384,19 +385,15 @@ async function finalizeExcelDayRegistration(
         const dayEntries = entryData.filter((item) => item.schedule.deliveryDate === deliveryDate);
         const existing = await tx.scheduleEntry.findMany({
           where: { deliveryDate },
-          select: { id: true, status: true, ...scheduleImportMatchSelect },
+          select: { id: true, status: true, source: true, ...scheduleImportMatchSelect },
         });
-        const preserved = existing.filter((row) =>
-          EXCEL_DAY_PRESERVED_STATUSES.some((status) => status === row.status),
-        );
-        const preservedIds = new Set(preserved.map((row) => row.id));
+        const replaceable = existing.filter(isExcelDayReplaceableEntry);
+        const preserved = existing.filter((row) => !isExcelDayReplaceableEntry(row));
         const toCreate = excludePreservedImportRows(dayEntries, preserved, ({ schedule }) => schedule);
         const deleted = await tx.scheduleEntry.deleteMany({
-          where: { deliveryDate, status: { notIn: [...EXCEL_DAY_PRESERVED_STATUSES] } },
+          where: { deliveryDate, ...EXCEL_DAY_REPLACE_WHERE },
         });
-        const settingKeys = existing
-          .filter(({ id }) => !preservedIds.has(id))
-          .flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
+        const settingKeys = replaceable.flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
         if (settingKeys.length) await tx.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
         if (toCreate.length) await tx.scheduleEntry.createMany({ data: toCreate.map(({ schedule }) => schedule) });
         const boxSettings = toCreate.flatMap(({ schedule }) => {
@@ -499,7 +496,7 @@ async function finalizeExcelDayRegistration(
   const parts = [
     `${dateLabel} ${label} ${createdRows.length}건 등록`,
     removedCount ? `기존 ${removedCount}건 덮어씀` : null,
-    matchedPreservedCount ? `같은 완료·취소 ${matchedPreservedCount}건 유지` : null,
+    matchedPreservedCount ? `확정·완료·취소·수동과 겹친 ${matchedPreservedCount}건 유지` : null,
     addedProducts ? `신규 품명 ${addedProducts}` : null,
     addedRegions ? `신규 지역 ${addedRegions}` : null,
     warnCount ? `물류 미인식 ${warnCount}건(추천 대체)` : null,
@@ -745,13 +742,13 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
 
   if (persistSnapshot) await writeSupplyPlanDisplay(snapshot);
 
-  // 공급 수량이 없는 날짜: 기본은 기존 일정 유지. forceClear면 신청(PLANNED)만 비운다.
+  // 공급 수량이 없는 날짜: 기본은 기존 일정 유지. forceClear면 엑셀 신청(PLANNED)만 비운다.
   if (!dayRows.length) {
     let removed = 0;
     if (forceClear) {
       try {
         const removable = await prisma.scheduleEntry.findMany({
-          where: { deliveryDate, status: { notIn: [...EXCEL_DAY_PRESERVED_STATUSES] } },
+          where: { deliveryDate, ...EXCEL_DAY_REPLACE_WHERE },
           select: { id: true },
         });
         removed = (
@@ -893,19 +890,15 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
       async (tx) => {
         const existing = await tx.scheduleEntry.findMany({
           where: { deliveryDate },
-          select: { id: true, status: true, ...scheduleImportMatchSelect },
+          select: { id: true, status: true, source: true, ...scheduleImportMatchSelect },
         });
-        const preserved = existing.filter((row) =>
-          EXCEL_DAY_PRESERVED_STATUSES.some((status) => status === row.status),
-        );
-        const preservedIds = new Set(preserved.map((row) => row.id));
+        const replaceable = existing.filter(isExcelDayReplaceableEntry);
+        const preserved = existing.filter((row) => !isExcelDayReplaceableEntry(row));
         const toCreate = excludePreservedImportRows(entryData, preserved, ({ schedule }) => schedule);
         const deleted = await tx.scheduleEntry.deleteMany({
-          where: { deliveryDate, status: { notIn: [...EXCEL_DAY_PRESERVED_STATUSES] } },
+          where: { deliveryDate, ...EXCEL_DAY_REPLACE_WHERE },
         });
-        const settingKeys = existing
-          .filter(({ id }) => !preservedIds.has(id))
-          .flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
+        const settingKeys = replaceable.flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
         if (settingKeys.length) await tx.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
         if (toCreate.length) await tx.scheduleEntry.createMany({ data: toCreate.map(({ schedule }) => schedule) });
         const boxSettings = toCreate.flatMap(({ schedule }) => {

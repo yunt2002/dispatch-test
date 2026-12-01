@@ -175,13 +175,14 @@ export const USER_GUIDE_SECTIONS = [
             엑셀(.xlsx)을 올립니다.
           </li>
           <li>
-            기본은 파일의 납품일을 모두 등록합니다. 미리보기에서 건수·물류 요약·신규
-            품명·지역을 확인합니다.
+            기본은 보드에 보이는 날짜만 등록합니다. 미리보기에서 건수·물류·납품직원을
+            확인합니다.
           </li>
           <li>
-            등록하면 해당 일자의 신청·확정 일정을 엑셀 행으로 덮어씁니다.{" "}
-            <strong>완료·취소</strong> 건만 남습니다. 차량은 엑셀 <strong>물류</strong>(또는{" "}
-            <strong>분류</strong>) 열을 그대로 씁니다(AI 재배정 없음).
+            등록하면 해당 일자의 <strong>엑셀 신청(PLANNED)</strong> 건만 엑셀 행으로
+            교체합니다. <strong>확정·완료·취소·수동 등록</strong>은 남습니다. 차량은 엑셀{" "}
+            <strong>물류</strong>(또는 <strong>분류</strong>) 열을 그대로 씁니다(AI 재배정
+            없음).
           </li>
           <li>
             <strong>PLT</strong>·용차 행의 <strong>용차비용</strong>(숫자만)은 카드에
