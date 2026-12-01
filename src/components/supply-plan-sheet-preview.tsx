@@ -281,7 +281,7 @@ export function SupplyPlanSheetPreview({
                 ? current.colWidths
                 : (current.rows[0]?.map(() => 8.7) ?? [])
               ).map((width, index) => (
-                <col key={index} style={{ width: excelWidthToPx(width) }} />
+                <col key={index} style={{ width: excelWidthToPx(width, index) }} />
               ))}
             </colgroup>
             <tbody>
@@ -296,6 +296,7 @@ export function SupplyPlanSheetPreview({
                         colIndex={colIndex}
                         stickyCols={current.stickyCols ?? 0}
                         colWidths={current.colWidths}
+                        row={row}
                         onChange={(text) => updateCell(rowIndex, colIndex, text)}
                       />
                     );
@@ -310,16 +311,28 @@ export function SupplyPlanSheetPreview({
   );
 }
 
-function excelWidthToPx(width: number): number {
+function excelWidthToPx(width: number, colIndex = 0): number {
   const w = Number.isFinite(width) && width > 0 ? width : 8.7;
-  return Math.max(28, Math.round(w * 8 + 5));
+  // 왼쪽 라벨 열은 너무 좁으면 글자가 잘리므로 최소폭을 조금 준다.
+  const min = colIndex > 0 && colIndex < 5 ? 52 : 36;
+  return Math.max(min, Math.round(w * 7.5 + 4));
 }
 
-function stickyLeftPx(colIndex: number, stickyCols: number, colWidths?: number[]): number | undefined {
+function stickyLeftPx(
+  colIndex: number,
+  stickyCols: number,
+  colWidths?: number[],
+  row?: SupplyPlanDisplayCell[],
+): number | undefined {
   if (colIndex >= stickyCols) return undefined;
+  // 가로 병합이 sticky 구간에 있으면 left 계산이 어긋나 겹침 → 해당 행은 sticky 생략
+  const stickyHasWideMerge = (row ?? [])
+    .slice(0, stickyCols)
+    .some((cell) => !cell.mergeSlave && (cell.colSpan ?? 1) > 1);
+  if (stickyHasWideMerge) return undefined;
   let left = 0;
   for (let i = 0; i < colIndex; i++) {
-    left += excelWidthToPx(colWidths?.[i] ?? 8.7);
+    left += excelWidthToPx(colWidths?.[i] ?? 8.7, i);
   }
   return left;
 }
@@ -329,18 +342,21 @@ function SupplyPlanCell({
   colIndex,
   stickyCols,
   colWidths,
+  row,
   onChange,
 }: {
   cell: SupplyPlanDisplayCell;
   colIndex: number;
   stickyCols: number;
   colWidths?: number[];
+  row: SupplyPlanDisplayCell[];
   onChange: (text: string) => void;
 }) {
   const role = cell.role ? ` is-${cell.role}` : "";
   const empty = !cell.text ? " is-empty" : "";
   const isSupply = cell.role === "supply";
-  const sticky = colIndex < stickyCols;
+  const left = stickyLeftPx(colIndex, stickyCols, colWidths, row);
+  const sticky = left != null;
   const multiline = cell.text.includes("\n") || cell.role === "title";
   const [mounted, setMounted] = useState(false);
   const [value, setValue] = useState(cell.text);
@@ -364,7 +380,6 @@ function SupplyPlanCell({
             ? "공급 수량"
             : "공급 계획 칸";
 
-  const left = stickyLeftPx(colIndex, stickyCols, colWidths);
   const className = `supply-plan-cell is-editable${role}${isSupply ? " is-supply" : ""}${
     sticky ? " is-sticky" : ""
   }${empty}`;
@@ -374,7 +389,7 @@ function SupplyPlanCell({
       className={className}
       rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
       colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
-      style={sticky && left != null ? { left } : undefined}
+      style={sticky ? { left } : undefined}
     >
       {mounted ? (
         multiline ? (

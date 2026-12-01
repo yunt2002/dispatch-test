@@ -2932,7 +2932,9 @@ body {
 }
 .supply-plan-cell-input {
   width: 100%;
-  min-width: 64px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   border: none;
   background: transparent;
   text-align: center;
@@ -2990,18 +2992,20 @@ body {
   background: #fff;
 }
 .supply-plan-sheet {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
+  width: max-content;
   min-width: 100%;
   font-size: 11px;
 }
 .supply-plan-cell {
   border: 1px solid #cfc9bc;
-  padding: 3px 4px;
+  padding: 2px 3px;
   white-space: pre-line;
   vertical-align: middle;
   text-align: center;
-  word-break: break-word;
+  overflow: hidden;
   background: #fff;
 }
 .supply-plan-cell.is-empty { background: #fcfcfa; }
@@ -3009,9 +3013,6 @@ body {
   background: #f3f3f3;
   font-weight: 700;
   white-space: nowrap;
-  position: sticky;
-  top: 0;
-  z-index: 3;
 }
 .supply-plan-cell.is-metric {
   background: #faf7f1;
@@ -3029,23 +3030,22 @@ body {
   font-weight: 800;
   letter-spacing: -0.02em;
 }
+/* 왼쪽 라벨만 고정. 날짜 top sticky는 병합과 겹쳐 깨져서 쓰지 않음 */
 .supply-plan-cell.is-sticky {
   position: sticky;
   z-index: 2;
   background: #fff;
   box-shadow: 1px 0 0 #cfc9bc;
 }
-.supply-plan-cell.is-sticky.is-date {
-  z-index: 4;
-  background: #f3f3f3;
-}
 .supply-plan-cell.is-sticky.is-metric { background: #faf7f1; }
 .supply-plan-cell.is-sticky.is-supply { background: #eaf6ea; }
+.supply-plan-cell.is-sticky.is-date { background: #f3f3f3; }
 .supply-plan-cell-input.is-multiline {
-  resize: vertical;
-  min-height: 2.4em;
+  resize: none;
+  min-height: 2.2em;
   line-height: 1.25;
   white-space: pre-wrap;
+  overflow: hidden;
 }
 
 .trip-schedule-preview.is-embedded { margin-top: 8px; margin-bottom: 12px; }
