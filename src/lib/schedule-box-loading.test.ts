@@ -41,3 +41,15 @@ test("PLT 0 + 박스/PLT 기준 있으면 shared", () => {
   assert.equal(needsBoxLoadingReview(8, 0, "shared"), false);
   assert.equal(needsBoxLoadingReview(8, 0, "unknown"), true);
 });
+
+test("PLT 미확정(null) + 박스/PLT 기준 있어도 shared 가정", () => {
+  assert.equal(
+    inferDefaultBoxLoadingMode({
+      boxCount: 12,
+      palletCount: null,
+      boxesPerPallet: 40,
+    }),
+    "shared",
+  );
+  assert.equal(needsBoxLoadingReview(12, null, "shared"), false);
+});

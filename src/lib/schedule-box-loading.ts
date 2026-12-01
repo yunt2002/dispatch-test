@@ -22,9 +22,9 @@ export function boxLoadingLabel(mode: BoxLoadingMode | null): string {
 /**
  * 등록 시 박스 적재 기본값.
  * - PLT가 이미 있으면 설정 생략(확인 필요 경고 없음)
- * - 낱개(박스/PLT 없음) → loose
- * - 박스는 있으나 PLT 0 → shared(합적 가정)
- * - 그 외만 unknown
+ * - 낱개(박스/PLT 기준 없음) → loose
+ * - 박스는 있으나 PLT 0·미확정(null) → shared(합적 가정)
+ * - unknown은 수동/레거시 전용(등록 경로에서는 쓰지 않음)
  */
 export function inferDefaultBoxLoadingMode(input: {
   boxCount: number | null | undefined;
@@ -42,8 +42,7 @@ export function inferDefaultBoxLoadingMode(input: {
     null;
 
   if (boxesPerPallet == null) return "loose";
-  if (input.palletCount === 0) return "shared";
-  return "unknown";
+  return "shared";
 }
 
 /** 카드 경고: 박스가 있는데 PLT도 없고 적재 방식도 미확정일 때만. */

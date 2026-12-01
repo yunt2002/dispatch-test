@@ -300,6 +300,8 @@ export default async function HomePage({
 
   const plansHref = `/?date=${encodeURIComponent(date)}`;
   const boardHref = `/?section=board&date=${encodeURIComponent(date)}`;
+  const reviewHref =
+    view === "request" ? "#review-consolidate" : `${boardHref}#review-consolidate`;
 
   return (
     <div className="dispatch-page">
@@ -373,7 +375,12 @@ export default async function HomePage({
       <section className="dispatch-workflow" aria-label="업무 흐름">
         <b>업무 흐름</b>
         <span className="dispatch-workflow-step"><i>1</i> 납품 등록</span>
-        <span className={`dispatch-workflow-step ${reviewEntries.length ? "dispatch-workflow-step-active" : ""}`}><i>2</i> 추천 확인 · {reviewEntries.length}건</span>
+        <a
+          href={reviewHref}
+          className={`dispatch-workflow-step ${reviewEntries.length ? "dispatch-workflow-step-active" : ""}`}
+        >
+          <i>2</i> 추천 확인 · {reviewEntries.length}건
+        </a>
         <a
           href={boardHref}
           className={`dispatch-workflow-step ${confirmedEntries.length ? "dispatch-workflow-step-active" : ""}`}
@@ -461,15 +468,22 @@ export default async function HomePage({
               <div>
                 <h2>오늘 요약</h2>
                 <p>
-                  호차별 적재·확인 사항만 모았습니다. 상세 조정은{" "}
-                  <a href={boardHref}>확정·완료</a> 탭에서 하세요.
+                  호차별 적재·확인 사항입니다. 아래에서 합차한 뒤{" "}
+                  <a href={boardHref}>확정·완료</a>에서 배차 확정하세요.
                 </p>
               </div>
-              <DaySchedulesDeleteForm
-                date={date}
-                returnTo="request"
-                dayDeletableCount={reviewEntries.length + confirmedEntries.length}
-              />
+              <div className="dispatch-request-summary-actions">
+                {reviewEntries.length ? (
+                  <a className="dispatch-secondary-button" href="#review-consolidate">
+                    추천 {reviewEntries.length}건 합차
+                  </a>
+                ) : null}
+                <DaySchedulesDeleteForm
+                  date={date}
+                  returnTo="request"
+                  dayDeletableCount={reviewEntries.length + confirmedEntries.length}
+                />
+              </div>
             </div>
 
             <div className="dispatch-request-summary-grid">
@@ -523,6 +537,39 @@ export default async function HomePage({
               </div>
             </div>
           </section>
+
+          <section
+            className="dispatch-request-review"
+            id="review-consolidate"
+            aria-label="추천 확인 · 합차"
+          >
+            <div className="dispatch-request-review-head">
+              <div>
+                <h2>추천 확인 · 합차</h2>
+                <p>
+                  같은 차량·가까운 납품을 선택해 합차하세요. 배차 확정은{" "}
+                  <a href={boardHref}>확정·완료</a> 탭에서 합니다.
+                </p>
+              </div>
+              <b>{reviewEntries.length}</b>
+            </div>
+            {reviewEntries.length ? (
+              <ScheduleSelectionRoot
+                date={date}
+                returnTo="request"
+                allowConfirm={false}
+                entryIds={reviewEntries.map((entry) => entry.id)}
+                confirmableEntryIds={[]}
+                dayDeletableCount={reviewEntries.length + confirmedEntries.length}
+              >
+                <div className="dispatch-card-list dispatch-request-review-cards">
+                  {cards(reviewEntries)}
+                </div>
+              </ScheduleSelectionRoot>
+            ) : (
+              <p className="dispatch-column-empty">확인할 추천이 없습니다. 납품을 등록하면 여기에 나타납니다.</p>
+            )}
+          </section>
         </>
       ) : (
         <div className="dispatch-workspace dispatch-workspace-confirm">
@@ -535,12 +582,12 @@ export default async function HomePage({
             dayDeletableCount={reviewEntries.length + confirmedEntries.length}
           >
             <section className="dispatch-board dispatch-board-confirm" aria-label={`${formatSheetDate(date)} 배차 보드`}>
-              <section className="dispatch-column dispatch-column-review">
+              <section className="dispatch-column dispatch-column-review" id="review-consolidate">
                 <div className="dispatch-column-head">
                   <div>
                     <i />
                     <strong>확정 대기</strong>
-                    <span>차량과 납품 확인</span>
+                    <span>차량과 납품 확인 · 합차</span>
                   </div>
                   <b>{reviewEntries.length}</b>
                 </div>

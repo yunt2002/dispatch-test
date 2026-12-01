@@ -24,7 +24,11 @@ import { rebalanceDayFleet } from "@/lib/rebalance-day-fleet";
 import { getDispatchSettings } from "@/lib/settings";
 import { confirmDispatchBatch } from "@/lib/dispatch-batches";
 import { externalTransport, parseTransportFee } from "@/lib/external-transport";
-import { boxLoadingPallets, isBoxLoadingMode } from "@/lib/schedule-box-loading";
+import {
+  boxLoadingPallets,
+  inferDefaultBoxLoadingMode,
+  isBoxLoadingMode,
+} from "@/lib/schedule-box-loading";
 import { deleteActiveScheduleEntriesAndSettings } from "@/lib/schedule-entry-settings";
 import { transitionScheduleStatus } from "@/lib/schedule-status-transition";
 import { findCustomProduct } from "@/lib/custom-product";
@@ -273,7 +277,11 @@ export async function registerSchedule(formData: FormData) {
       warningsJson: JSON.stringify(result.warnings),
       logistics: selected?.vehicleName ?? null,
       notes,
-      boxLoadingMode: boxCount != null ? ("unknown" as const) : null,
+      boxLoadingMode: inferDefaultBoxLoadingMode({
+        boxCount,
+        palletCount: storedPallet,
+        productName: itemName,
+      }),
       status: "PLANNED",
       visitOrder: firstVisitOrder + index,
     }, recommended, selected, manualVehicle };
@@ -488,7 +496,12 @@ export async function updateSchedule(formData: FormData) {
   const boxLoadingPatch =
     (entry.boxCount == null) !== (boxCount == null)
       ? {
-          boxLoadingMode: boxCount != null ? "unknown" : null,
+          boxLoadingMode: inferDefaultBoxLoadingMode({
+            boxCount,
+            palletCount,
+            productName: productName ?? entry.productName,
+            productCode: entry.productCode,
+          }),
           boxLoadingTarget: null as string | null,
         }
       : {};
