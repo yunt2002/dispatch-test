@@ -57,7 +57,7 @@ export function TripSchedulePreview({
       </div>
       {unassigned.length ? (
         <p className="dispatch-route-note-warn">
-          1호·2호·용차로 나뉘지 않은 품목이 {unassigned.length}건 있습니다. 배차 확정에서 호차를 지정하세요.
+          1호·2호·용차로 나뉘지 않은 품목이 {unassigned.length}건 있습니다. 확정·완료 탭에서 호차를 지정하세요.
         </p>
       ) : null}
       <div className="trip-schedule-sheet-wrap">

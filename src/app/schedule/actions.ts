@@ -42,10 +42,11 @@ function go(formData: FormData, params: Record<string, string | undefined>): nev
   for (const [key, value] of Object.entries(params)) {
     if (value) q.set(key, value);
   }
+  if (formData.get("returnTo") === "confirm") q.set("section", "board");
   const qs = q.toString();
-  const base = formData.get("returnTo") === "confirm" ? "/confirm" : "/";
+  revalidatePath("/");
   revalidatePath("/confirm");
-  redirect(qs ? `${base}?${qs}` : base);
+  redirect(qs ? `/?${qs}` : "/");
 }
 
 function parsePositive(raw: string | undefined): number | null {

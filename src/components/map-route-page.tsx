@@ -144,7 +144,7 @@ export default async function MapRoutePage({
         </div>
         <div className="dispatch-head-actions">
           <a className="dispatch-secondary-button" href={boardHref}>
-            배차 신청으로
+            배차 관리로
           </a>
         </div>
       </header> : <header className="request-map-heading"><h2>경로 · 지도</h2><p>방문 순서와 예상 비용을 확인하세요.</p></header>}

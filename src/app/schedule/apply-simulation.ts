@@ -179,6 +179,7 @@ export async function applySimulationToSchedule(
 
   await rebalanceDayFleet(date);
   revalidatePath("/");
+  revalidatePath("/");
   revalidatePath("/confirm");
 
   const extras = [

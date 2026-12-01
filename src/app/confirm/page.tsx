@@ -1,5 +1,17 @@
-import DispatchBoardPage from "@/components/dispatch-board-page";
+import { redirect } from "next/navigation";
 
-export default function Page({ searchParams }: { searchParams: Promise<{ date?: string; error?: string; ok?: string }> }) {
-  return <DispatchBoardPage searchParams={searchParams} view="confirm" />;
+/** 예전「배차 확정」메뉴 — 배차 관리의 확정·완료 탭으로 합침 */
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const params = await searchParams;
+  const q = new URLSearchParams();
+  q.set("section", "board");
+  for (const [key, value] of Object.entries(params)) {
+    if (key === "section" || value == null || value === "") continue;
+    q.set(key, value);
+  }
+  redirect(`/?${q.toString()}`);
 }

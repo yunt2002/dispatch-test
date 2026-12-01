@@ -39,6 +39,8 @@ export type DispatchBoardSearchParams = {
   batch?: string;
   notice?: string;
   excelRetry?: string;
+  /** plans=계획·일정(기본), board=확정·완료 */
+  section?: string;
 };
 
 async function loadEntries(date: string) {
@@ -262,16 +264,23 @@ export default async function HomePage({
     });
   }
 
+  const plansHref = `/?date=${encodeURIComponent(date)}`;
+  const boardHref = `/?section=board&date=${encodeURIComponent(date)}`;
+
   return (
     <div className="dispatch-page">
       <header className="dispatch-page-head">
         <div>
           <p className="dispatch-eyebrow">DAILY DELIVERY BOARD</p>
-          <h1>{view === "request" ? "배차 신청" : "배차 확정"}</h1>
-          <p>{view === "request" ? "일일 공급 계획·납품예상·호차별 일정을 한 곳에서 버튼으로 전환해 확인합니다." : "확정 대기를 확인하고, 확정된 납품을 오른쪽에서 관리하세요."}</p>
+          <h1>배차 관리</h1>
+          <p>
+            {view === "request"
+              ? "일일 공급 계획·납품예상·호차별 일정을 확인하고 배차로 이어갑니다."
+              : "확정 대기·확정·완료 내역을 한 화면에서 관리합니다."}
+          </p>
         </div>
         <div className="dispatch-head-actions">
-          {view === "request" ? <ScheduleRegisterDialog
+          <ScheduleRegisterDialog
             date={date}
             customProducts={customProducts.filter((product) => product.isActive).map(readCustomProduct)}
             hiddenProductNames={hiddenProducts.map((product) => product.value)}
@@ -280,8 +289,7 @@ export default async function HomePage({
               id: vehicle.id,
               vehicleName: vehicle.vehicleName,
             }))}
-          /> : null}
-          <a className="dispatch-secondary-button dispatch-next-link" href={`${view === "request" ? "/confirm" : "/"}?date=${encodeURIComponent(date)}`}>{view === "request" ? "다음: 배차 확정" : "배차 신청으로"}</a>
+          />
           <div className="dispatch-export-actions" role="group" aria-label="엑셀 내보내기">
             <a className="dispatch-secondary-button" href={`/api/schedule/trip-export?date=${date}`}>납품일정</a>
             <a className="dispatch-secondary-button" href={`/api/schedule/export?date=${date}`}>이 달 내보내기</a>
@@ -304,7 +312,12 @@ export default async function HomePage({
       ) : null}
 
       <div className="dispatch-control-row">
-        <DateSwitcher basePath={view === "confirm" ? "/confirm" : "/"} dates={knownDates} value={date} />
+        <DateSwitcher
+          basePath="/"
+          dates={knownDates}
+          value={date}
+          extraParams={view === "confirm" ? { section: "board" } : undefined}
+        />
         <div className="dispatch-summary" aria-label="오늘 일정 요약">
           <div><span>전체</span><strong>{entries.length}</strong></div>
           <div><span>확정</span><strong>{confirmedEntries.length}</strong></div>
@@ -312,12 +325,41 @@ export default async function HomePage({
         </div>
       </div>
 
+      <div className="dispatch-section-tabs" role="tablist" aria-label="배차 관리 화면">
+        <a
+          href={plansHref}
+          role="tab"
+          aria-selected={view === "request"}
+          className={view === "request" ? "dispatch-section-tab is-active" : "dispatch-section-tab"}
+        >
+          계획·일정
+        </a>
+        <a
+          href={boardHref}
+          role="tab"
+          aria-selected={view === "confirm"}
+          className={view === "confirm" ? "dispatch-section-tab is-active" : "dispatch-section-tab"}
+        >
+          확정·완료
+        </a>
+      </div>
+
       <section className="dispatch-workflow" aria-label="업무 흐름">
         <b>업무 흐름</b>
         <span className="dispatch-workflow-step"><i>1</i> 납품 등록</span>
         <span className={`dispatch-workflow-step ${reviewEntries.length ? "dispatch-workflow-step-active" : ""}`}><i>2</i> 추천 확인 · {reviewEntries.length}건</span>
-        <span className={`dispatch-workflow-step ${confirmedEntries.length ? "dispatch-workflow-step-active" : ""}`}><i>3</i> 배차 확정 · {confirmedEntries.length}건</span>
-        <span className={`dispatch-workflow-step ${doneEntries.length ? "dispatch-workflow-step-active" : ""}`}><i>4</i> 납품 완료 · {doneEntries.length}건</span>
+        <a
+          href={boardHref}
+          className={`dispatch-workflow-step ${confirmedEntries.length ? "dispatch-workflow-step-active" : ""}`}
+        >
+          <i>3</i> 배차 확정 · {confirmedEntries.length}건
+        </a>
+        <a
+          href={boardHref}
+          className={`dispatch-workflow-step ${doneEntries.length ? "dispatch-workflow-step-active" : ""}`}
+        >
+          <i>4</i> 납품 완료 · {doneEntries.length}건
+        </a>
       </section>
 
       <datalist id="location-options">
@@ -380,7 +422,10 @@ export default async function HomePage({
             <div className="dispatch-request-summary-head">
               <div>
                 <h2>오늘 요약</h2>
-                <p>호차별 적재·확인 사항만 모았습니다. 상세 조정은 배차 확정에서 하세요.</p>
+                <p>
+                  호차별 적재·확인 사항만 모았습니다. 상세 조정은{" "}
+                  <a href={boardHref}>확정·완료</a> 탭에서 하세요.
+                </p>
               </div>
               <DaySchedulesDeleteForm
                 date={date}

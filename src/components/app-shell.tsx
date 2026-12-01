@@ -6,12 +6,19 @@ import { useState } from "react";
 
 const DAILY = [
   { href: "/help", label: "사용설명서", match: (p: string) => p.startsWith("/help") },
-  { href: "/simulation", label: "AI 배차 시뮬레이션", match: (p: string) => p === "/simulation" || p.startsWith("/simulation/") },
-  { href: "/", label: "배차 신청", match: (p: string) => p === "/" },
-  { href: "/confirm", label: "배차 확정", match: (p: string) => p.startsWith("/confirm") },
+  {
+    href: "/",
+    label: "배차 관리",
+    match: (p: string) => p === "/" || p.startsWith("/confirm") || p.startsWith("/map"),
+  },
 ];
 
 const SETTINGS = [
+  {
+    href: "/simulation",
+    label: "AI 배차 시뮬레이션",
+    match: (p: string) => p === "/simulation" || p.startsWith("/simulation/"),
+  },
   { href: "/products", label: "상품", match: (p: string) => p.startsWith("/products") },
   { href: "/plan", label: "처음 가져오기", match: (p: string) => p.startsWith("/plan") },
   { href: "/vehicles", label: "차량", match: (p: string) => p.startsWith("/vehicles") },
@@ -31,10 +38,14 @@ function NavLinks({
     <>
       {items.map((item) => {
         const active = item.match(pathname);
+        const href =
+          item.href === "/simulation" && date
+            ? `${item.href}?date=${encodeURIComponent(date)}`
+            : item.href;
         return (
           <Link
             key={item.href}
-            href={item.href === "/simulation" && date ? `${item.href}?date=${encodeURIComponent(date)}` : item.href}
+            href={href}
             className={`nav-link ${active ? "nav-link-active" : ""}`}
             aria-current={active ? "page" : undefined}
           >
@@ -70,7 +81,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <NavLinks items={DAILY} pathname={pathname} date={date} />
           <details className="nav-settings" open={settingsOpen || settingsActive}>
             <summary
-              className="nav-settings-summary"
+              className={`nav-settings-summary${settingsActive ? " nav-link-active" : ""}`}
               onClick={(event) => {
                 event.preventDefault();
                 setSettingsOpen((open) => !open);
@@ -79,7 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               설정
             </summary>
             <div className="nav-settings-menu">
-              <NavLinks items={SETTINGS} pathname={pathname} />
+              <NavLinks items={SETTINGS} pathname={pathname} date={date} />
             </div>
           </details>
         </nav>

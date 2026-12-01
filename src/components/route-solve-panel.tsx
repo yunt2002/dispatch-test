@@ -701,7 +701,7 @@ export function RouteSolvePanel({
                 </label>
                 {defaultEfficiency && efficiencies[route.vehicleId] === undefined ? <small>{defaultEfficiency.note}</small> : null}
                 <span>예상 경유비: <b>{Number(effectiveDieselPrice) > 0 && Number(efficiency) > 0 ? `${Math.round(route.totalDistanceKm / Number(efficiency) * Number(effectiveDieselPrice)).toLocaleString("ko-KR")}원` : "가격·연비 입력 필요"}</b></span>
-              </div> : <p className="dispatch-route-meta">차종 미확인으로 통행료·연료비는 표시하지 않습니다. 실제 용차 운임은 배차 확정에서 입력하세요.</p>}
+              </div> : <p className="dispatch-route-meta">차종 미확인으로 통행료·연료비는 표시하지 않습니다. 실제 용차 운임은 확정·완료 탭에서 입력하세요.</p>}
               <div className="route-arrival">
                 <label>출발시간 <input className="dispatch-input" type="time" value={departure} onChange={(event) => setDepartures((prev) => ({ ...prev, [route.vehicleId]: event.target.value }))} /></label>
                 <p className="dispatch-route-meta">조회 시점 교통 기준 · 하차·대기시간 미포함 · 출발시간은 화면을 나가면 초기화</p>

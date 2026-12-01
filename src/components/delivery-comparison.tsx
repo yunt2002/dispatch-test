@@ -618,7 +618,7 @@ export function DeliveryComparison({ initialDate }: { initialDate: string }) {
           >
             {applyBusy ? "등록 중…" : "AI안을 배차 신청에 등록"}
           </button>
-          <Link href="/" className="dispatch-secondary-button">배차 신청 홈으로</Link>
+          <Link href="/" className="dispatch-secondary-button">배차 관리로</Link>
         </div>
         {packingDirty ? <p className="dispatch-route-note-warn">적재 설정을 다시 반영한 뒤 등록하세요.</p> : null}
         {planHasOverLimit(result.proposed) ? <p className="dispatch-route-note-warn">적재 한도 초과안입니다. 등록 시 한 번 더 확인합니다.</p> : null}

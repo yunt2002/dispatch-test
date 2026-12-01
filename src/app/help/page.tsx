@@ -12,10 +12,10 @@ export default function HelpPage() {
         </div>
         <div className="dispatch-head-actions">
           <Link className="dispatch-secondary-button" href="/">
-            배차 신청으로
+            배차 관리로
           </Link>
-          <Link className="dispatch-secondary-button" href="/confirm">
-            배차 확정으로
+          <Link className="dispatch-secondary-button" href="/?section=board">
+            확정·완료로
           </Link>
         </div>
       </header>
