@@ -8,7 +8,6 @@ import { retryExcelDayFollowUp } from "@/app/schedule/register-excel-day";
 import { consolidateLabel } from "@/lib/consolidate-label";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
 import { formatNumber, formatSheetDate, parseJson, todayISO } from "@/lib/format";
-import { geocodingStatus } from "@/lib/geocoding";
 import { reasonOneLine, regionTypeLabel } from "@/lib/labels";
 import { prisma } from "@/lib/prisma";
 import { computeShipmentWeightKg } from "@/lib/pallet-weight";
@@ -173,7 +172,6 @@ export default async function HomePage({
     ),
   ].slice(0, 4);
 
-  const geo = geocodingStatus();
   const warnings = [
     ...new Set(activeEntries.flatMap((entry) => parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning))),
   ].slice(0, 4);
@@ -329,12 +327,6 @@ export default async function HomePage({
             }))}
           />
           <div className="dispatch-export-actions" role="group" aria-label="엑셀 내보내기">
-            <a
-              className="dispatch-secondary-button"
-              href={`/map?date=${encodeURIComponent(date)}`}
-            >
-              경로·지도
-            </a>
             <a className="dispatch-secondary-button" href={`/api/schedule/trip-export?date=${date}`}>납품일정</a>
             <a className="dispatch-secondary-button" href={`/api/schedule/export?date=${date}`}>이 달 내보내기</a>
             <a className="dispatch-secondary-button" href="/api/schedule/export?scope=all">전체 내보내기</a>
@@ -512,7 +504,6 @@ export default async function HomePage({
               <div className="dispatch-request-notices" aria-label="확인 사항">
                 <h3>확인 사항</h3>
                 {zoneHints.length ? <p>권역: {zoneHints.join(" · ")}</p> : null}
-                <p>{geo.message}</p>
                 {looseBoxCount > 0 ? (
                   <p>추가 PLT 없는 박스 {formatNumber(looseBoxCount)}개 · 적재·고정 확인</p>
                 ) : null}

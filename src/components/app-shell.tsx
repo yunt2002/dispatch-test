@@ -9,7 +9,7 @@ const DAILY = [
   {
     href: "/",
     label: "배차 관리",
-    match: (p: string) => p === "/" || p.startsWith("/confirm") || p.startsWith("/map"),
+    match: (p: string) => p === "/" || p.startsWith("/confirm"),
   },
 ];
 
