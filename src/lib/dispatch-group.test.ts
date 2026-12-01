@@ -40,7 +40,7 @@ describe("dispatch groups", () => {
     const group = buildDispatchGroups({ ...options, rows: [row], loadingByProduct: new Map() })[0];
     assert.equal(group.totalPallets, 0);
     assert.equal(group.recommended?.vehicleCount, 2);
-    assert.ok(group.warnings.some((warning) => warning.includes("실제 공간")));
+    assert.ok(group.warnings.some((warning) => warning.includes("박스 적재")));
     const recommendation = recommendForQuantity({ ...options, locationName: row.location, boxCount: row.boxCount, productName: row.productName });
     assert.equal(recommendation.palletCount, 0);
     assert.equal(recommendation.recommended?.vehicleCount, 2);
@@ -142,7 +142,7 @@ describe("recommendForQuantity", () => {
       regions: new Map([["울주", { regionType: "LOCAL", preferredVehicleTypeId: "v1" }]]),
     });
     assert.equal(result.palletCount, 0);
-    assert.ok(result.warnings.some((warning) => warning.includes("적재 방식")));
+    assert.ok(result.warnings.some((warning) => warning.includes("박스 적재")));
     assert.equal(result.recommended?.vehicleName, "1호차");
     assert.equal(result.recommended?.vehicleCount, 1);
     assert.ok(result.reasonLines.some((line) => line.includes("28박스/PLT")));

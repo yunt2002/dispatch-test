@@ -23,7 +23,6 @@ import { resolveDefaultsFromProduct } from "@/lib/product-loading";
 import { rebalanceDayFleet } from "@/lib/rebalance-day-fleet";
 import { getDispatchSettings } from "@/lib/settings";
 import { confirmDispatchBatch } from "@/lib/dispatch-batches";
-import { preserveConfirmedRouteSnapshots } from "@/lib/route-snapshot";
 import { externalTransport, parseTransportFee, transportFeeKey } from "@/lib/external-transport";
 import { boxLoadingKey, boxLoadingTargetKey, boxLoadingPallets, isBoxLoadingMode } from "@/lib/schedule-box-loading";
 import { deleteActiveScheduleEntries, transitionScheduleStatus } from "@/lib/schedule-status-transition";
@@ -633,7 +632,6 @@ export async function updateSchedule(formData: FormData) {
 async function transitionSingleScheduleStatus(id: string, date: string | undefined, operation: "done" | "reopen") {
   const entry = await prisma.scheduleEntry.findUnique({ where: { id } });
   if (!entry || (date && entry.deliveryDate !== date)) return null;
-  await preserveConfirmedRouteSnapshots(entry.deliveryDate);
   return await transitionScheduleStatus(prisma.scheduleEntry, id, entry.deliveryDate, operation) ? entry : null;
 }
 
@@ -665,7 +663,6 @@ export async function changeScheduleGroupStatus(formData: FormData) {
   if (!entry || !entry.consolidateGroupId || entry.deliveryDate !== date || !transition || entry.status !== transition.from) {
     go(formData, { date, error: "묶음의 현재 상태를 확인해 주세요." });
   }
-  if (operation !== "confirm") await preserveConfirmedRouteSnapshots(date);
   const count = operation === "confirm"
     ? await confirmDispatchBatch(date, { consolidateGroupId: entry.consolidateGroupId })
     : (await prisma.scheduleEntry.updateMany({
