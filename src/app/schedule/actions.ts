@@ -32,9 +32,12 @@ import { explicitScheduleVehicleReason } from "@/lib/schedule-vehicle-source";
 import {
   extractNoteCharterCompany,
   extractNoteCharterFare,
+  logisticsVehicleHint,
   setNoteCharterCompany,
   setNoteCharterFare,
 } from "@/lib/excel-day-register";
+import { EXCEL_LOGISTICS_REASON_PREFIX } from "@/lib/schedule-vehicle-source";
+import { simulationVehicleName } from "@/lib/simulation-vehicles";
 
 function go(formData: FormData, params: Record<string, string | undefined>): never {
   const q = new URLSearchParams();
@@ -818,4 +821,151 @@ export async function splitConsolidateSchedules(formData: FormData) {
   await rebalanceDayFleet(date);
   revalidatePath("/");
   go(formData, { date, ok: result.ok });
+}
+
+export type DeliveryOpsField = "logistics" | "staff" | "charterFare";
+
+async function resolveLogisticsVehicle(
+  logistics: string,
+  palletCount: number | null | undefined,
+): Promise<VehicleRecommendation | null> {
+  const hint = logisticsVehicleHint(logistics);
+  if (hint === "용차") return externalTransport("external:charter");
+  if (hint === "택배") return externalTransport("external:courier");
+  const vehicles = await prisma.vehicleType.findMany({ where: { isActive: true } });
+  const byHint =
+    hint === "1호차" || hint === "2호차" || hint === "스타리아"
+      ? vehicles.find((row) => row.vehicleName === hint)
+      : null;
+  const byName =
+    byHint ||
+    vehicles.find((row) => logistics.includes(row.vehicleName)) ||
+    vehicles.find((row) => {
+      const sim = simulationVehicleName(logistics);
+      return sim != null && row.vehicleName === sim;
+    });
+  if (!byName) return null;
+  const vehicleCount = vehicleCountForPallets(palletCount, byName.maxPallet);
+  return {
+    vehicleTypeId: byName.id,
+    vehicleName: byName.vehicleName,
+    vehicleCount,
+    maxPallet: byName.maxPallet,
+    maxWeight: byName.maxWeight,
+    loadingRate: loadingRateForPallets(palletCount, byName.maxPallet, vehicleCount),
+    primaryRegionType: byName.primaryRegionType,
+    boxPreferred: byName.boxPreferred,
+  };
+}
+
+/**
+ * 납품예상 일정표의 물류·납품직원·용차비용 인라인 수정.
+ * 병합 셀이면 ids에 같은 그룹 행을 모두 넣는다.
+ */
+export async function updateDeliveryOpsFields(
+  formData: FormData,
+): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const date = optionalText(formData, "date");
+  const field = text(formData, "field") as DeliveryOpsField;
+  const value = String(formData.get("value") ?? "");
+  const ids = String(formData.get("ids") ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return { ok: false, error: "납품일을 확인하세요." };
+  }
+  if (!ids.length) return { ok: false, error: "수정할 행을 확인하세요." };
+  if (field !== "logistics" && field !== "staff" && field !== "charterFare") {
+    return { ok: false, error: "수정 항목을 확인하세요." };
+  }
+
+  const entries = await prisma.scheduleEntry.findMany({
+    where: { id: { in: ids }, deliveryDate: date },
+  });
+  if (!entries.length) return { ok: false, error: "일정을 찾지 못했습니다." };
+  const editable = entries.filter((row) => row.status !== "DONE" && row.status !== "CANCELLED");
+  if (!editable.length) {
+    return { ok: false, error: "완료·취소 건은 납품예상에서 수정할 수 없습니다." };
+  }
+
+  if (field === "staff") {
+    const staff = value.replace(/\s+/g, " ").trim() || null;
+    await prisma.scheduleEntry.updateMany({
+      where: { id: { in: editable.map((row) => row.id) } },
+      data: { staff },
+    });
+    await prisma.appLog.create({
+      data: {
+        userAction: "delivery_ops_staff",
+        routeCode: date,
+        selectedResult: `${editable.length}건 · ${staff ?? "(비움)"}`,
+      },
+    });
+    revalidatePath("/");
+    return { ok: true, message: staff ? "납품직원을 저장했습니다." : "납품직원을 비웠습니다." };
+  }
+
+  if (field === "charterFare") {
+    const raw = value.replace(/,/g, "").trim();
+    let fare: number | null = null;
+    if (raw) {
+      const amount = Number(raw);
+      if (!Number.isFinite(amount) || amount < 0) {
+        return { ok: false, error: "용차비용은 0 이상 숫자로 입력하세요." };
+      }
+      fare = Math.round(amount);
+    }
+    for (const entry of editable) {
+      const notes = setNoteCharterFare(entry.notes, fare);
+      await prisma.scheduleEntry.update({
+        where: { id: entry.id },
+        data: { notes },
+      });
+    }
+    await prisma.appLog.create({
+      data: {
+        userAction: "delivery_ops_charter_fare",
+        routeCode: date,
+        selectedResult: `${editable.length}건 · ${fare ?? "삭제"}`,
+      },
+    });
+    revalidatePath("/");
+    return { ok: true, message: fare != null ? "용차비용을 저장했습니다." : "용차비용을 비웠습니다." };
+  }
+
+  const logistics = value.replace(/\s+/g, " ").trim();
+  for (const entry of editable) {
+    const selected = logistics
+      ? await resolveLogisticsVehicle(logistics, entry.palletCount)
+      : null;
+    const reasonLines = (entry.recommendationReason ?? "").split("\n").filter(Boolean);
+    const withoutExcel = reasonLines.filter((line) => !line.startsWith(EXCEL_LOGISTICS_REASON_PREFIX));
+    const nextReason = selected
+      ? [`${EXCEL_LOGISTICS_REASON_PREFIX}${logistics || selected.vehicleName}`, ...withoutExcel].join("\n")
+      : withoutExcel.join("\n") || null;
+    await prisma.scheduleEntry.update({
+      where: { id: entry.id },
+      data: {
+        logistics: logistics || null,
+        selectedVehicleJson: selected ? JSON.stringify(selected) : null,
+        recommendationReason: nextReason,
+      },
+    });
+  }
+  await prisma.appLog.create({
+    data: {
+      userAction: "delivery_ops_logistics",
+      routeCode: date,
+      selectedResult: `${editable.length}건 · ${logistics || "(비움)"}`,
+    },
+  });
+  try {
+    await rebalanceDayFleet(date);
+  } catch (error) {
+    console.error("납품예상 물류 수정 후 재배정 실패", date, error);
+  }
+  revalidatePath("/");
+  return { ok: true, message: logistics ? "물류를 저장했습니다." : "물류를 비웠습니다." };
 }

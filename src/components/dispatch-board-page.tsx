@@ -22,7 +22,8 @@ import { groupScheduleCards } from "@/lib/schedule-card-groups";
 import { EXTERNAL_TRANSPORTS, externalTransport, transportFeeKey } from "@/lib/external-transport";
 import { extractNoteCharterCompany, extractNoteCharterFare } from "@/lib/excel-day-register";
 import { TripSchedulePreview, tripScheduleMeta } from "@/components/trip-schedule-preview";
-import { DeliverySchedulePreview, deliveryScheduleMeta } from "@/components/delivery-schedule-preview";
+import { DeliverySchedulePreview } from "@/components/delivery-schedule-preview";
+import { deliveryScheduleMeta } from "@/lib/delivery-export";
 import { SupplyPlanSheetPreview } from "@/components/supply-plan-sheet-preview";
 import { RequestPlanPanels } from "@/components/request-plan-panels";
 import { PeriodSharePanel } from "@/components/period-share-panel";
@@ -411,6 +412,7 @@ export default async function HomePage({
         <>
           {(() => {
             const deliveryEntries = entries.map((entry) => ({
+              id: entry.id,
               deliveryDate: entry.deliveryDate,
               customerName: entry.customerName,
               locationName: entry.locationName,
@@ -425,7 +427,13 @@ export default async function HomePage({
               selectedVehicleJson: entry.selectedVehicleJson,
               staff: entry.staff,
               notes: entry.notes,
+              status: entry.status,
             }));
+            const logisticsOptions = [
+              ...vehicles.map((vehicle) => vehicle.vehicleName),
+              "용차",
+              "경동택배",
+            ];
             const tripEntries = entries.map((entry) => ({
               deliveryDate: entry.deliveryDate,
               customerName: entry.customerName,
@@ -452,6 +460,7 @@ export default async function HomePage({
                     date={date}
                     entries={deliveryEntries}
                     supplyDates={listSupplyPlanDates(supplyPlanSnapshot)}
+                    logisticsOptions={logisticsOptions}
                   />
                 }
                 trip={<TripSchedulePreview panel embedded date={date} entries={tripEntries} />}

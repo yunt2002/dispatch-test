@@ -38,6 +38,8 @@ const FARE_COL = DELIVERY_HEADERS.indexOf("용차비용");
 const CERT_COL = DELIVERY_HEADERS.indexOf("성적서");
 
 export type DeliveryExportRow = {
+  /** 화면 수정용. 엑셀 export에는 안 씀 */
+  id?: string;
   deliveryDate: string;
   customerName: string | null;
   locationName: string;
@@ -54,6 +56,7 @@ export type DeliveryExportRow = {
   selectedVehicleJson?: string | null;
   staff?: string | null;
   notes?: string | null;
+  status?: string | null;
 };
 
 export function monthSheetName(date: string): string {
@@ -79,11 +82,31 @@ export function monthRange(date: string): { start: string; end: string } {
 }
 
 export function logisticsFromEntry(row: DeliveryExportRow): string {
+  // 사람이 고친 물류 문구를 우선한다. 없으면 선택·추천 차량 표기.
+  const fromField = row.logistics?.trim();
+  if (fromField) return fromField;
   const selected = parseVehicle(row.selectedVehicleJson);
   const recommended = parseVehicle(row.recommendedVehicleJson);
   const pick = selected ?? recommended;
   if (pick) return formatVehicleLogistics(pick);
-  return row.logistics?.trim() || "";
+  return "";
+}
+
+/** 화면 요약용 (서버·클라이언트 공통). */
+export function deliveryScheduleMeta(date: string, entries: DeliveryExportRow[]): string {
+  const dayRows = sortDeliveryRows(
+    entries
+      .filter((entry) => entry.deliveryDate === date)
+      .map((entry) => ({
+        ...entry,
+        charterFare: entry.charterFare ?? extractNoteCharterFare(entry.notes),
+      })),
+  );
+  return `${formatSheetDate(date)} · ${monthTitle(date)} 양식 · ${dayRows.length}건${
+    dayRows.length
+      ? ` · 물류 ${new Set(dayRows.map((row) => logisticsFromEntry(row) || "미배정")).size}종`
+      : ""
+  }`;
 }
 
 export function formatVehicleLogistics(pick: {

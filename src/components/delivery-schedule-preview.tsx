@@ -1,9 +1,13 @@
+"use client";
+
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { updateDeliveryOpsFields, type DeliveryOpsField } from "@/app/schedule/actions";
 import {
   DELIVERY_HEADERS,
   deliveryMergeSpanMap,
   deliveryRowValues,
-  logisticsFromEntry,
-  monthTitle,
+  deliveryScheduleMeta,
   sortDeliveryRows,
   type DeliveryExportRow,
 } from "@/lib/delivery-export";
@@ -11,8 +15,11 @@ import { extractNoteCharterFare } from "@/lib/excel-day-register";
 import { formatNumber, formatSheetDate } from "@/lib/format";
 import { matchProductLoading } from "@/lib/product-loading";
 
+export { deliveryScheduleMeta };
+
 /** 공급계획 생성 건에 자주 비는 열 — 값이 없으면 화면에서 숨긴다. */
 const OPTIONAL_BLANK_HEADERS = new Set(["거래명세서", "FCL", "상세 Lot, 수량", "성적서"]);
+const EDITABLE_HEADERS = new Set(["물류", "납품직원", "용차비용"]);
 
 function cellText(value: string | number | null | undefined) {
   if (value == null || value === "") return "";
@@ -49,12 +56,24 @@ function visibleHeaderIndexes(dayRows: DeliveryExportRow[]): number[] {
   }).filter((index) => index >= 0);
 }
 
-export function deliveryScheduleMeta(date: string, entries: DeliveryExportRow[]): string {
-  const dayRows = prepareDayRows(date, entries);
-  const hidden = DELIVERY_HEADERS.length - visibleHeaderIndexes(dayRows).length;
-  return `${formatSheetDate(date)} · ${monthTitle(date)} 양식 · ${dayRows.length}건${
-    dayRows.length ? ` · 물류 ${new Set(dayRows.map((row) => logisticsFromEntry(row) || "미배정")).size}종` : ""
-  }${hidden ? ` · 빈 열 ${hidden}개 숨김` : ""}`;
+function fieldForHeader(header: string): DeliveryOpsField | null {
+  if (header === "물류") return "logistics";
+  if (header === "납품직원") return "staff";
+  if (header === "용차비용") return "charterFare";
+  return null;
+}
+
+function idsForSpan(rows: DeliveryExportRow[], start: number, span: number): string[] {
+  const ids: string[] = [];
+  for (let i = start; i < start + span && i < rows.length; i++) {
+    const id = rows[i]?.id;
+    if (id) ids.push(id);
+  }
+  return ids;
+}
+
+function rowEditable(row: DeliveryExportRow | undefined) {
+  return row?.status !== "DONE" && row?.status !== "CANCELLED";
 }
 
 export function DeliverySchedulePreview({
@@ -62,17 +81,52 @@ export function DeliverySchedulePreview({
   entries,
   panel = false,
   supplyDates = [],
+  logisticsOptions = [],
 }: {
   date: string;
   entries: DeliveryExportRow[];
   panel?: boolean;
   /** 공급 계획에 있는 날짜 — 비어 있을 때 이동 안내 */
   supplyDates?: string[];
+  /** 물류 입력 추천 (차량명 등) */
+  logisticsOptions?: string[];
 }) {
-  const dayRows = prepareDayRows(date, entries);
-  const mergeSpans = deliveryMergeSpanMap(dayRows);
-  const visibleIndexes = visibleHeaderIndexes(dayRows);
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+
+  const dayRows = useMemo(() => prepareDayRows(date, entries), [date, entries]);
+  const mergeSpans = useMemo(() => deliveryMergeSpanMap(dayRows), [dayRows]);
+  const visibleIndexes = useMemo(() => visibleHeaderIndexes(dayRows), [dayRows]);
   const otherSupplyDates = supplyDates.filter((item) => item !== date).slice(0, 8);
+
+  useEffect(() => {
+    setDrafts({});
+    setMessage(null);
+  }, [date, entries]);
+
+  function draftKey(field: DeliveryOpsField, ids: string[]) {
+    return `${field}:${ids.join(",")}`;
+  }
+
+  function saveField(field: DeliveryOpsField, ids: string[], value: string) {
+    if (!ids.length) return;
+    const form = new FormData();
+    form.set("date", date);
+    form.set("field", field);
+    form.set("ids", ids.join(","));
+    form.set("value", value);
+    startTransition(async () => {
+      const result = await updateDeliveryOpsFields(form);
+      if (!result.ok) {
+        setMessage({ tone: "error", text: result.error });
+        return;
+      }
+      setMessage({ tone: "ok", text: result.message });
+      router.refresh();
+    });
+  }
 
   return (
     <div
@@ -112,12 +166,36 @@ export function DeliverySchedulePreview({
         </div>
       ) : (
         <>
+          <p className="delivery-schedule-edit-hint">
+            물류·납품직원·용차비용은 칸에서 바로 수정할 수 있습니다. 병합된 칸은 같은 업체(또는 같은 운행)
+            행에 함께 반영됩니다.
+            {pending ? " · 저장 중…" : null}
+          </p>
+          {message ? (
+            <p
+              className={
+                message.tone === "error"
+                  ? "delivery-schedule-edit-message is-error"
+                  : "delivery-schedule-edit-message"
+              }
+              role="status"
+            >
+              {message.text}
+            </p>
+          ) : null}
           {visibleIndexes.length < DELIVERY_HEADERS.length ? (
             <p className="delivery-schedule-blank-note">
               거래명세·FCL·Lot·성적서처럼 값이 없는 열은 화면에서 숨깁니다. 엑셀 내보내기에는 개정안 열
               순서가 그대로 들어갑니다.
             </p>
           ) : null}
+          <datalist id="delivery-logistics-options">
+            {logisticsOptions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+            <option value="용차" />
+            <option value="경동택배" />
+          </datalist>
           <div className="delivery-schedule-sheet-wrap">
             <table className="delivery-schedule-sheet">
               <thead>
@@ -131,7 +209,7 @@ export function DeliverySchedulePreview({
               <tbody>
                 {dayRows.map((row, index) => {
                   const values = deliveryRowValues(row);
-                  const key = `${row.deliveryDate}-${row.customerName}-${row.productName}-${index}`;
+                  const key = `${row.id ?? index}-${row.deliveryDate}-${row.customerName}-${row.productName}`;
                   return (
                     <tr key={key}>
                       {visibleIndexes.map((colIndex) => {
@@ -148,13 +226,64 @@ export function DeliverySchedulePreview({
                               : spans
                                 ? " is-merged"
                                 : "";
+                        const field = fieldForHeader(header);
+                        const canEdit =
+                          field &&
+                          EDITABLE_HEADERS.has(header) &&
+                          rowEditable(row) &&
+                          Boolean(row.id);
+
+                        if (!canEdit || !field) {
+                          return (
+                            <td
+                              key={header}
+                              className={`delivery-schedule-cell${role}`}
+                              rowSpan={span > 1 ? span : undefined}
+                            >
+                              {cellText(value)}
+                            </td>
+                          );
+                        }
+
+                        const ids = idsForSpan(dayRows, index, span);
+                        const keyName = draftKey(field, ids);
+                        const saved =
+                          field === "charterFare"
+                            ? value == null || value === ""
+                              ? ""
+                              : String(value)
+                            : cellText(value);
+                        const current = drafts[keyName] ?? saved;
+
                         return (
                           <td
                             key={header}
-                            className={`delivery-schedule-cell${role}`}
+                            className={`delivery-schedule-cell is-editable${role}`}
                             rowSpan={span > 1 ? span : undefined}
                           >
-                            {cellText(value)}
+                            <input
+                              className="delivery-schedule-input"
+                              list={field === "logistics" ? "delivery-logistics-options" : undefined}
+                              inputMode={field === "charterFare" ? "numeric" : undefined}
+                              aria-label={`${row.customerName ?? "거래처"} ${header}`}
+                              disabled={pending || !ids.length}
+                              value={current}
+                              onChange={(event) => {
+                                const next = event.target.value;
+                                setDrafts((prev) => ({ ...prev, [keyName]: next }));
+                              }}
+                              onBlur={(event) => {
+                                const next = event.currentTarget.value.trim();
+                                if (next === saved.trim()) return;
+                                setDrafts((prev) => ({ ...prev, [keyName]: next }));
+                                saveField(field, ids, next);
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.currentTarget.blur();
+                                }
+                              }}
+                            />
                           </td>
                         );
                       })}

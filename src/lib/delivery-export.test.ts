@@ -126,6 +126,24 @@ describe("delivery excel export", () => {
     );
   });
 
+  it("prefers manually edited logistics text over selected vehicle label", () => {
+    assert.equal(
+      logisticsFromEntry({
+        deliveryDate: "2026-09-15",
+        customerName: "A",
+        locationName: "울주",
+        logistics: "용차 (동해화물)",
+        selectedVehicleJson: JSON.stringify({
+          vehicleTypeId: "external:charter",
+          vehicleName: "용차",
+          vehicleCount: 1,
+          maxWeight: 0,
+        }),
+      }),
+      "용차 (동해화물)",
+    );
+  });
+
   it("내보낸 엑셀을 바로 읽어 EA·박스·PLT의 숫자와 빈 값을 보존한다", async () => {
     const date = "2026-09-15";
     const base = { deliveryDate: date, customerName: "가상 거래처", locationName: "인천", logistics: "1호차" };

@@ -2812,6 +2812,52 @@ a.dispatch-workflow-step:hover {
   outline-offset: -2px;
   z-index: 4;
 }
+.delivery-schedule-edit-hint {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: #5f584c;
+  line-height: 1.45;
+}
+
+.delivery-schedule-edit-message {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1b5e20;
+}
+
+.delivery-schedule-edit-message.is-error {
+  color: #a34e35;
+}
+
+.delivery-schedule-cell.is-editable {
+  padding: 2px;
+  vertical-align: middle;
+}
+
+.delivery-schedule-input {
+  width: 100%;
+  min-width: 72px;
+  border: 1px solid transparent;
+  background: #fffef9;
+  padding: 6px 7px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: center;
+}
+
+.delivery-schedule-input:hover,
+.delivery-schedule-input:focus {
+  border-color: #d2c7b4;
+  outline: none;
+  background: #fff;
+}
+
+.delivery-schedule-input:disabled {
+  opacity: 0.7;
+}
+
 .delivery-schedule-blank-note {
   margin: 0 0 8px;
   font-size: 12.5px;
