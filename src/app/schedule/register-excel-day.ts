@@ -235,8 +235,6 @@ export async function retryExcelDayFollowUp(formData: FormData) {
   go({ date, ok: response.excelRetry ? undefined : "엑셀 등록 후처리를 완료했습니다.", ...response });
 }
 
-export { pickFocusDate, readDateRange } from "@/lib/excel-day-register";
-
 /** 같은 날·거래처에 이미 있던 납품직원을 이어 받는다. */
 function staffCarryMap(
   rows: { customerName: string | null; staff: string | null }[],
