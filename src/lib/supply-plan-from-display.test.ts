@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { parseSupplyPlanFromDisplay, supplyPlanRowsToExcelDayRows } from "@/lib/daily-supply-plan";
+import { loadWorkbook } from "@/lib/delivery-excel";
+import {
+  addSupplyPlanDateColumn,
+  extractSupplyPlanDisplay,
+  hydrateSupplyPlanIsoDates,
+} from "@/lib/supply-plan-display";
+
+const fixture = path.resolve("fixtures/daily-supply-plan_261130.xlsx");
+
+test("화면 스냅샷에서 공급 수량을 읽어 납품예상 행을 만든다", async () => {
+  const wb = await loadWorkbook(await readFile(fixture));
+  const snapshot = extractSupplyPlanDisplay(wb, "일일 공급 계획_261130.xlsx");
+  const parsed = parseSupplyPlanFromDisplay(snapshot, {});
+  assert.ok(parsed.rows.length > 0);
+  const dayRows = supplyPlanRowsToExcelDayRows(parsed);
+  assert.equal(dayRows.length, parsed.rows.length);
+  assert.ok(dayRows.every((row) => row.deliveryDate && row.customerName && row.productName));
+});
+
+test("날짜 열을 추가하면 공급 행에 편집 칸이 생긴다", async () => {
+  const wb = await loadWorkbook(await readFile(fixture));
+  let snapshot = extractSupplyPlanDisplay(wb, "일일 공급 계획_261130.xlsx");
+  snapshot = addSupplyPlanDateColumn(snapshot, "2026-12-25");
+  const hyundam = snapshot.sheets.find((sheet) => sheet.name.includes("현담"));
+  assert.ok(hyundam);
+  assert.ok(hyundam.rows.some((row) => row.some((cell) => cell.isoDate === "2026-12-25")));
+  assert.ok(
+    hyundam.rows.some((row) =>
+      row.some((cell) => cell.role === "supply" && cell.editable && cell.text === ""),
+    ),
+  );
+});
+
+test("isoDate 없는 예전 스냅샷도 hydrate 한다", () => {
+  const snapshot = hydrateSupplyPlanIsoDates({
+    fileName: "일일 공급 계획_261130.xlsx",
+    savedAt: new Date().toISOString(),
+    dateFrom: null,
+    dateTo: null,
+    sheets: [
+      {
+        name: "테스트(O)",
+        skipped: false,
+        rows: [
+          [
+            { text: "품목" },
+            { text: "날짜", role: "metric" },
+            { text: "12/3", role: "date" },
+          ],
+          [
+            { text: "품목" },
+            { text: "공급", role: "metric" },
+            { text: "1000" },
+          ],
+        ],
+      },
+    ],
+  });
+  assert.equal(snapshot.sheets[0].rows[0][2].isoDate, "2026-12-03");
+  assert.equal(snapshot.sheets[0].rows[1][2].role, "supply");
+  assert.equal(snapshot.sheets[0].rows[1][2].editable, true);
+});

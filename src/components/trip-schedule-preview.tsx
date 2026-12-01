@@ -14,41 +14,50 @@ function padRows(groups: TripScheduleRow[][], length: number) {
   return Array.from({ length }, (_, index) => groups.map((rows) => rows[index] ?? null));
 }
 
+export function tripScheduleMeta(date: string, entries: TripScheduleEntry[]): string {
+  const { own1, own2, charter, unassigned } = groupTripSchedule(entries);
+  return `${formatSheetDate(date)} · 1호 ${own1.length} · 2호 ${own2.length} · 용차 ${charter.length}${
+    unassigned.length ? ` · 미배정 ${unassigned.length}` : ""
+  }`;
+}
+
 export function TripSchedulePreview({
   date,
   entries,
   embedded = false,
+  panel = false,
 }: {
   date: string;
   entries: TripScheduleEntry[];
   /** 배차 신청 내역 본문으로 쓸 때 */
   embedded?: boolean;
+  panel?: boolean;
 }) {
   const { own1, own2, charter, unassigned } = groupTripSchedule(entries);
   const rowCount = Math.max(own1.length, own2.length, charter.length, 1);
   const lines = padRows([own1, own2, charter], rowCount);
 
   return (
-    <section
-      className={`trip-schedule-preview${embedded ? " is-embedded" : ""}`}
-      aria-label={embedded ? "배차 신청 내역" : "납품일정 미리보기"}
+    <div
+      className={`trip-schedule-preview${embedded ? " is-embedded" : ""}${panel ? " is-panel" : ""}`}
       id="trip-schedule"
     >
-      <div className="trip-schedule-head">
-        <div>
-          <h2>{embedded ? "배차 신청 내역" : "납품일정 미리보기"}</h2>
-          <p>
-            {formatSheetDate(date)} · 1호 {own1.length} · 2호 {own2.length} · 용차 {charter.length}
-            {unassigned.length ? ` · 미배정 ${unassigned.length}` : ""}
-          </p>
-        </div>
+      <div className={panel ? "trip-schedule-head is-panel" : "trip-schedule-head"}>
+        {!panel ? (
+          <div>
+            <h2>{embedded ? "호차별 납품일정" : "납품일정 미리보기"}</h2>
+            <p>{tripScheduleMeta(date, entries)}</p>
+          </div>
+        ) : (
+          <div />
+        )}
         <a className="dispatch-secondary-button" href={`/api/schedule/trip-export?date=${encodeURIComponent(date)}`}>
           납품일정 엑셀
         </a>
       </div>
       {unassigned.length ? (
         <p className="dispatch-route-note-warn">
-          1호·2호·용차로 나뉘지 않은 품목이 {unassigned.length}건 있습니다. 아래 상세에서 호차를 지정하세요.
+          1호·2호·용차로 나뉘지 않은 품목이 {unassigned.length}건 있습니다. 배차 확정에서 호차를 지정하세요.
         </p>
       ) : null}
       <div className="trip-schedule-sheet-wrap">
@@ -123,6 +132,6 @@ export function TripSchedulePreview({
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
   );
 }

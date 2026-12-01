@@ -263,7 +263,7 @@ export function ScheduleRegisterDialog({
               <div>
                 <h2 id="schedule-register-title">새 납품 등록</h2>
                 <p>
-                  수기·납품예상 일정표·일일 공급 계획으로 하루치를 등록합니다. 공급 계획은 차량 추천 후 납품일정으로 정리하세요.
+                  수기·납품예상 일정표·일일 공급 계획으로 등록합니다. 공급 계획은 시트 그대로 신청 화면에 띄운 뒤 배차로 이어집니다.
                 </p>
               </div>
               <button
@@ -454,7 +454,6 @@ export function ScheduleRegisterDialog({
             <form
               action={mode === "supply" ? registerSupplyPlan : registerExcelDay}
               className="dispatch-modal-body"
-              encType="multipart/form-data"
               onSubmit={(event) => {
                 if (excelFile && excelInputRef.current && !excelInputRef.current.files?.length) {
                   try {
@@ -612,7 +611,7 @@ export function ScheduleRegisterDialog({
               </div>
               <p className="dispatch-form-note dispatch-route-note-warn">
                 {mode === "supply"
-                  ? "엑셀 「공급」 수량을 읽어 해당 일자 신청 일정을 교체합니다. 지역·호차는 고객 마스터·추천으로 채우며, 박스·PLT는 입수로 환산합니다. 완료·취소 건은 유지됩니다."
+                  ? "엑셀을 시트 그대로 신청 화면에 저장·표시하고, 「공급」 수량으로 신청 일정을 만듭니다. 지역·호차는 고객 마스터·추천으로 채우며 박스·PLT는 입수로 환산합니다. 완료·취소 건은 유지됩니다."
                   : "엑셀 행의 납품일별로 신청·확정 일정을 교체합니다. 완료·취소 건은 그대로 두고 같은 엑셀 행은 다시 등록하지 않습니다. 차량은 엑셀 물류 열을 그대로 씁니다(AI 재배정 없음)."}
               </p>
               {previewPending ? <p className="dispatch-form-note">미리보기 읽는 중…</p> : null}

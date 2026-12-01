@@ -2705,11 +2705,380 @@ body {
 .dispatch-checkbox-label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; cursor: pointer; }
 .dispatch-checkbox-label input { width: 16px; height: 16px; }
 
-.trip-schedule-preview.is-embedded { margin-top: 8px; margin-bottom: 20px; }
+.request-plan-panels {
+  margin: 8px 0 20px;
+  padding: 16px 18px 18px;
+  border: 1px solid #e4dfd4;
+  background: #fffcf7;
+}
+.request-plan-panels-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.request-plan-panels-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.request-plan-panels-head p {
+  margin: 4px 0 0;
+  color: #6f6a62;
+  font-size: 13px;
+  max-width: 52ch;
+}
+.request-plan-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.request-plan-tab {
+  border: 1px solid #d8d2c6;
+  background: #fff;
+  color: #3f3b36;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.request-plan-tab.is-active {
+  border-color: #1f1f1f;
+  background: #1f1f1f;
+  color: #fff;
+}
+.request-plan-panel[hidden] {
+  display: none !important;
+}
+.supply-plan-preview.is-panel,
+.delivery-schedule-preview.is-panel,
+.trip-schedule-preview.is-panel {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.delivery-schedule-preview-head.is-panel,
+.trip-schedule-head.is-panel {
+  margin-bottom: 8px;
+  justify-content: flex-end;
+}
+
+.delivery-schedule-preview {
+  margin: 8px 0 20px;
+  padding: 16px 18px 18px;
+  border: 1px solid #e4dfd4;
+  background: #fffcf7;
+}
+.delivery-schedule-preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.delivery-schedule-preview-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.delivery-schedule-preview-head p {
+  margin: 4px 0 0;
+  color: #6f6a62;
+  font-size: 13px;
+}
+.delivery-schedule-empty {
+  margin: 0;
+  padding: 18px 14px;
+  border: 1px dashed #d5cfc3;
+  background: #fff;
+  color: #5c5852;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.delivery-schedule-sheet-wrap {
+  overflow: auto;
+  max-height: min(58vh, 640px);
+  border: 1px solid #1f1f1f;
+  background: #fff;
+}
+.delivery-schedule-sheet {
+  border-collapse: collapse;
+  min-width: 1400px;
+  width: 100%;
+  font-size: 12px;
+}
+.delivery-schedule-sheet th,
+.delivery-schedule-cell {
+  border: 1px solid #1f1f1f;
+  padding: 6px 5px;
+  text-align: center;
+  vertical-align: middle;
+  word-break: break-word;
+}
+.delivery-schedule-sheet th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #dbe5f1;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.delivery-schedule-cell.is-date {
+  background: #eeece1;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.delivery-schedule-cell.is-emphasis {
+  font-weight: 800;
+}
+
+.supply-plan-preview {
+  margin: 8px 0 20px;
+  padding: 16px 18px 18px;
+  border: 1px solid #e4dfd4;
+  background: #fffcf7;
+}
+.supply-plan-preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.supply-plan-preview-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.supply-plan-preview-head p {
+  margin: 4px 0 0;
+  color: #6f6a62;
+  font-size: 13px;
+}
+.supply-plan-preview-empty {
+  margin: 0;
+  padding: 18px 14px;
+  border: 1px dashed #d5cfc3;
+  background: #fff;
+  color: #5c5852;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.supply-plan-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.supply-plan-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.supply-plan-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.supply-plan-date-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5c5852;
+}
+.supply-plan-date-add input[type="date"] {
+  border: 1px solid #d8d2c6;
+  padding: 6px 8px;
+  background: #fff;
+}
+.supply-plan-edit-hint,
+.supply-plan-edit-message {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #6f6a62;
+}
+.supply-plan-edit-message { color: #1b5e20; font-weight: 700; }
+.supply-plan-cell-input {
+  width: 100%;
+  min-width: 64px;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font: inherit;
+  font-weight: 800;
+  color: #1b5e20;
+  padding: 2px 0;
+}
+.supply-plan-cell.is-editable {
+  background: #eaf6ea;
+  padding: 2px 4px;
+}
+.delivery-schedule-empty-dates {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.delivery-schedule-empty-dates a {
+  color: #1f1f1f;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.supply-plan-tab {
+  border: 1px solid #d8d2c6;
+  background: #fff;
+  color: #3f3b36;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.supply-plan-tab.is-active {
+  border-color: #1f1f1f;
+  background: #1f1f1f;
+  color: #fff;
+}
+.supply-plan-sheet-wrap {
+  overflow: auto;
+  max-height: min(62vh, 720px);
+  border: 1px solid #1f1f1f;
+  background: #fff;
+}
+.supply-plan-sheet {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 11px;
+}
+.supply-plan-cell {
+  border: 1px solid #d9d3c7;
+  padding: 4px 6px;
+  white-space: pre-line;
+  vertical-align: middle;
+  text-align: center;
+  min-width: 52px;
+  max-width: 160px;
+  word-break: break-word;
+}
+.supply-plan-cell.is-empty { background: #fcfcfa; }
+.supply-plan-cell.is-date {
+  background: #f3f3f3;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.supply-plan-cell.is-metric {
+  background: #faf7f1;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.supply-plan-cell.is-supply {
+  background: #eaf6ea;
+  font-weight: 800;
+  color: #1b5e20;
+}
+
+.trip-schedule-preview.is-embedded { margin-top: 8px; margin-bottom: 12px; }
 .trip-schedule-preview.is-embedded h2 { font-size: 22px; }
+.trip-schedule-preview.is-panel.is-embedded { margin: 0; }
 .trip-schedule-sheet-wrap { overflow-x: auto; border: 1px solid #1f1f1f; background: #fff; }
 .trip-schedule-sheet { width: 100%; min-width: 1100px; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
 .trip-schedule-sheet th, .trip-schedule-sheet td { border: 1px solid #1f1f1f; padding: 6px 4px; text-align: center; vertical-align: middle; word-break: break-word; }
 .trip-schedule-group-row th { background: #f3f3f3; font-size: 14px; font-weight: 800; }
 .trip-schedule-sheet thead tr:last-child th { background: #fafafa; font-weight: 700; white-space: nowrap; }
-.dispatch-workspace-request { margin-top: 8px; }
+
+.dispatch-request-summary {
+  margin-top: 4px;
+  margin-bottom: 24px;
+  padding: 16px 18px;
+  border: 1px solid #e4dfd4;
+  background: linear-gradient(180deg, #fffcf7 0%, #f7f3eb 100%);
+}
+.dispatch-request-summary-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.dispatch-request-summary-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.dispatch-request-summary-head p {
+  margin: 4px 0 0;
+  color: #6f6a62;
+  font-size: 13px;
+}
+.dispatch-request-day-delete { flex-shrink: 0; }
+.dispatch-request-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
+  gap: 14px;
+}
+.dispatch-request-loads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.dispatch-request-load {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid #e8e2d6;
+  background: #fff;
+}
+.dispatch-request-load.is-alert {
+  border-color: #d4a373;
+  background: #fff8f0;
+}
+.dispatch-request-load strong {
+  font-size: 14px;
+  font-weight: 800;
+}
+.dispatch-request-load span {
+  color: #8a8680;
+  font-size: 12px;
+}
+.dispatch-request-load b {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.dispatch-request-load small {
+  color: #5c5852;
+  font-size: 12px;
+}
+.dispatch-request-notices {
+  padding: 10px 12px;
+  border: 1px solid #e8e2d6;
+  background: #fff;
+}
+.dispatch-request-notices h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.dispatch-request-notices p {
+  margin: 0 0 6px;
+  color: #4a4640;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dispatch-request-notices p:last-child { margin-bottom: 0; }
+@media (max-width: 900px) {
+  .dispatch-request-summary-head { flex-direction: column; }
+  .dispatch-request-summary-grid { grid-template-columns: 1fr; }
+}

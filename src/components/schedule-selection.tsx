@@ -205,6 +205,43 @@ export function ScheduleSelectionRoot({
   );
 }
 
+export function DaySchedulesDeleteForm({
+  date,
+  returnTo = "request",
+  dayDeletableCount,
+}: {
+  date: string;
+  returnTo?: "request" | "confirm";
+  dayDeletableCount: number;
+}) {
+  return (
+    <form
+      action={deleteSchedules}
+      className="dispatch-request-day-delete"
+      onSubmit={(event) => {
+        if (!dayDeletableCount) {
+          event.preventDefault();
+          return;
+        }
+        if (
+          !confirm(
+            `${date} 신청·확정 일정 ${dayDeletableCount}건을 삭제할까요? 완료·취소 이력은 유지되며 삭제한 일정은 되돌릴 수 없습니다.`,
+          )
+        ) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <input type="hidden" name="date" value={date} />
+      <input type="hidden" name="returnTo" value={returnTo} />
+      <input type="hidden" name="scope" value="day" />
+      <button className="dispatch-delete-button" disabled={!dayDeletableCount} type="submit">
+        이 날짜 신청·확정 삭제{dayDeletableCount > 0 ? ` (${dayDeletableCount})` : ""}
+      </button>
+    </form>
+  );
+}
+
 export function ScheduleSelectCheckbox({ id, ids }: { id: string; ids?: string[] }) {
   const ctx = useScheduleSelection();
   if (!ctx) return null;

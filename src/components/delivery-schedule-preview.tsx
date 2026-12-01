@@ -1,0 +1,131 @@
+import {
+  DELIVERY_HEADERS,
+  deliveryRowValues,
+  logisticsFromEntry,
+  monthTitle,
+  sortDeliveryRows,
+  type DeliveryExportRow,
+} from "@/lib/delivery-export";
+import { extractNoteCharterFare } from "@/lib/excel-day-register";
+import { formatNumber, formatSheetDate } from "@/lib/format";
+import { matchProductLoading } from "@/lib/product-loading";
+
+function cellText(value: string | number | null | undefined) {
+  if (value == null || value === "") return "";
+  if (typeof value === "number") return formatNumber(value);
+  return value;
+}
+
+function prepareDayRows(date: string, entries: DeliveryExportRow[]) {
+  return sortDeliveryRows(
+    entries
+      .filter((entry) => entry.deliveryDate === date)
+      .map((entry) => {
+        const family = matchProductLoading(entry.productCode ?? null, entry.productName ?? null);
+        return {
+          ...entry,
+          piecesPerBox: entry.piecesPerBox ?? family?.piecesPerBox ?? null,
+          charterFare: entry.charterFare ?? extractNoteCharterFare(entry.notes),
+        };
+      }),
+  );
+}
+
+export function deliveryScheduleMeta(date: string, entries: DeliveryExportRow[]): string {
+  const dayRows = prepareDayRows(date, entries);
+  return `${formatSheetDate(date)} · ${monthTitle(date)} 양식 · ${dayRows.length}건${
+    dayRows.length ? ` · 물류 ${new Set(dayRows.map((row) => logisticsFromEntry(row) || "미배정")).size}종` : ""
+  }`;
+}
+
+export function DeliverySchedulePreview({
+  date,
+  entries,
+  panel = false,
+  supplyDates = [],
+}: {
+  date: string;
+  entries: DeliveryExportRow[];
+  panel?: boolean;
+  /** 공급 계획에 있는 날짜 — 비어 있을 때 이동 안내 */
+  supplyDates?: string[];
+}) {
+  const dayRows = prepareDayRows(date, entries);
+  const otherSupplyDates = supplyDates.filter((item) => item !== date).slice(0, 8);
+
+  return (
+    <div
+      className={panel ? "delivery-schedule-preview is-panel" : "delivery-schedule-preview"}
+      id="delivery-schedule"
+    >
+      <div className={panel ? "delivery-schedule-preview-head is-panel" : "delivery-schedule-preview-head"}>
+        {!panel ? (
+          <div>
+            <h2>납품예상 일정표</h2>
+            <p>{deliveryScheduleMeta(date, entries)}</p>
+          </div>
+        ) : (
+          <div />
+        )}
+        <a className="dispatch-secondary-button" href={`/api/schedule/export?date=${encodeURIComponent(date)}`}>
+          이 달 엑셀
+        </a>
+      </div>
+
+      {!dayRows.length ? (
+        <div className="delivery-schedule-empty">
+          <p>
+            이 날짜 납품예상 일정이 없습니다. 일일 공급 계획에서 수량을 확인한 뒤
+            <strong> 저장하고 납품예상 생성</strong>을 누르면 개정안 양식으로 만들어집니다.
+          </p>
+          {otherSupplyDates.length ? (
+            <p className="delivery-schedule-empty-dates">
+              공급 계획 날짜:{" "}
+              {otherSupplyDates.map((item) => (
+                <a key={item} href={`/?date=${encodeURIComponent(item)}`}>
+                  {formatSheetDate(item)}
+                </a>
+              ))}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <div className="delivery-schedule-sheet-wrap">
+          <table className="delivery-schedule-sheet">
+            <thead>
+              <tr>
+                {DELIVERY_HEADERS.map((label) => (
+                  <th key={label}>{label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {dayRows.map((row, index) => {
+                const values = deliveryRowValues(row);
+                const key = `${row.deliveryDate}-${row.customerName}-${row.productName}-${index}`;
+                return (
+                  <tr key={key}>
+                    {values.map((value, colIndex) => {
+                      const header = DELIVERY_HEADERS[colIndex];
+                      const role =
+                        header === "일자"
+                          ? " is-date"
+                          : header === "PLT" || header === "물류" || header === "용차비용"
+                            ? " is-emphasis"
+                            : "";
+                      return (
+                        <td key={header} className={`delivery-schedule-cell${role}`}>
+                          {cellText(value)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

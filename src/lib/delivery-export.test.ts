@@ -52,7 +52,8 @@ describe("delivery excel export", () => {
       assert.equal(sheet.getRow(2).getCell(index + 1).value, label);
     });
     assert.equal(sheet.getRow(3).getCell(2).value, "만도브로제");
-    assert.equal(sheet.getRow(3).getCell(12).value, "2호 차량(3.5t)");
+    assert.equal(sheet.getRow(3).getCell(12).value, null); // PLT
+    assert.equal(sheet.getRow(3).getCell(13).value, "2호 차량(3.5t)"); // 물류
     assert.equal(sheet.getRow(3).getCell(1).value, "9/15(화)");
     const headerFill = sheet.getRow(2).getCell(1).fill;
     assert.equal(headerFill.type === "pattern" ? headerFill.fgColor?.argb : undefined, "FFDBE5F1");
@@ -96,7 +97,7 @@ describe("delivery excel export", () => {
     assert.deepEqual(plan, expected);
   });
 
-  it("내보낸 엑셀에 파렛트수량(PLT)과 용차비용 열이 함께 실린다", async () => {
+  it("내보낸 엑셀에 PLT와 용차비용 열이 개정안 순서로 실린다", async () => {
     const date = "2026-11-26";
     const buffer = await buildDeliveryWorkbook(date, [
       {
@@ -136,7 +137,9 @@ describe("delivery excel export", () => {
     const sheet = workbook.getWorksheet("26년 11월")!;
     const headers = sheet.getRow(2).values as Array<string | null | undefined>;
     assert.ok(headers.includes("용차비용"));
-    assert.ok(headers.includes("파렛트수량(PLT)"));
+    assert.ok(headers.includes("PLT"));
+    assert.equal(headers.indexOf("PLT"), 12);
+    assert.equal(headers.indexOf("물류"), 13);
     const fareCol = headers.findIndex((value) => value === "용차비용");
     const merges = sheet.model.merges ?? [];
     assert.ok(

@@ -1,11 +1,11 @@
 import ExcelJS from "exceljs";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
 import { formatSheetDate } from "@/lib/format";
-import { DELIVERY_PALLET_HEADER } from "@/lib/delivery-excel";
 import { extractNoteCharterFare, setNoteCharterFare } from "@/lib/excel-day-register";
 
 export { formatSheetDate };
 
+/** 개정안(20261126) 월 시트 헤더 순서 그대로 */
 export const DELIVERY_HEADERS = [
   "일자",
   "업체명",
@@ -17,22 +17,23 @@ export const DELIVERY_HEADERS = [
   "상세 Lot, 수량",
   "수량 합계",
   "박스수량",
-  "박스ㅊ",
+  "박스/개입",
+  "PLT",
   "물류",
   "납품직원",
   "용차비용",
-  "ERP 현재고",
   "비고 / 개별화물 도착지",
   "성적서",
-  DELIVERY_PALLET_HEADER,
 ] as const;
 
 const FONT = { name: "Malgun Gothic", family: 3, charset: 129, size: 12 } as const;
 const THIN = { style: "thin" as const, color: { argb: "FF000000" } };
 const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 const CENTER = { horizontal: "center" as const, vertical: "middle" as const };
-const COL_WIDTHS = [13.1, 24.4, 12, 32.2, 58.6, 12.1, 12.4, 0.1, 13.5, 15.7, 14.1, 15.6, 15.6, 14, 18.1, 51.5, 10.7, 18];
-const PALLET_COL = DELIVERY_HEADERS.indexOf(DELIVERY_PALLET_HEADER);
+const COL_WIDTHS = [13.1, 24.4, 12, 32.2, 58.6, 12.1, 12.4, 0.1, 13.5, 15.7, 14.1, 10, 15.6, 15.6, 14, 51.5, 10.7];
+const PALLET_COL = DELIVERY_HEADERS.indexOf("PLT");
+const LOGISTICS_COL = DELIVERY_HEADERS.indexOf("물류");
+const STAFF_COL = DELIVERY_HEADERS.indexOf("납품직원");
 const FARE_COL = DELIVERY_HEADERS.indexOf("용차비용");
 const CERT_COL = DELIVERY_HEADERS.indexOf("성적서");
 
@@ -182,7 +183,7 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     sheet.getColumn(index + 1).width = width;
   });
 
-  sheet.mergeCells(1, 1, 1, 15);
+  sheet.mergeCells(1, 1, 1, Math.min(15, DELIVERY_HEADERS.length));
   const titleRow = sheet.getRow(1);
   titleRow.height = 51.75;
   for (let c = 1; c <= DELIVERY_HEADERS.length; c++) {
@@ -201,13 +202,7 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     }
   });
 
-  const sorted = [...rows].sort((a, b) => {
-    const byDate = a.deliveryDate.localeCompare(b.deliveryDate);
-    if (byDate !== 0) return byDate;
-    const byCustomer = (a.customerName || "").localeCompare(b.customerName || "");
-    if (byCustomer !== 0) return byCustomer;
-    return (a.locationName || "").localeCompare(b.locationName || "");
-  });
+  const sorted = sortDeliveryRows(rows);
 
   sorted.forEach((row, index) => {
     const excelRow = sheet.getRow(index + 3);
@@ -215,29 +210,8 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     const r = index + 3;
     const qty = row.quantity ?? null;
     const perBox = row.piecesPerBox ?? null;
-
     const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
-    const values: Array<string | number | null> = [
-      formatSheetDate(row.deliveryDate),
-      row.customerName || null,
-      row.locationName || null,
-      row.productCode || null,
-      row.productName || null,
-      null,
-      null,
-      null,
-      qty,
-      row.boxCount ?? null,
-      perBox,
-      logisticsFromEntry(row) || null,
-      row.staff || null,
-      fare,
-      null,
-      // 용차비용 열에 넣었으므로 비고의 용차비 줄은 빼서 중복 표기를 피한다.
-      setNoteCharterFare(row.notes, null),
-      null,
-      row.palletCount ?? null,
-    ];
+    const values = deliveryRowValues(row, { qty, perBox, fare });
 
     values.forEach((value, colIndex) => {
       const cell = excelRow.getCell(colIndex + 1);
@@ -269,12 +243,12 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
   mergeRuns(sheet, 3, sorted, 1, (row) => row.deliveryDate);
   mergeRuns(sheet, 3, sorted, 2, (row) => `${row.deliveryDate}|${row.customerName}`);
   mergeRuns(sheet, 3, sorted, 3, (row) => `${row.deliveryDate}|${row.customerName}|${row.locationName}`);
-  mergeRuns(sheet, 3, sorted, 12, logisticsKey);
+  mergeRuns(sheet, 3, sorted, LOGISTICS_COL + 1, logisticsKey);
   mergeRuns(
     sheet,
     3,
     sorted,
-    13,
+    STAFF_COL + 1,
     (row) => `${row.deliveryDate}|${row.customerName}|${row.staff ?? ""}`,
   );
   // 실무 양식: 용차비용은 품목 행이 아니라 같은 날·거래처·물류(용차 1회) 단위로 병합
@@ -282,6 +256,46 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
     return fare == null ? "" : `${logisticsKey(row)}|${Math.round(fare)}`;
   });
+}
+
+export function sortDeliveryRows(rows: DeliveryExportRow[]): DeliveryExportRow[] {
+  return [...rows].sort((a, b) => {
+    const byDate = a.deliveryDate.localeCompare(b.deliveryDate);
+    if (byDate !== 0) return byDate;
+    const byCustomer = (a.customerName || "").localeCompare(b.customerName || "", "ko");
+    if (byCustomer !== 0) return byCustomer;
+    return (a.locationName || "").localeCompare(b.locationName || "", "ko");
+  });
+}
+
+/** 화면·엑셀 공통 행 값 (개정안 열 순서). */
+export function deliveryRowValues(
+  row: DeliveryExportRow,
+  opts?: { qty?: number | null; perBox?: number | null; fare?: number | null },
+): Array<string | number | null> {
+  const qty = opts?.qty ?? row.quantity ?? null;
+  const perBox = opts?.perBox ?? row.piecesPerBox ?? null;
+  const fare = opts?.fare ?? row.charterFare ?? extractNoteCharterFare(row.notes);
+  return [
+    formatSheetDate(row.deliveryDate),
+    row.customerName || null,
+    row.locationName || null,
+    row.productCode || null,
+    row.productName || null,
+    null,
+    null,
+    null,
+    qty,
+    row.boxCount ?? null,
+    perBox,
+    row.palletCount ?? null,
+    logisticsFromEntry(row) || null,
+    row.staff || null,
+    fare,
+    // 용차비용 열에 넣었으므로 비고의 용차비 줄은 빼서 중복 표기를 피한다.
+    setNoteCharterFare(row.notes, null),
+    null,
+  ];
 }
 
 function groupRowsByMonth(rows: DeliveryExportRow[]): Map<string, DeliveryExportRow[]> {

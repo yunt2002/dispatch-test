@@ -14,6 +14,7 @@ import {
   type LogisticsVehicleHint,
 } from "@/lib/excel-day-register";
 import { matchProductLoading } from "@/lib/product-loading";
+import type { SupplyPlanDisplayCell, SupplyPlanDisplaySnapshot } from "@/lib/supply-plan-display";
 
 const SKIP_SHEET = /예상\s*재고|재고\s*\(/i;
 
@@ -376,4 +377,168 @@ export function summarizeSupplyPlan(parsed: DailySupplyPlanParseResult) {
     warnings: parsed.rows.filter((row) => row.warning).length,
     activeSheets: parsed.sheetReports.filter((s) => !s.skipped && s.supplyRows > 0).length,
   };
+}
+
+function displayMetric(row: SupplyPlanDisplayCell[]): string {
+  for (const cell of row.slice(0, 8)) {
+    const text = cell.text.replace(/\s+/g, "");
+    if (/^(소요량|공급|업체재고|계획|재고|과부족|날짜)$/.test(text)) return text;
+  }
+  return "";
+}
+
+function displayNumber(text: string): number | null {
+  const cleaned = text.replace(/,/g, "").trim();
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+function displayBlockLabel(rows: SupplyPlanDisplayCell[][], rowIndex: number): string {
+  for (let r = rowIndex; r >= Math.max(0, rowIndex - 4); r--) {
+    const row = rows[r];
+    for (const cell of row.slice(0, 4)) {
+      const text = cell.text.trim();
+      if (!text) continue;
+      if (/^(소요량|공급|업체재고|날짜|계획|재고|과부족|업체명|품명|품번)$/.test(text.replace(/\s+/g, ""))) {
+        continue;
+      }
+      if (/네오\s*마그네틱|공급계획|공급수량/.test(text)) continue;
+      return text;
+    }
+  }
+  return "";
+}
+
+function displayLgParts(row: SupplyPlanDisplayCell[]): { customer: string; product: string; code: string } | null {
+  const customer = row[1]?.text.trim() ?? "";
+  const productRaw = row[2]?.text.trim() ?? "";
+  const code = row[3]?.text.trim() ?? "";
+  const metric = (row[4]?.text ?? "").replace(/\s+/g, "");
+  if (metric !== "공급") return null;
+  if (!customer && !productRaw) return null;
+  const { productName, productCode } = splitProductLabel(productRaw);
+  return {
+    customer: customer || "미확인",
+    product: productName,
+    code: code || productCode,
+  };
+}
+
+/**
+ * 화면에 올린 공급 계획 스냅샷에서 「공급」 수량을 뽑아 납품예상 등록 행으로 만든다.
+ */
+export function parseSupplyPlanFromDisplay(
+  snapshot: SupplyPlanDisplaySnapshot,
+  dateOrRange: string | ExcelDateRange = {},
+): DailySupplyPlanParseResult {
+  const range: ExcelDateRange =
+    typeof dateOrRange === "string" ? { start: dateOrRange, end: dateOrRange } : dateOrRange;
+  if (typeof dateOrRange === "string" && !isIsoDate(dateOrRange)) {
+    throw new Error("납품일 형식을 확인하세요. (YYYY-MM-DD)");
+  }
+  if (range.start && !isIsoDate(range.start)) throw new Error("시작일 형식을 확인하세요. (YYYY-MM-DD)");
+  if (range.end && !isIsoDate(range.end)) throw new Error("종료일 형식을 확인하세요. (YYYY-MM-DD)");
+  if (range.start && range.end && range.start > range.end) {
+    throw new Error("기간 시작일이 종료일보다 늦습니다.");
+  }
+
+  const singleDate = typeof dateOrRange === "string" ? dateOrRange : null;
+  const rows: DailySupplyPlanRow[] = [];
+  const sheetReports: DailySupplyPlanParseResult["sheetReports"] = [];
+
+  for (const sheet of snapshot.sheets) {
+    if (sheet.skipped || !sheet.rows.length) {
+      sheetReports.push({
+        sheetName: sheet.name,
+        supplyRows: 0,
+        skipped: true,
+        note: sheet.note || "스킵",
+      });
+      continue;
+    }
+
+    const dateMaps: { row: number; cols: Map<string, number> }[] = [];
+    sheet.rows.forEach((row, rowIndex) => {
+      const cols = new Map<string, number>();
+      row.forEach((cell, colIndex) => {
+        if (cell.isoDate) cols.set(cell.isoDate, colIndex);
+      });
+      if (cols.size >= 1 && row.some((cell) => cell.role === "date" || cell.isoDate)) {
+        dateMaps.push({ row: rowIndex, cols });
+      }
+    });
+
+    if (!dateMaps.length) {
+      sheetReports.push({ sheetName: sheet.name, supplyRows: 0, skipped: true, note: "날짜 열 없음" });
+      continue;
+    }
+
+    const before = rows.length;
+    sheet.rows.forEach((row, rowIndex) => {
+      if (displayMetric(row) !== "공급") return;
+      const dateMap =
+        [...dateMaps].reverse().find((map) => map.row < rowIndex) ?? dateMaps[dateMaps.length - 1];
+
+      for (const [isoDate, col] of dateMap.cols) {
+        if (!dateInRange(isoDate, range)) continue;
+        const qty = displayNumber(row[col]?.text ?? "");
+        if (qty == null || qty <= 0) continue;
+
+        const lg = displayLgParts(row);
+        const label = displayBlockLabel(sheet.rows, rowIndex);
+        const customerName = lg
+          ? matchDeliveryCustomer(lg.customer)?.name ?? lg.customer
+          : inferCustomer(sheet.name, label);
+        const productParts = lg
+          ? { productName: lg.product, productCode: lg.code }
+          : splitProductLabel(label);
+        if (!productParts.productName || productParts.productName === customerName) {
+          if (!lg) continue;
+        }
+
+        const delivery = matchDeliveryCustomer(customerName);
+        const locationName =
+          resolveLocationFromCustomer(customerName) || delivery?.locationHint || "미확인";
+        const converted = convertEa(qty, productParts.productCode, productParts.productName);
+        const vehicleHint =
+          vehicleHintFromDelivery(delivery?.vehicleHint) ??
+          logisticsVehicleHint(delivery?.vehicleHint === "FLEX" ? "" : "");
+
+        rows.push({
+          sheetName: sheet.name,
+          rowNumber: rowIndex + 1,
+          deliveryDate: isoDate,
+          customerName,
+          locationName,
+          productName: productParts.productName || label || "품명 미확인",
+          productCode: productParts.productCode,
+          quantityEa: qty,
+          boxCount: converted.boxCount,
+          palletCount: converted.palletCount,
+          vehicleHint,
+          warning: converted.warning,
+        });
+      }
+    });
+
+    sheetReports.push({
+      sheetName: sheet.name,
+      supplyRows: rows.length - before,
+      skipped: false,
+      note:
+        singleDate && !dateMaps.some((map) => map.cols.has(singleDate))
+          ? "해당 일자 열 없음"
+          : undefined,
+    });
+  }
+
+  rows.sort(
+    (a, b) =>
+      a.deliveryDate.localeCompare(b.deliveryDate) ||
+      a.sheetName.localeCompare(b.sheetName, "ko") ||
+      a.rowNumber - b.rowNumber,
+  );
+
+  return { date: singleDate, range, rows, sheetReports };
 }

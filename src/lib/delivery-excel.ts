@@ -184,7 +184,7 @@ function findHeaderRow(sheet: ExcelJS.Worksheet): { rowNumber: number; map: Head
         quantity: find((t) => t.includes("수량") && t.includes("합계")) ?? 9,
         boxes: find((t) => t === "박스수량" || t.includes("박스수량")) ?? 10,
         pallets: find(isDeliveryPalletHeader) ?? 0,
-        piecesPerBox: find((t) => t.includes("박스ㅊ") || t.includes("박스입")) ?? 11,
+        piecesPerBox: find((t) => t.includes("박스ㅊ") || t.includes("박스입") || t.includes("개입")) ?? 11,
         logistics: find((t) => t === "물류") ?? 12,
         staff: find((t) => t.includes("납품직원")) ?? 13,
         notes: find((t) => t.includes("비고")) ?? 15,

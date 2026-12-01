@@ -2,7 +2,7 @@ import { DateSwitcher } from "@/components/date-switcher";
 import { ScheduleEntryCard } from "@/components/schedule-entry-card";
 import { ScheduleGroupCard } from "@/components/schedule-group-card";
 import { ScheduleRegisterDialog } from "@/components/schedule-register-dialog";
-import { ScheduleSelectionRoot } from "@/components/schedule-selection";
+import { DaySchedulesDeleteForm, ScheduleSelectionRoot } from "@/components/schedule-selection";
 import { Alert, ErrorText, SuccessText } from "@/components/ui";
 import { retryExcelDayFollowUp } from "@/app/schedule/register-excel-day";
 import { consolidateLabel } from "@/lib/consolidate-label";
@@ -22,7 +22,12 @@ import { summarizeVehicleWeight } from "@/lib/vehicle-weight-summary";
 import { groupScheduleCards } from "@/lib/schedule-card-groups";
 import { EXTERNAL_TRANSPORTS, externalTransport, transportFeeKey } from "@/lib/external-transport";
 import { extractNoteCharterCompany, extractNoteCharterFare } from "@/lib/excel-day-register";
-import { TripSchedulePreview } from "@/components/trip-schedule-preview";
+import { TripSchedulePreview, tripScheduleMeta } from "@/components/trip-schedule-preview";
+import { DeliverySchedulePreview, deliveryScheduleMeta } from "@/components/delivery-schedule-preview";
+import { SupplyPlanSheetPreview } from "@/components/supply-plan-sheet-preview";
+import { RequestPlanPanels } from "@/components/request-plan-panels";
+import { listSupplyPlanDates, supplyPlanMeta } from "@/lib/supply-plan-display";
+import { readSupplyPlanDisplay } from "@/lib/supply-plan-display-store";
 import { boxLoadingKey, boxLoadingTargetKey, currentLoadingWarning, isBoxLoadingMode } from "@/lib/schedule-box-loading";
 
 type ScheduleEntry = Awaited<ReturnType<typeof loadEntries>>[number];
@@ -62,7 +67,7 @@ export default async function HomePage({
 
   await applyProductLoadingIfNeeded();
 
-  const [regions, scheduleDates, vehicles, settings, customProducts, hiddenProducts] = await Promise.all([
+  const [regions, scheduleDates, vehicles, settings, customProducts, hiddenProducts, supplyPlanSnapshot] = await Promise.all([
     prisma.regionMaster.findMany({ orderBy: { locationName: "asc" } }),
     prisma.scheduleEntry.findMany({
       distinct: ["deliveryDate"],
@@ -76,6 +81,7 @@ export default async function HomePage({
     getDispatchSettings(),
     prisma.product.findMany({ where: { productCode: { startsWith: "USER-" } }, select: { productName: true, specialLoadingCondition: true, isActive: true }, orderBy: { productName: "asc" } }),
     prisma.appSetting.findMany({ where: { key: { startsWith: HIDDEN_PRODUCT_PREFIX } }, select: { value: true } }),
+    view === "request" ? readSupplyPlanDisplay() : Promise.resolve(null),
   ]);
 
   const knownDates = [...new Set(scheduleDates.map((item) => item.deliveryDate))].sort((a, b) =>
@@ -261,7 +267,7 @@ export default async function HomePage({
         <div>
           <p className="dispatch-eyebrow">DAILY DELIVERY BOARD</p>
           <h1>{view === "request" ? "배차 신청" : "배차 확정"}</h1>
-          <p>{view === "request" ? "엑셀 등록 후 1호·2호·용차 납품일정을 확인하고, 아래에서 호차를 조정하세요." : "확정 대기를 확인하고, 확정된 납품을 오른쪽에서 관리하세요."}</p>
+          <p>{view === "request" ? "일일 공급 계획·납품예상·호차별 일정을 한 곳에서 버튼으로 전환해 확인합니다." : "확정 대기를 확인하고, 확정된 납품을 오른쪽에서 관리하세요."}</p>
         </div>
         <div className="dispatch-head-actions">
           {view === "request" ? <ScheduleRegisterDialog
@@ -318,115 +324,169 @@ export default async function HomePage({
       </datalist>
 
       {view === "request" ? (
-        <TripSchedulePreview
-          embedded
-          date={date}
-          entries={entries.map((entry) => ({
-            deliveryDate: entry.deliveryDate,
-            customerName: entry.customerName,
-            locationName: entry.locationName,
-            productName: entry.productName,
-            boxCount: entry.boxCount,
-            palletCount: entry.palletCount,
-            logistics: entry.logistics,
-            recommendedVehicleJson: entry.recommendedVehicleJson,
-            selectedVehicleJson: entry.selectedVehicleJson,
-            notes: entry.notes,
-          }))}
-        />
-      ) : null}
+        <>
+          {(() => {
+            const deliveryEntries = entries.map((entry) => ({
+              deliveryDate: entry.deliveryDate,
+              customerName: entry.customerName,
+              locationName: entry.locationName,
+              productCode: entry.productCode,
+              productName: entry.productName,
+              quantity: entry.quantity,
+              boxCount: entry.boxCount,
+              piecesPerBox: entry.piecesPerBox,
+              palletCount: entry.palletCount,
+              logistics: entry.logistics,
+              recommendedVehicleJson: entry.recommendedVehicleJson,
+              selectedVehicleJson: entry.selectedVehicleJson,
+              staff: entry.staff,
+              notes: entry.notes,
+            }));
+            const tripEntries = entries.map((entry) => ({
+              deliveryDate: entry.deliveryDate,
+              customerName: entry.customerName,
+              locationName: entry.locationName,
+              productName: entry.productName,
+              boxCount: entry.boxCount,
+              palletCount: entry.palletCount,
+              logistics: entry.logistics,
+              recommendedVehicleJson: entry.recommendedVehicleJson,
+              selectedVehicleJson: entry.selectedVehicleJson,
+              notes: entry.notes,
+            }));
+            const hasSupply = Boolean(supplyPlanSnapshot?.sheets.some((sheet) => !sheet.skipped));
+            return (
+              <RequestPlanPanels
+                defaultTab={hasSupply ? "supply" : entries.length ? "delivery" : "supply"}
+                supplyMeta={supplyPlanMeta(supplyPlanSnapshot)}
+                deliveryMeta={deliveryScheduleMeta(date, deliveryEntries)}
+                tripMeta={tripScheduleMeta(date, tripEntries)}
+                supply={<SupplyPlanSheetPreview panel snapshot={supplyPlanSnapshot} boardDate={date} />}
+                delivery={
+                  <DeliverySchedulePreview
+                    panel
+                    date={date}
+                    entries={deliveryEntries}
+                    supplyDates={listSupplyPlanDates(supplyPlanSnapshot)}
+                  />
+                }
+                trip={<TripSchedulePreview panel embedded date={date} entries={tripEntries} />}
+              />
+            );
+          })()}
 
-      <div className={`dispatch-workspace${view === "confirm" ? " dispatch-workspace-confirm" : " dispatch-workspace-request"}`}>
-        <ScheduleSelectionRoot date={date} returnTo={view} allowConfirm={view === "confirm"} entryIds={(view === "request" ? reviewEntries : activeEntries).map((entry) => entry.id)} confirmableEntryIds={reviewEntries.map((entry) => entry.id)} dayDeletableCount={reviewEntries.length + confirmedEntries.length}>
-        <section className={`dispatch-board ${view === "confirm" ? "dispatch-board-confirm" : "dispatch-board-request"}`} aria-label={`${formatSheetDate(date)} 배차 보드`}>
-          <section className={`dispatch-column dispatch-column-review${view === "request" && !reviewEntries.length ? " dispatch-column-compact" : ""}`}>
-            <div className="dispatch-column-head">
+          <section className="dispatch-request-summary" aria-label="오늘 배차 요약">
+            <div className="dispatch-request-summary-head">
               <div>
-                <i />
-                <strong>{view === "confirm" ? "확정 대기" : "호차·품목 상세"}</strong>
-                <span>{view === "confirm" ? "차량과 납품 확인" : "호차 변경·용차비·합차"}</span>
+                <h2>오늘 요약</h2>
+                <p>호차별 적재·확인 사항만 모았습니다. 상세 조정은 배차 확정에서 하세요.</p>
               </div>
-              <b>{reviewEntries.length}</b>
+              <DaySchedulesDeleteForm
+                date={date}
+                returnTo="request"
+                dayDeletableCount={reviewEntries.length + confirmedEntries.length}
+              />
             </div>
-            <div className="dispatch-card-list">
-              {reviewEntries.length ? cards(reviewEntries) : <p className="dispatch-column-empty">{view === "confirm" ? "확인할 추천이 없습니다." : "상세 수정할 신청이 없습니다."}</p>}
-            </div>
-          </section>
-          {view === "confirm" ? <section className="dispatch-column dispatch-column-confirmed">
-            <div className="dispatch-column-head"><div><i /><strong>배차 확정</strong><span>오늘 출발 예정</span></div><b>{confirmedEntries.length}</b></div>
-            <div className="dispatch-card-list">
-              {confirmedEntries.length ? cards(confirmedEntries) : <p className="dispatch-column-empty">확정된 배차가 없습니다.</p>}
-            </div>
-            <div className="dispatch-column-head dispatch-completed-head"><div><i /><strong>납품 완료</strong><span>처리 종료</span></div><b>{doneEntries.length}</b></div>
-            <div className="dispatch-card-list">
-              {doneEntries.length ? cards(doneEntries) : <p className="dispatch-column-empty">완료된 납품이 없습니다.</p>}
-            </div>
-          </section> : null}
-        </section>
-        </ScheduleSelectionRoot>
 
-        {view === "request" ? <aside className="dispatch-side">
-          <section className="dispatch-vehicle-panel">
-            <h2>잔여 PLT · 차량</h2>
-            <p className="dispatch-side-meta">
-              중량은 BOX별·시트 PLT 기준 · 1·2호 최대 8 PLT
-            </p>
-            {vehicleUsage.map((vehicle, index) => {
-              const maxPallet = vehicle.maxPallet ?? 0;
-              const denom = vehicle.capacity > 0 ? vehicle.capacity : maxPallet;
-              const load = denom > 0
-                ? Math.min(100, Math.round((vehicle.pallets / denom) * 100))
-                : 0;
-              const overOneTruck = maxPallet > 0 && vehicle.pallets > maxPallet;
-              return (
-                <div className="dispatch-vehicle-usage" key={vehicle.id}>
-                  <span>{String(index + 1).padStart(2, "0")}</span>
+            <div className="dispatch-request-summary-grid">
+              <div className="dispatch-request-loads" aria-label="호차별 잔여 PLT">
+                {vehicleUsage.map((vehicle) => {
+                  const maxPallet = vehicle.maxPallet ?? 0;
+                  const denom = vehicle.capacity > 0 ? vehicle.capacity : maxPallet;
+                  const overOneTruck = maxPallet > 0 && vehicle.pallets > maxPallet;
+                  const weightAlert = vehicle.weight.overSingleVehicle;
+                  return (
+                    <article
+                      className={`dispatch-request-load${overOneTruck || weightAlert ? " is-alert" : ""}`}
+                      key={vehicle.id}
+                    >
+                      <strong>{vehicle.name}</strong>
+                      <span>{vehicle.region || "—"}</span>
+                      <b>
+                        {vehicle.count
+                          ? `${vehicle.count}건 · ${formatNumber(vehicle.pallets)}/${formatNumber(denom || maxPallet)} PLT`
+                          : `0/${formatNumber(maxPallet)} PLT`}
+                      </b>
+                      <small>
+                        잔여 {formatNumber(vehicle.remaining)} PLT
+                        {vehicle.neededTrucks > 1 ? ` · ${vehicle.neededTrucks}대` : ""}
+                        {overOneTruck ? " · 복수 대" : ""}
+                        {weightAlert ? " · 중량 초과" : ""}
+                        {vehicle.weight.unknownCount > 0 ? ` · 중량미확인 ${vehicle.weight.unknownCount}` : ""}
+                      </small>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="dispatch-request-notices" aria-label="확인 사항">
+                <h3>확인 사항</h3>
+                {zoneHints.length ? <p>권역: {zoneHints.join(" · ")}</p> : null}
+                <p>{geo.message}</p>
+                {looseBoxCount > 0 ? (
+                  <p>추가 PLT 없는 박스 {formatNumber(looseBoxCount)}개 · 적재·고정 확인</p>
+                ) : null}
+                {warnings.length ? (
+                  warnings.map((warning) => <p key={warning}>{warning}</p>)
+                ) : !zoneHints.length && looseBoxCount === 0 ? (
+                  <p className="dispatch-no-warning">확인이 필요한 경고가 없습니다.</p>
+                ) : null}
+              </div>
+            </div>
+          </section>
+        </>
+      ) : (
+        <div className="dispatch-workspace dispatch-workspace-confirm">
+          <ScheduleSelectionRoot
+            date={date}
+            returnTo={view}
+            allowConfirm
+            entryIds={activeEntries.map((entry) => entry.id)}
+            confirmableEntryIds={reviewEntries.map((entry) => entry.id)}
+            dayDeletableCount={reviewEntries.length + confirmedEntries.length}
+          >
+            <section className="dispatch-board dispatch-board-confirm" aria-label={`${formatSheetDate(date)} 배차 보드`}>
+              <section className="dispatch-column dispatch-column-review">
+                <div className="dispatch-column-head">
                   <div>
-                    <strong>{vehicle.name} · {vehicle.region}</strong>
-                    <small>
-                      {vehicle.count
-                        ? `${vehicle.count}건 · 박스 ${formatNumber(vehicle.boxes)} · ${formatNumber(vehicle.pallets)}/${formatNumber(denom || maxPallet)} PLT`
-                        : `박스 0 · 0/${formatNumber(maxPallet)} PLT`}
-                      {vehicle.neededTrucks > 1 ? ` · ${vehicle.neededTrucks}대` : ""}
-                      {overOneTruck ? " · 복수 대 필요" : ""}
-                      {" · "}
-                      잔여 <b>{formatNumber(vehicle.remaining)}</b> PLT
-                    </small>
-                    <p className={`dispatch-weight${vehicle.weight.overSingleVehicle ? " dispatch-weight-alert" : ""}`}>
-                      {vehicle.weight.unknownCount > 0 ? "확인된 중량" : "중량 합계"} {formatNumber(vehicle.weight.kg)}kg / 1대 기준 {vehicle.weight.maxWeight == null ? "미설정" : `${formatNumber(vehicle.weight.maxWeight)}kg`}
-                      {vehicle.weight.unknownCount > 0 ? ` · ${vehicle.weight.unknownCount}건 미확인` : ""}
-                      {vehicle.weight.estimatedCount > 0 ? ` · ${vehicle.weight.estimatedCount}건 추정` : ""}
-                    </p>
-                    {vehicle.weight.overSingleVehicle ? <p className="dispatch-weight-warning">합계가 1대 기준을 초과합니다 · 운행별 분할 확인</p> : null}
-                    {vehicle.weight.unknownCount > 0 && !vehicle.weight.overSingleVehicle ? <p className="dispatch-weight-warning">미확인 중량이 있어 초과 여부를 확정할 수 없습니다.</p> : null}
-                    <div className="dispatch-loadbar"><i style={{ width: `${Math.max(5, load)}%` }} /></div>
+                    <i />
+                    <strong>확정 대기</strong>
+                    <span>차량과 납품 확인</span>
                   </div>
+                  <b>{reviewEntries.length}</b>
                 </div>
-              );
-            })}
-            {looseBoxCount > 0 ? (
-              <p className="dispatch-loose-note">
-                추가 PLT가 없는 박스 {formatNumber(looseBoxCount)}개 · 실제 적재 공간·고정 확인 필요
-              </p>
-            ) : null}
-          </section>
-          <section className="dispatch-notice-panel">
-            <h2>오늘의 확인 사항</h2>
-            {zoneHints.length ? (
-              <p><i /> <span>권역: {zoneHints.join(" · ")}</span></p>
-            ) : null}
-            <p><i /> <span>{geo.message}</span></p>
-            {warnings.length ? warnings.map((warning) => (
-              <p key={warning}><i /> <span>{warning}</span></p>
-            )) : !zoneHints.length ? (
-              <p className="dispatch-no-warning">현재 확인이 필요한 경고가 없습니다.</p>
-            ) : null}
-          </section>
-          <section className="dispatch-export-note">
-            위 표가 1호·2호·용차 납품일정입니다. 호차·용차비 수정은 아래 상세 카드에서 하세요.
-          </section>
-        </aside> : null}
-      </div>
+                <div className="dispatch-card-list">
+                  {reviewEntries.length ? cards(reviewEntries) : <p className="dispatch-column-empty">확인할 추천이 없습니다.</p>}
+                </div>
+              </section>
+              <section className="dispatch-column dispatch-column-confirmed">
+                <div className="dispatch-column-head">
+                  <div>
+                    <i />
+                    <strong>배차 확정</strong>
+                    <span>오늘 출발 예정</span>
+                  </div>
+                  <b>{confirmedEntries.length}</b>
+                </div>
+                <div className="dispatch-card-list">
+                  {confirmedEntries.length ? cards(confirmedEntries) : <p className="dispatch-column-empty">확정된 배차가 없습니다.</p>}
+                </div>
+                <div className="dispatch-column-head dispatch-completed-head">
+                  <div>
+                    <i />
+                    <strong>납품 완료</strong>
+                    <span>처리 종료</span>
+                  </div>
+                  <b>{doneEntries.length}</b>
+                </div>
+                <div className="dispatch-card-list">
+                  {doneEntries.length ? cards(doneEntries) : <p className="dispatch-column-empty">완료된 납품이 없습니다.</p>}
+                </div>
+              </section>
+            </section>
+          </ScheduleSelectionRoot>
+        </div>
+      )}
     </div>
   );
 }
