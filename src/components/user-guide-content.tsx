@@ -147,7 +147,7 @@ export const USER_GUIDE_SECTIONS = [
             <strong>기간 지정</strong>을 켭니다.
           </li>
           <li>
-            미리보기에서 건수·일자 범위를 확인한 뒤 <strong>이 날짜로 등록</strong>(또는 등록)
+            기본은 보드에 보이는 날짜만 등록합니다. 미리보기에서 건수·납품직원을 확인한 뒤 등록
             을 누릅니다.
           </li>
           <li>

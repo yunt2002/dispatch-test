@@ -20,6 +20,8 @@ import {
   notesWithExcelDayMeta,
   normalizeProductKey,
   parseExcelDayRegisterRows,
+  pickFocusDate,
+  readDateRange,
   recommendExcelDayRow,
   summarizeExcelDayRegisterRows,
   type ExcelDateRange,
@@ -233,17 +235,7 @@ export async function retryExcelDayFollowUp(formData: FormData) {
   go({ date, ok: response.excelRetry ? undefined : "엑셀 등록 후처리를 완료했습니다.", ...response });
 }
 
-function readDateRange(formData: FormData): ExcelDateRange {
-  const limitRange = formData.get("limitRange") === "on" || formData.get("limitRange") === "true";
-  if (!limitRange) return {};
-  const start = optionalText(formData, "dateStart");
-  const end = optionalText(formData, "dateEnd");
-  if (start && !isIsoDate(start)) throw new Error("시작일 형식을 확인하세요. (YYYY-MM-DD)");
-  if (end && !isIsoDate(end)) throw new Error("종료일 형식을 확인하세요. (YYYY-MM-DD)");
-  if (start && end && start > end) throw new Error("기간 시작일이 종료일보다 늦습니다.");
-  if (!start && !end) throw new Error("기간을 쓰려면 시작일 또는 종료일을 입력하세요.");
-  return { start, end };
-}
+export { pickFocusDate, readDateRange } from "@/lib/excel-day-register";
 
 /** 같은 날·거래처에 이미 있던 납품직원을 이어 받는다. */
 function staffCarryMap(
@@ -282,10 +274,7 @@ async function finalizeExcelDayRegistration(
   options?: { preferredDate?: string },
 ): Promise<never> {
   const dates = [...new Set(rows.map((row) => row.deliveryDate))].sort();
-  const focusDate =
-    options?.preferredDate && dates.includes(options.preferredDate)
-      ? options.preferredDate
-      : dates[0];
+  const focusDate = pickFocusDate(options?.preferredDate, dates);
   const [vehicles, regionRows, settings, customProducts, existingProducts, existingStaffRows] =
     await Promise.all([
       prisma.vehicleType.findMany({ where: { isActive: true } }),
@@ -483,9 +472,10 @@ async function finalizeExcelDayRegistration(
   const matchedPreservedCount = entryData.length - createdRows.length;
   // 보드 날짜에 생성 건이 없으면 실제 데이터가 있는 첫 날짜로 이동
   const createdDates = [...new Set(createdRows.map((item) => item.schedule.deliveryDate))].sort();
-  const redirectDate = createdRows.some((item) => item.schedule.deliveryDate === focusDate)
-    ? focusDate
-    : createdDates[0] ?? focusDate;
+  const redirectDate = pickFocusDate(
+    options?.preferredDate ?? focusDate,
+    createdDates.length ? createdDates : dates,
+  );
 
   // 날짜마다 주소·차량 재배정을 돌리면(특히 공급계획 전체) 수 분 걸려 UI가 멈춘다.
   // 주소는 거래처 단위 1회, 차량 재배정은 이동할 일자만.
@@ -525,18 +515,22 @@ async function finalizeExcelDayRegistration(
   });
 }
 
-/** 엑셀 납품일을 물류 그대로 덮어쓴다. 기본은 파일 전체, 선택 시 기간만. DONE/CANCELLED 유지. */
+/** 엑셀 납품일을 물류 그대로 덮어쓴다. 기본은 보드 날짜 하루, 선택 시 기간/전체. DONE/CANCELLED 유지. */
 export async function registerExcelDay(formData: FormData) {
   const file = formData.get("file");
+  const preferredDate = optionalText(formData, "date");
   if (!(file instanceof File)) {
-    go({ error: "납품예상 일정표 엑셀 파일을 선택하세요." });
+    go({ date: preferredDate ?? undefined, error: "납품예상 일정표 엑셀 파일을 선택하세요." });
   }
 
   let range: ExcelDateRange;
   try {
     range = readDateRange(formData);
   } catch (error) {
-    go({ error: error instanceof Error ? error.message : "기간을 확인하세요." });
+    go({
+      date: preferredDate ?? undefined,
+      error: error instanceof Error ? error.message : "기간을 확인하세요.",
+    });
   }
 
   let rows: ExcelDayRegisterRow[];
@@ -544,32 +538,39 @@ export async function registerExcelDay(formData: FormData) {
     rows = await readExcelDayRows(file, range);
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 160) : "엑셀을 읽지 못했습니다.";
-    go({ error: message });
+    go({ date: preferredDate ?? undefined, error: message });
   }
 
   if (!rows.length) {
     go({
+      date: preferredDate ?? undefined,
       error: range.start || range.end
         ? "선택한 기간에 일정이 없습니다. 기간·월 시트를 확인하세요."
         : "엑셀에서 납품 일정을 찾지 못했습니다. 월 시트를 확인하세요.",
     });
   }
 
-  return finalizeExcelDayRegistration(rows, "엑셀");
+  return finalizeExcelDayRegistration(rows, "엑셀", {
+    preferredDate: preferredDate ?? undefined,
+  });
 }
 
-/** 일일 공급 계획 → 배차 신청 등록. 기본은 파일 전체 공급일, 선택 시 기간만. */
+/** 일일 공급 계획 → 배차 신청 등록. 기본은 보드 날짜 하루, 선택 시 기간/전체. */
 export async function registerSupplyPlan(formData: FormData) {
   const file = formData.get("file");
+  const preferredDate = optionalText(formData, "date");
   if (!(file instanceof File)) {
-    go({ error: "일일 공급 계획 엑셀 파일을 선택하세요." });
+    go({ date: preferredDate ?? undefined, error: "일일 공급 계획 엑셀 파일을 선택하세요." });
   }
 
   let range: ExcelDateRange;
   try {
     range = readDateRange(formData);
   } catch (error) {
-    go({ error: error instanceof Error ? error.message : "기간을 확인하세요." });
+    go({
+      date: preferredDate ?? undefined,
+      error: error instanceof Error ? error.message : "기간을 확인하세요.",
+    });
   }
 
   let rows: ExcelDayRegisterRow[];
@@ -583,18 +584,21 @@ export async function registerSupplyPlan(formData: FormData) {
     await writeSupplyPlanDisplay(extractSupplyPlanDisplay(workbook, file.name));
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 160) : "공급 계획을 읽지 못했습니다.";
-    go({ error: message });
+    go({ date: preferredDate ?? undefined, error: message });
   }
 
   if (!rows.length) {
     go({
+      date: preferredDate ?? undefined,
       error: range.start || range.end
         ? "선택한 기간에 공급 수량이 없습니다."
         : "공급 수량이 없습니다. 파일의 「공급」 행을 확인하세요.",
     });
   }
 
-  return finalizeExcelDayRegistration(rows, "공급계획");
+  return finalizeExcelDayRegistration(rows, "공급계획", {
+    preferredDate: preferredDate ?? undefined,
+  });
 }
 
 /** 화면에서 수정한 일일 공급 계획을 저장하고 납품예상 일정으로 반영한다. */

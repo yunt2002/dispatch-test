@@ -11,7 +11,7 @@ import {
 import type { ExcelDayRegisterSummary } from "@/lib/excel-day-register";
 import { EXCEL_UPLOAD_SIZE_LABEL, excelUploadError } from "@/lib/excel-upload";
 
-function ExcelSubmitButton({ disabled }: { disabled: boolean }) {
+function ExcelSubmitButton({ disabled, label }: { disabled: boolean; label: string }) {
   const { pending } = useFormStatus();
   return (
     <button
@@ -19,7 +19,7 @@ function ExcelSubmitButton({ disabled }: { disabled: boolean }) {
       disabled={disabled || pending}
       type="submit"
     >
-      {pending ? "등록 중…" : "이 날짜로 등록"}
+      {pending ? "등록 중…" : label}
     </button>
   );
 }
@@ -29,6 +29,8 @@ function formatFileSize(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+type DateScope = "day" | "range" | "all";
 
 export function ScheduleRegisterDialog({
   date,
@@ -41,7 +43,7 @@ export function ScheduleRegisterDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"excel" | "supply">("supply");
-  const [limitRange, setLimitRange] = useState(false);
+  const [dateScope, setDateScope] = useState<DateScope>("day");
   const [dateStart, setDateStart] = useState("");
   const [dateEnd, setDateEnd] = useState("");
   const [excelFile, setExcelFile] = useState<File | null>(null);
@@ -69,15 +71,16 @@ export function ScheduleRegisterDialog({
 
   useEffect(() => {
     if (!open || !excelFile) return;
-    if (limitRange && !dateStart && !dateEnd) {
+    if (dateScope === "range" && !dateStart && !dateEnd) {
       setExcelPreview(null);
       setExcelError("기간 등록을 쓰려면 시작일 또는 종료일을 입력하세요.");
       return;
     }
     const form = new FormData();
     form.set("file", excelFile);
-    if (limitRange) {
-      form.set("limitRange", "on");
+    form.set("date", date);
+    form.set("dateScope", dateScope);
+    if (dateScope === "range") {
       if (dateStart) form.set("dateStart", dateStart);
       if (dateEnd) form.set("dateEnd", dateEnd);
     }
@@ -103,7 +106,7 @@ export function ScheduleRegisterDialog({
         dateLabel: result.dateLabel,
       });
     });
-  }, [open, excelFile, mode, limitRange, dateStart, dateEnd]);
+  }, [open, excelFile, mode, dateScope, dateStart, dateEnd, date]);
 
   function resetFields() {
     setMode("supply");
@@ -112,7 +115,7 @@ export function ScheduleRegisterDialog({
     if (excelInputRef.current) excelInputRef.current.value = "";
     setExcelPreview(null);
     setExcelError("");
-    setLimitRange(false);
+    setDateScope("day");
     setDateStart("");
     setDateEnd("");
   }
@@ -150,6 +153,13 @@ export function ScheduleRegisterDialog({
         .join(" · ")
     : "";
 
+  const submitLabel =
+    dateScope === "all"
+      ? "파일 전체 등록"
+      : dateScope === "range"
+        ? "선택 기간 등록"
+        : `${date} 등록`;
+
   return (
     <>
       <button className="dispatch-primary-button" onClick={openDialog} type="button">
@@ -173,8 +183,8 @@ export function ScheduleRegisterDialog({
               <div>
                 <h2 id="schedule-register-title">새 납품 등록</h2>
                 <p>
-                  일일 공급 계획 또는 납품예상 일정표 엑셀로 등록합니다. 공급 계획은 시트 그대로 신청 화면에
-                  띄운 뒤 배차로 이어집니다.
+                  일일 공급 계획 또는 납품예상 일정표 엑셀로 등록합니다. 기본은 지금 보드 날짜(
+                  {date})만 넣습니다.
                 </p>
               </div>
               <button
@@ -231,27 +241,60 @@ export function ScheduleRegisterDialog({
               }}
             >
               <input type="hidden" name="date" value={date} />
+              <input type="hidden" name="dateScope" value={dateScope} />
               <div className="dispatch-form-grid">
                 <div className="dispatch-field dispatch-field-full">
-                  <label className="dispatch-checkbox-label">
-                    <input
-                      checked={limitRange}
-                      name="limitRange"
-                      onChange={(event) => {
-                        setLimitRange(event.target.checked);
+                  <span className="dispatch-field-label">등록 범위</span>
+                  <div className="dispatch-register-modes" role="radiogroup" aria-label="등록 범위">
+                    <button
+                      aria-checked={dateScope === "day"}
+                      className={dateScope === "day" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
+                      onClick={() => {
+                        setDateScope("day");
                         setExcelPreview(null);
                         setExcelError("");
                       }}
-                      type="checkbox"
-                      value="on"
-                    />
-                    일부 기간만 등록
-                  </label>
+                      role="radio"
+                      type="button"
+                    >
+                      이 날짜만 ({date})
+                    </button>
+                    <button
+                      aria-checked={dateScope === "range"}
+                      className={dateScope === "range" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
+                      onClick={() => {
+                        setDateScope("range");
+                        setExcelPreview(null);
+                        setExcelError("");
+                      }}
+                      role="radio"
+                      type="button"
+                    >
+                      기간 지정
+                    </button>
+                    <button
+                      aria-checked={dateScope === "all"}
+                      className={dateScope === "all" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
+                      onClick={() => {
+                        setDateScope("all");
+                        setExcelPreview(null);
+                        setExcelError("");
+                      }}
+                      role="radio"
+                      type="button"
+                    >
+                      파일 전체
+                    </button>
+                  </div>
                   <p className="dispatch-form-note" style={{ marginTop: 6 }}>
-                    기본은 엑셀에 있는 납품일을 모두 등록합니다. 필요할 때만 기간을 지정하세요.
+                    {dateScope === "all"
+                      ? "엑셀 월 시트에 있는 모든 납품일을 등록합니다. 오래된 날짜로 화면이 이동할 수 있습니다."
+                      : dateScope === "range"
+                        ? "시작·종료일 안의 납품일만 등록합니다."
+                        : `보드에 보이는 ${date} 행만 등록합니다.`}
                   </p>
                 </div>
-                {limitRange ? (
+                {dateScope === "range" ? (
                   <>
                     <div className="dispatch-field">
                       <label htmlFor="excelDateStart">시작일</label>
@@ -382,7 +425,7 @@ export function ScheduleRegisterDialog({
               <p className="dispatch-form-note dispatch-route-note-warn">
                 {mode === "supply"
                   ? "엑셀을 시트 그대로 신청 화면에 저장·표시하고, 「공급」 수량으로 신청 일정을 만듭니다. 지역·호차는 고객 마스터·추천으로 채우며 박스·PLT는 입수로 환산합니다. 완료·취소 건은 유지됩니다."
-                  : "엑셀 행의 납품일별로 신청·확정 일정을 교체합니다. 완료·취소 건은 그대로 두고 같은 엑셀 행은 다시 등록하지 않습니다. 차량은 엑셀 물류 열을 그대로 씁니다(AI 재배정 없음)."}
+                  : "엑셀 행의 납품일별로 신청·확정 일정을 교체합니다. 납품직원 열도 함께 저장합니다. 완료·취소 건은 그대로 두고, 차량은 엑셀 물류 열을 그대로 씁니다."}
               </p>
               {previewPending ? <p className="dispatch-form-note">미리보기 읽는 중…</p> : null}
               {excelError ? (
@@ -399,6 +442,15 @@ export function ScheduleRegisterDialog({
                     {logisticsSummary ? ` · ${logisticsSummary}` : null}
                   </p>
                   <p>
+                    납품직원 {excelPreview.summary.staffCount}건
+                    {excelPreview.summary.staffNames.length
+                      ? ` (${excelPreview.summary.staffNames.slice(0, 5).join(", ")}${
+                          excelPreview.summary.staffNames.length > 5 ? "…" : ""
+                        })`
+                      : mode === "excel"
+                        ? " · 엑셀 납품직원 열이 비어 있거나 읽히지 않았습니다"
+                        : " · 공급계획에는 직원 열이 없어 기존 값을 유지합니다"}
+                    {" · "}
                     신규 품명 {excelPreview.newProducts.length}개
                     {excelPreview.newProducts.length
                       ? ` (${excelPreview.newProducts.slice(0, 5).join(", ")}${excelPreview.newProducts.length > 5 ? "…" : ""})`
@@ -426,6 +478,7 @@ export function ScheduleRegisterDialog({
                 </button>
                 <ExcelSubmitButton
                   disabled={previewPending || !excelFile || !!excelError || !excelPreview?.summary.count}
+                  label={submitLabel}
                 />
               </div>
             </form>

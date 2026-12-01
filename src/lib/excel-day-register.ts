@@ -35,6 +35,8 @@ export type ExcelDayRegisterSummary = {
   locationNames: string[];
   addressCount: number;
   unrecognizedLogistics: number;
+  staffCount: number;
+  staffNames: string[];
 };
 
 /** 엑셀 물류 열 → 차량/외부운송 힌트. AI 없이 문자열만 본다. */
@@ -88,6 +90,63 @@ export function dateInRange(date: string, range?: ExcelDateRange | null): boolea
   if (range?.start && isIsoDate(range.start) && date < range.start) return false;
   if (range?.end && isIsoDate(range.end) && date > range.end) return false;
   return true;
+}
+
+function formText(formData: FormData, key: string): string | null {
+  const value = formData.get(key);
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed || null;
+}
+
+/**
+ * 등록 범위:
+ * - dateScope=all → 파일 전체
+ * - dateScope=range(+dateStart/dateEnd) → 기간
+ * - 기본(또는 day) → 보드의 date 하루만
+ */
+export function readDateRange(formData: FormData): ExcelDateRange {
+  const scope = String(formData.get("dateScope") || "").trim();
+  const legacyAll =
+    formData.get("registerAll") === "on" || formData.get("registerAll") === "true";
+  if (scope === "all" || legacyAll) return {};
+
+  const limitRange =
+    scope === "range" ||
+    formData.get("limitRange") === "on" ||
+    formData.get("limitRange") === "true";
+  if (limitRange) {
+    const start = formText(formData, "dateStart");
+    const end = formText(formData, "dateEnd");
+    if (start && !isIsoDate(start)) throw new Error("시작일 형식을 확인하세요. (YYYY-MM-DD)");
+    if (end && !isIsoDate(end)) throw new Error("종료일 형식을 확인하세요. (YYYY-MM-DD)");
+    if (start && end && start > end) throw new Error("기간 시작일이 종료일보다 늦습니다.");
+    if (!start && !end) throw new Error("기간을 쓰려면 시작일 또는 종료일을 입력하세요.");
+    return { start, end };
+  }
+
+  const day = formText(formData, "date");
+  if (day && isIsoDate(day)) return { start: day, end: day };
+  return {};
+}
+
+/** 보드 날짜에 데이터가 없으면 가장 가까운 등록일을 고른다. */
+export function pickFocusDate(preferred: string | undefined, dates: string[]): string {
+  const sorted = [...new Set(dates.filter(isIsoDate))].sort();
+  if (!sorted.length) return preferred && isIsoDate(preferred) ? preferred : "";
+  if (preferred && sorted.includes(preferred)) return preferred;
+  if (!preferred || !isIsoDate(preferred)) return sorted[0]!;
+  const target = Date.parse(`${preferred}T12:00:00Z`);
+  let best = sorted[0]!;
+  let bestDist = Math.abs(Date.parse(`${best}T12:00:00Z`) - target);
+  for (const date of sorted) {
+    const dist = Math.abs(Date.parse(`${date}T12:00:00Z`) - target);
+    if (dist < bestDist) {
+      best = date;
+      bestDist = dist;
+    }
+  }
+  return best;
 }
 
 function monthSheets(workbook: ExcelJS.Workbook) {
@@ -145,8 +204,10 @@ export function summarizeExcelDayRegisterRows(
   const byLogistics: Record<string, number> = {};
   const products = new Set<string>();
   const locations = new Set<string>();
+  const staffNames = new Set<string>();
   let addressCount = 0;
   let unrecognizedLogistics = 0;
+  let staffCount = 0;
   for (const row of rows) {
     const key = row.logistics || "(물류 미입력)";
     byLogistics[key] = (byLogistics[key] ?? 0) + 1;
@@ -154,6 +215,11 @@ export function summarizeExcelDayRegisterRows(
     if (row.locationName) locations.add(row.locationName);
     if (row.address) addressCount += 1;
     if (!row.vehicleHint && row.logistics) unrecognizedLogistics += 1;
+    const staff = row.staff?.trim();
+    if (staff) {
+      staffCount += 1;
+      staffNames.add(staff);
+    }
   }
   return {
     count: rows.length,
@@ -162,6 +228,8 @@ export function summarizeExcelDayRegisterRows(
     locationNames: [...locations].sort((a, b) => a.localeCompare(b, "ko")),
     addressCount,
     unrecognizedLogistics,
+    staffCount,
+    staffNames: [...staffNames].sort((a, b) => a.localeCompare(b, "ko")),
   };
 }
 

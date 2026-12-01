@@ -93,11 +93,12 @@ test("개정안 PLT·용차비용 헤더에서 PLT만 읽고 수량합계는 PLT
     "용차비용",
     "비고 / 개별화물 도착지",
   ]);
-  sheet.addRow(["11/26", "DY AUTO", "창원", "P1", "AY/QY", null, null, null, 704700, 243, null, 5, "용차 (동해화물)", null, 500000, null]);
+  sheet.addRow(["11/26", "DY AUTO", "창원", "P1", "AY/QY", null, null, null, 704700, 243, null, 5, "용차 (동해화물)", "강명석 계장", 500000, null]);
   sheet.addRow(["11/26", "현담산업", "아산", "P2", "DM 4545", null, null, null, 4800, 48, null, null, "2호 차량(3.5t)", null, null, null]);
   sheet.addRow(["11/26", "만도 평택공장", "평택", "P3", "MPS", null, null, null, 6912, 144, null, 1.5, "2호 차량(3.5t)", null, "MR438A0100", null]);
   const rows = parseExcelDayRegisterRows(workbook, "2026-11-26");
   assert.equal(rows.length, 3);
+  assert.equal(rows[0]?.staff, "강명석 계장");
   assert.deepEqual(
     rows.map((row) => [row.quantity, row.boxCount, row.palletCount, row.charterFare, row.vehicleHint]),
     [
