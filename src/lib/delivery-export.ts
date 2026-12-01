@@ -394,3 +394,34 @@ export async function buildAllSheetsWorkbook(
   const arrayBuffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(arrayBuffer);
 }
+
+export function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/** 기간 라벨 (파일명·메일 제목용) */
+export function dateRangeLabel(start: string, end: string): string {
+  if (start === end) return formatSheetDate(start);
+  return `${formatSheetDate(start)}~${formatSheetDate(end)}`;
+}
+
+export function filterRowsByDateRange(
+  rows: DeliveryExportRow[],
+  start: string,
+  end: string,
+): DeliveryExportRow[] {
+  const from = start <= end ? start : end;
+  const to = start <= end ? end : start;
+  return rows.filter((row) => row.deliveryDate >= from && row.deliveryDate <= to);
+}
+
+/** 선택 기간만 월별 시트로 묶는다. */
+export async function buildDateRangeWorkbook(
+  start: string,
+  end: string,
+  rows: DeliveryExportRow[],
+): Promise<Buffer> {
+  const from = start <= end ? start : end;
+  const to = start <= end ? end : start;
+  return buildAllSheetsWorkbook(filterRowsByDateRange(rows, from, to), from);
+}

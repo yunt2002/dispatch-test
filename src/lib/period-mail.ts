@@ -1,0 +1,185 @@
+import "server-only";
+
+import { prisma } from "@/lib/prisma";
+
+export const PERIOD_MAIL_SETTING_KEY = "period_mail:v1";
+
+export type PeriodMailSettings = {
+  recipients: string[];
+  defaultSubjectPrefix: string;
+};
+
+const DEFAULT_SETTINGS: PeriodMailSettings = {
+  recipients: [],
+  defaultSubjectPrefix: "납품예상 일정표",
+};
+
+function isEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+export function parseRecipientList(raw: string): string[] {
+  return [...new Set(
+    raw
+      .split(/[,;\n]+/)
+      .map((item) => item.trim())
+      .filter(Boolean),
+  )];
+}
+
+export function normalizeRecipients(values: string[]): { emails: string[]; invalid: string[] } {
+  const emails: string[] = [];
+  const invalid: string[] = [];
+  for (const value of values) {
+    if (isEmail(value)) emails.push(value);
+    else invalid.push(value);
+  }
+  return { emails: [...new Set(emails)], invalid };
+}
+
+export async function readPeriodMailSettings(): Promise<PeriodMailSettings> {
+  const row = await prisma.appSetting.findUnique({ where: { key: PERIOD_MAIL_SETTING_KEY } });
+  if (!row?.value) return { ...DEFAULT_SETTINGS };
+  try {
+    const parsed = JSON.parse(row.value) as Partial<PeriodMailSettings>;
+    const recipients = Array.isArray(parsed.recipients)
+      ? parsed.recipients.filter((item): item is string => typeof item === "string")
+      : [];
+    return {
+      recipients: normalizeRecipients(recipients).emails,
+      defaultSubjectPrefix:
+        typeof parsed.defaultSubjectPrefix === "string" && parsed.defaultSubjectPrefix.trim()
+          ? parsed.defaultSubjectPrefix.trim().slice(0, 80)
+          : DEFAULT_SETTINGS.defaultSubjectPrefix,
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export async function writePeriodMailSettings(settings: PeriodMailSettings): Promise<void> {
+  const value = JSON.stringify({
+    recipients: normalizeRecipients(settings.recipients).emails,
+    defaultSubjectPrefix: settings.defaultSubjectPrefix.slice(0, 80) || DEFAULT_SETTINGS.defaultSubjectPrefix,
+  } satisfies PeriodMailSettings);
+  await prisma.appSetting.upsert({
+    where: { key: PERIOD_MAIL_SETTING_KEY },
+    create: { key: PERIOD_MAIL_SETTING_KEY, value },
+    update: { value },
+  });
+}
+
+export type MailTransportStatus = {
+  ready: boolean;
+  provider: "resend" | "smtp" | null;
+  message: string;
+};
+
+export function mailTransportStatus(): MailTransportStatus {
+  const from = process.env.MAIL_FROM?.trim();
+  if (process.env.RESEND_API_KEY?.trim() && from) {
+    return { ready: true, provider: "resend", message: "Resend로 발송 가능" };
+  }
+  if (process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim() && from) {
+    return { ready: true, provider: "smtp", message: "SMTP로 발송 가능" };
+  }
+  if (!from) {
+    return {
+      ready: false,
+      provider: null,
+      message: "MAIL_FROM 과 Resend 또는 SMTP 환경변수를 설정하세요.",
+    };
+  }
+  return {
+    ready: false,
+    provider: null,
+    message: "RESEND_API_KEY 또는 SMTP_HOST/USER/PASS 를 설정하세요.",
+  };
+}
+
+export type SendPeriodMailInput = {
+  to: string[];
+  subject: string;
+  text: string;
+  filename: string;
+  buffer: Buffer;
+};
+
+export type SendPeriodMailResult = {
+  ok: true;
+  provider: "resend" | "smtp";
+  id?: string;
+} | {
+  ok: false;
+  error: string;
+};
+
+export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPeriodMailResult> {
+  const status = mailTransportStatus();
+  const from = process.env.MAIL_FROM?.trim();
+  if (!status.ready || !status.provider || !from) {
+    return { ok: false, error: status.message };
+  }
+  if (!input.to.length) return { ok: false, error: "수신 메일 주소가 없습니다." };
+
+  if (status.provider === "resend") {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: input.to,
+        subject: input.subject,
+        text: input.text,
+        attachments: [
+          {
+            filename: input.filename,
+            content: input.buffer.toString("base64"),
+          },
+        ],
+      }),
+    });
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 240);
+      return { ok: false, error: `Resend 발송 실패 (${response.status}) ${detail}` };
+    }
+    const data = (await response.json()) as { id?: string };
+    return { ok: true, provider: "resend", id: data.id };
+  }
+
+  try {
+    const nodemailer = await import("nodemailer");
+    const port = Number(process.env.SMTP_PORT || "587");
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST!.trim(),
+      port: Number.isFinite(port) ? port : 587,
+      secure: process.env.SMTP_SECURE === "1" || port === 465,
+      auth: {
+        user: process.env.SMTP_USER!.trim(),
+        pass: process.env.SMTP_PASS!.trim(),
+      },
+    });
+    const info = await transporter.sendMail({
+      from,
+      to: input.to.join(", "),
+      subject: input.subject,
+      text: input.text,
+      attachments: [
+        {
+          filename: input.filename,
+          content: input.buffer,
+          contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+      ],
+    });
+    return { ok: true, provider: "smtp", id: typeof info.messageId === "string" ? info.messageId : undefined };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message.slice(0, 240) : "SMTP 발송에 실패했습니다.",
+    };
+  }
+}

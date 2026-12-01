@@ -25,6 +25,7 @@ import { TripSchedulePreview, tripScheduleMeta } from "@/components/trip-schedul
 import { DeliverySchedulePreview, deliveryScheduleMeta } from "@/components/delivery-schedule-preview";
 import { SupplyPlanSheetPreview } from "@/components/supply-plan-sheet-preview";
 import { RequestPlanPanels } from "@/components/request-plan-panels";
+import { PeriodSharePanel } from "@/components/period-share-panel";
 import { listSupplyPlanDates, supplyPlanMeta } from "@/lib/supply-plan-display";
 import { readSupplyPlanDisplay } from "@/lib/supply-plan-display-store";
 import {
@@ -330,6 +331,7 @@ export default async function HomePage({
             <a className="dispatch-secondary-button" href={`/api/schedule/trip-export?date=${date}`}>납품일정</a>
             <a className="dispatch-secondary-button" href={`/api/schedule/export?date=${date}`}>이 달 내보내기</a>
             <a className="dispatch-secondary-button" href="/api/schedule/export?scope=all">전체 내보내기</a>
+            <PeriodSharePanel boardDate={date} />
           </div>
         </div>
       </header>

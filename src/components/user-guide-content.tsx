@@ -282,6 +282,7 @@ export const USER_GUIDE_SECTIONS = [
         </ul>
         <p>
           <strong>이 달 내보내기 / 전체 내보내기</strong>로 받은 엑셀의 <strong>파렛트수량(PLT)</strong>·<strong>용차비용</strong> 열은 다시 등록할 때도 유지됩니다.
+          기간만 골라 보내려면 홈의 <strong>기간 공유 · 메일</strong>에서 엑셀을 받거나 메일로 발송합니다.
         </p>
       </>
     ),

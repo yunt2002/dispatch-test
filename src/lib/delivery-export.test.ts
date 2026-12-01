@@ -6,8 +6,11 @@ import { parseExcelDayRegisterRows, recommendExcelDayRow } from "./excel-day-reg
 import {
   DELIVERY_HEADERS,
   buildAllSheetsWorkbook,
+  buildDateRangeWorkbook,
   buildDeliveryWorkbook,
+  dateRangeLabel,
   deliveryMergeSpanMap,
+  filterRowsByDateRange,
   formatSheetDate,
   logisticsFromEntry,
   monthSheetName,
@@ -238,5 +241,38 @@ describe("delivery excel export", () => {
     assert.equal(wb.getWorksheet("26년 09월")?.getCell(1, 1).value, "9/1 ~ 9/30 납품 예상 일정표");
     assert.equal(wb.getWorksheet("26년 10월")?.getCell(1, 1).value, "10/1 ~ 10/31 납품 예상 일정표");
     assert.equal(wb.getWorksheet("26년 10월")?.getRow(3).getCell(1).value, "10/2(금)");
+  });
+
+  it("filters and builds a date-range workbook", async () => {
+    const rows = [
+      {
+        deliveryDate: "2026-12-01",
+        customerName: "A",
+        locationName: "인천",
+        boxCount: 1,
+      },
+      {
+        deliveryDate: "2026-12-03",
+        customerName: "B",
+        locationName: "아산",
+        boxCount: 2,
+      },
+      {
+        deliveryDate: "2026-12-10",
+        customerName: "C",
+        locationName: "창원",
+        boxCount: 3,
+      },
+    ];
+    assert.deepEqual(
+      filterRowsByDateRange(rows, "2026-12-02", "2026-12-09").map((row) => row.deliveryDate),
+      ["2026-12-03"],
+    );
+    assert.equal(dateRangeLabel("2026-12-01", "2026-12-07"), "12/1(화)~12/7(월)");
+    const buffer = await buildDateRangeWorkbook("2026-12-01", "2026-12-07", rows);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer);
+    assert.equal(wb.worksheets.length, 1);
+    assert.equal(wb.worksheets[0]?.rowCount, 4); // title + header + 2 data rows in range? 12/1 and 12/3
   });
 });
