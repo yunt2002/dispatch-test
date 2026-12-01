@@ -404,7 +404,25 @@ export function patchSupplyPlanCell(
   return { ...cell, text: trimmed, editable: true };
 }
 
-/** 모든 활성 시트 날짜 헤더 행에 열을 추가한다. 이미 있으면 그대로. */
+function isSupplyMetricRow(row: SupplyPlanDisplayCell[]): boolean {
+  return (
+    row.some((cell) => cell.role === "metric" && cell.text.replace(/\s+/g, "") === "공급") ||
+    row.slice(0, 8).some((cell) => cell.text.replace(/\s+/g, "") === "공급")
+  );
+}
+
+/** 날짜 헤더 기준으로 새 날짜가 들어갈 열 인덱스(날짜 순). */
+function dateColumnInsertIndex(headerRow: SupplyPlanDisplayCell[], isoDate: string): number {
+  const dateCols = headerRow
+    .map((cell, col) => (cell.isoDate ? { col, iso: cell.isoDate } : null))
+    .filter((item): item is { col: number; iso: string } => Boolean(item));
+  const after = dateCols.find((item) => item.iso > isoDate);
+  if (after) return after.col;
+  if (dateCols.length) return dateCols[dateCols.length - 1]!.col + 1;
+  return headerRow.length;
+}
+
+/** 모든 활성 시트 날짜 헤더에 열을 날짜 순으로 끼워 넣는다. 이미 있으면 그대로. */
 export function addSupplyPlanDateColumn(
   snapshot: SupplyPlanDisplaySnapshot,
   isoDate: string,
@@ -420,20 +438,45 @@ export function addSupplyPlanDateColumn(
       .filter((index) => index >= 0);
     if (!dateHeaderRows.length) return sheet;
 
+    const headerRow = sheet.rows[dateHeaderRows[0]!]!;
+    const insertCol = dateColumnInsertIndex(headerRow, isoDate);
+
     const rows = sheet.rows.map((row, rowIndex) => {
       const next = [...row];
-      if (dateHeaderRows.includes(rowIndex)) {
-        next.push({ text: label, role: "date", isoDate, editable: true });
-        return next;
+      while (next.length < insertCol) next.push({ text: "", editable: true });
+
+      let insideMerge = false;
+      for (let c = 0; c < insertCol; c++) {
+        const cell = next[c];
+        if (!cell || cell.mergeSlave) continue;
+        const span = cell.colSpan ?? 1;
+        if (c + span > insertCol) {
+          next[c] = { ...cell, colSpan: span + 1 };
+          insideMerge = true;
+        }
       }
-      const isSupply = row.some(
-        (cell) => cell.role === "metric" && cell.text.replace(/\s+/g, "") === "공급",
-      ) || row.slice(0, 8).some((cell) => cell.text.replace(/\s+/g, "") === "공급");
-      if (isSupply) next.push({ text: "", role: "supply", editable: true });
-      else next.push({ text: "", editable: true });
+
+      const isDateHeader = dateHeaderRows.includes(rowIndex);
+      let newCell: SupplyPlanDisplayCell;
+      if (insideMerge && !isDateHeader) {
+        newCell = { text: "", mergeSlave: true };
+      } else if (isDateHeader) {
+        newCell = { text: label, role: "date", isoDate, editable: true };
+      } else if (isSupplyMetricRow(row)) {
+        newCell = { text: "", role: "supply", editable: true };
+      } else {
+        newCell = { text: "", editable: true };
+      }
+
+      next.splice(insertCol, 0, newCell);
       return next;
     });
-    const colWidths = sheet.colWidths ? [...sheet.colWidths, 8.7] : undefined;
+
+    const colWidths = sheet.colWidths ? [...sheet.colWidths] : undefined;
+    if (colWidths) {
+      while (colWidths.length < insertCol) colWidths.push(8.7);
+      colWidths.splice(insertCol, 0, 8.7);
+    }
     return { ...sheet, rows, colWidths };
   });
 

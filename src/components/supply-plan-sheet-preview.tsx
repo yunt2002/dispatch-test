@@ -84,7 +84,7 @@ export function SupplyPlanSheetPreview({
       setDraft(addSupplyPlanDateColumn(draft, newDate));
       setNewDate("");
       setMessage({
-        text: `${newDate} 열을 추가했습니다. 필요한 칸을 수정한 뒤 저장하세요.`,
+        text: `${newDate} 열을 날짜 순으로 끼워 넣었습니다. 초록 칸에 수량을 넣고 저장하세요.`,
         tone: "ok",
       });
     } catch (error) {
@@ -238,14 +238,15 @@ export function SupplyPlanSheetPreview({
         </div>
         <div className="supply-plan-edit-actions">
           <label className="supply-plan-date-add">
-            <span>날짜 열</span>
+            <span>날짜 열 추가</span>
             <input
               type="date"
               value={newDate}
               onChange={(event) => setNewDate(event.target.value)}
+              aria-label="추가할 공급 날짜"
             />
             <button type="button" className="dispatch-secondary-button" onClick={handleAddDate} disabled={!newDate}>
-              추가
+              끼워 넣기
             </button>
           </label>
           {retryFrom != null ? (
@@ -294,9 +295,9 @@ export function SupplyPlanSheetPreview({
         </p>
       ) : null}
       <p className="supply-plan-edit-hint">
-        <strong>초록 칸 = 공급 수량</strong>입니다. 왼쪽 라벨은 가로 스크롤해도 고정되고, 날짜는{" "}
-        <code>월/일(요일)</code>로 표시됩니다. 칸을 고친 뒤 <strong>저장하고 납품예상 생성</strong>을
-        누르면 반영됩니다. 표가 깨져 보이면 엑셀을 다시 올려 주세요.
+        <strong>초록 칸 = 공급 수량</strong>입니다. 새 날짜는 위 <strong>날짜 열 추가</strong>에서 고른 뒤{" "}
+        <strong>끼워 넣기</strong>하면 됩니다(예: 12/31 옆에 1/2). 날짜 순으로 들어가며, 저장하면
+        납품예상이 만들어집니다. 표가 깨져 보이면 엑셀을 다시 올려 주세요.
       </p>
 
       {current ? (

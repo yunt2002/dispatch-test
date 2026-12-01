@@ -37,6 +37,47 @@ test("날짜 열을 추가하면 공급 행에 편집 칸이 생긴다", async (
   );
 });
 
+test("새 날짜 열은 기존 날짜 사이에 날짜 순으로 끼워 넣는다", () => {
+  const snapshot = addSupplyPlanDateColumn(
+    {
+      fileName: "test.xlsx",
+      savedAt: new Date().toISOString(),
+      dateFrom: "2026-12-31",
+      dateTo: "2027-01-05",
+      sheets: [
+        {
+          name: "테스트",
+          skipped: false,
+          colWidths: [10, 10, 10, 10],
+          rows: [
+            [
+              { text: "날짜", role: "metric" },
+              { text: "12/31(목)", role: "date", isoDate: "2026-12-31" },
+              { text: "1/5(월)", role: "date", isoDate: "2027-01-05" },
+              { text: "" },
+            ],
+            [
+              { text: "공급", role: "metric" },
+              { text: "10", role: "supply", editable: true },
+              { text: "20", role: "supply", editable: true },
+              { text: "" },
+            ],
+          ],
+        },
+      ],
+    },
+    "2027-01-02",
+  );
+  const header = snapshot.sheets[0]!.rows[0]!;
+  assert.deepEqual(
+    header.map((cell) => cell.isoDate ?? null),
+    [null, "2026-12-31", "2027-01-02", "2027-01-05", null],
+  );
+  assert.equal(header[2]?.text.includes("1/2"), true);
+  assert.equal(snapshot.sheets[0]!.rows[1]![2]?.role, "supply");
+  assert.equal(snapshot.sheets[0]!.colWidths?.length, 5);
+});
+
 test("수량으로 오인된 2009년 isoDate는 파일명 연도로 복구한다", () => {
   const snapshot = hydrateSupplyPlanIsoDates({
     fileName: "일일 공급 계획_261130.xlsx",
