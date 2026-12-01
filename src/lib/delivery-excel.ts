@@ -195,8 +195,8 @@ function findHeaderRow(sheet: ExcelJS.Worksheet): { rowNumber: number; map: Head
 }
 
 /**
- * forward-fill: 일자 / 업체명 / 업체위치만.
- * 물류·납품직원은 상속하지 않음 (TODO: 실무자 확인).
+ * forward-fill: 일자 / 업체명 / 업체위치 / 납품직원.
+ * 물류는 상속하지 않음 (빈 칸이면 미입력으로 둔다).
  */
 export function extractShipments(
   sheet: ExcelJS.Worksheet,
@@ -217,6 +217,7 @@ export function extractShipments(
   let fillDate = "";
   let fillCustomer = "";
   let fillLocation = "";
+  let fillStaff = "";
   const yearHint = yearFromSheetName(sheet.name);
 
   for (let r = header.rowNumber + 1; r <= Math.max(sheet.actualRowCount || 0, sheet.rowCount || 0); r++) {
@@ -232,12 +233,17 @@ export function extractShipments(
     const palletCount = header.map.pallets ? readDeliveryPalletCount(row.getCell(header.map.pallets).value) : undefined;
     const piecesPerBoxRaw = cellNumber(row.getCell(header.map.piecesPerBox).value);
     const logistics = cellText(row.getCell(header.map.logistics).value);
-    const staff = cellText(row.getCell(header.map.staff).value);
+    const rawStaff = cellText(row.getCell(header.map.staff).value);
     const notes = cellText(row.getCell(header.map.notes).value);
 
     if (rawDate) fillDate = rawDate;
-    if (rawCustomer) fillCustomer = rawCustomer;
+    if (rawCustomer) {
+      if (rawCustomer !== fillCustomer) fillStaff = "";
+      fillCustomer = rawCustomer;
+    }
     if (rawLocation) fillLocation = rawLocation;
+    if (rawStaff) fillStaff = rawStaff;
+    const staff = rawStaff || fillStaff;
 
     const emptyRow =
       !rawDate &&
@@ -302,7 +308,7 @@ export function extractShipments(
 
   warnings.push(
     "TODO: 박스ㅊ 컬럼 의미 실무자 확인 필요 — 원값만 보관합니다.",
-    "TODO: 물류/납품직원 빈 셀 상속 여부 실무자 확인 필요 — 현재 자동 상속하지 않습니다.",
+    "TODO: 물류 빈 셀 상속 여부 실무자 확인 필요 — 현재 자동 상속하지 않습니다.",
   );
 
   return { sheetName: sheet.name, rows, dates, warnings };

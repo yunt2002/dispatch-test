@@ -23,6 +23,7 @@ export type ExcelDayRegisterRow = {
   /** 엑셀 용차비용(원). 용차 행만 의미가 있다. */
   charterFare?: number | null;
   logistics: string;
+  staff?: string | null;
   address: string | null;
   vehicleHint: LogisticsVehicleHint;
 };
@@ -65,6 +66,7 @@ function fromComparison(row: ComparisonShipment): ExcelDayRegisterRow {
     palletCount: row.palletCount,
     charterFare: row.charterFare,
     logistics: row.transport.trim(),
+    staff: row.staff?.trim() || null,
     address: row.workbookAddress?.trim() || null,
     vehicleHint: logisticsVehicleHint(row.transport),
   };

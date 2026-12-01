@@ -23,6 +23,8 @@ export type ComparisonShipment = {
   /** 엑셀 용차비용(원). 운행 1회 금액이며 행마다 반복될 수 있다. */
   charterFare?: number | null;
   transport: string;
+  /** 납품직원. 같은 일자·업체에서 빈 칸은 앞 행 값을 이어 받는다. */
+  staff?: string | null;
   workbookAddress?: string | null;
 };
 
@@ -61,6 +63,7 @@ export function extractComparisonShipments(sheet: ExcelJS.Worksheet, date?: stri
       if (!columns.물류) columns.물류 = labels.get("분류") ?? 0;
       columns.파렛트 = [...labels].find(([name]) => isDeliveryPalletHeader(name))?.[1] ?? 0;
       columns.용차비용 = [...labels].find(([name]) => isCharterFareHeader(name))?.[1] ?? 0;
+      columns.납품직원 = [...labels].find(([name]) => name.includes("납품직원"))?.[1] ?? 0;
       columns.주소 = ["납품주소", "납품지주소", "도착지주소", "주소"].map((name) => labels.get(name) ?? 0).find(Boolean) ?? 0;
       columns.비고 = [...labels].find(([name]) => name.includes("비고") && name.includes("도착지"))?.[1] ?? labels.get("비고") ?? 0;
       break;
@@ -69,6 +72,9 @@ export function extractComparisonShipments(sheet: ExcelJS.Worksheet, date?: stri
   if (!headerRow || !columns.물류) throw new Error("일자·업체명·품명·물류(또는 분류) 열이 있는 일정표를 찾지 못했습니다.");
   const value = (row: ExcelJS.Row, column: number) => column ? row.getCell(column).value : null;
   const shipments: ComparisonShipment[] = [];
+  let fillStaffDate = "";
+  let fillStaffCustomer = "";
+  let fillStaff = "";
   for (let n = headerRow + 1; n <= sheet.rowCount; n++) {
     const row = sheet.getRow(n);
     const rowDate = normalizeDate(value(row, columns.일자), yearFromSheetName(sheet.name));
@@ -77,10 +83,22 @@ export function extractComparisonShipments(sheet: ExcelJS.Worksheet, date?: stri
     const customer = cellText(value(row, columns.업체명));
     const product = cellText(value(row, columns.품명));
     if (!customer && !product) continue;
+    const rawStaff = columns.납품직원 ? cellText(value(row, columns.납품직원)) : "";
+    if (rowDate !== fillStaffDate) {
+      fillStaffDate = rowDate;
+      fillStaffCustomer = customer;
+      fillStaff = rawStaff;
+    } else if (customer && customer !== fillStaffCustomer) {
+      fillStaffCustomer = customer;
+      fillStaff = rawStaff;
+    } else if (rawStaff) {
+      fillStaff = rawStaff;
+    }
     shipments.push({ rowNumber: n, date: rowDate, customer, location: cellText(value(row, columns.업체위치)), product, productCode: cellText(value(row, columns.품번)),
       quantity: cellNumber(value(row, columns.수량합계)), boxes: cellNumber(value(row, columns.박스수량)), transport: cellText(value(row, columns.물류)),
       ...(columns.파렛트 ? { palletCount: readDeliveryPalletCount(value(row, columns.파렛트)) } : {}),
       ...(columns.용차비용 ? { charterFare: readCharterFare(value(row, columns.용차비용)) } : {}),
+      staff: (rawStaff || fillStaff) || null,
       workbookAddress: extractWorkbookAddress(cellText(value(row, columns.주소))) ?? extractWorkbookAddress(cellText(value(row, columns.비고))) });
   }
   return shipments;

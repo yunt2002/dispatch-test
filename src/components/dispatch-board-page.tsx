@@ -26,6 +26,7 @@ import { DeliverySchedulePreview, deliveryScheduleMeta } from "@/components/deli
 import { SupplyPlanSheetPreview } from "@/components/supply-plan-sheet-preview";
 import { RequestPlanPanels } from "@/components/request-plan-panels";
 import { PeriodSharePanel } from "@/components/period-share-panel";
+import { ExportMenu } from "@/components/export-menu";
 import { listSupplyPlanDates, supplyPlanMeta } from "@/lib/supply-plan-display";
 import { readSupplyPlanDisplay } from "@/lib/supply-plan-display-store";
 import {
@@ -47,6 +48,8 @@ export type DispatchBoardSearchParams = {
   excelRetry?: string;
   /** plans=계획·일정(기본), board=확정·완료 */
   section?: string;
+  /** period = 기간 공유 패널 열기 */
+  share?: string;
 };
 
 async function loadEntries(date: string) {
@@ -327,14 +330,11 @@ export default async function HomePage({
               vehicleName: vehicle.vehicleName,
             }))}
           />
-          <div className="dispatch-export-actions" role="group" aria-label="엑셀 내보내기">
-            <a className="dispatch-secondary-button" href={`/api/schedule/trip-export?date=${date}`}>납품일정</a>
-            <a className="dispatch-secondary-button" href={`/api/schedule/export?date=${date}`}>이 달 내보내기</a>
-            <a className="dispatch-secondary-button" href="/api/schedule/export?scope=all">전체 내보내기</a>
-            <PeriodSharePanel boardDate={date} />
-          </div>
+          <ExportMenu date={date} />
         </div>
       </header>
+
+      <PeriodSharePanel boardDate={date} />
 
       <ErrorText message={params.error} />
       <SuccessText message={params.ok} />
@@ -354,7 +354,10 @@ export default async function HomePage({
           basePath="/"
           dates={knownDates}
           value={date}
-          extraParams={view === "confirm" ? { section: "board" } : undefined}
+          extraParams={{
+            ...(view === "confirm" ? { section: "board" } : {}),
+            ...(params.share === "period" ? { share: "period" } : {}),
+          }}
         />
         <div className="dispatch-summary" aria-label="오늘 일정 요약">
           <div><span>전체</span><strong>{entries.length}</strong></div>

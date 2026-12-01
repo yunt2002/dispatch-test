@@ -598,23 +598,73 @@ body {
   gap: 7px;
 }
 
-.dispatch-export-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: flex-start; }
-.period-share-panel {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  min-width: min(100%, 320px);
+.dispatch-export-menu {
+  position: relative;
 }
+
+.dispatch-export-summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.dispatch-export-summary::-webkit-details-marker {
+  display: none;
+}
+
+.dispatch-export-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 148px;
+  padding: 6px;
+  border: 1px solid var(--dispatch-line);
+  border-radius: 12px;
+  background: #fffdf8;
+  box-shadow: 0 10px 28px rgba(50, 40, 20, 0.12);
+  display: grid;
+  gap: 2px;
+}
+
+.dispatch-export-menu-panel a {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #2f2a24;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dispatch-export-menu-panel a:hover {
+  background: #f3eee4;
+}
+
+.period-share-panel.is-page {
+  margin: 0 0 14px;
+}
+
 .period-share-body {
-  margin-top: 4px;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 1px solid #e2d8c6;
+  border-radius: 14px;
   background: #fffcf6;
   display: grid;
   gap: 10px;
-  min-width: min(100vw - 48px, 420px);
 }
+
+.period-share-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.period-share-title-row h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+
 .period-share-lead {
   margin: 0;
   color: #5f584c;
@@ -2064,7 +2114,24 @@ a.dispatch-workflow-step:hover {
     flex: 1 1 auto;
   }
 
-  .dispatch-export-actions > a { flex: 1 1 auto; }
+  .dispatch-export-menu {
+    flex: 1 1 auto;
+  }
+
+  .dispatch-export-summary {
+    width: 100%;
+    text-align: center;
+  }
+
+  .dispatch-export-menu-panel {
+    left: 0;
+    right: 0;
+    min-width: 0;
+  }
+
+  .period-share-title-row {
+    flex-direction: column;
+  }
 
   .dispatch-control-row {
     width: 100%;

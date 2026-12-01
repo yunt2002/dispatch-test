@@ -245,6 +245,31 @@ function readDateRange(formData: FormData): ExcelDateRange {
   return { start, end };
 }
 
+/** 같은 날·거래처에 이미 있던 납품직원을 이어 받는다. */
+function staffCarryMap(
+  rows: { customerName: string | null; staff: string | null }[],
+): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    const customer = row.customerName?.trim();
+    const staff = row.staff?.trim();
+    if (!customer || !staff || map.has(customer)) continue;
+    map.set(customer, staff);
+  }
+  return map;
+}
+
+function resolveStaff(
+  row: ExcelDayRegisterRow,
+  previousByCustomer: Map<string, string>,
+): string | null {
+  const fromExcel = row.staff?.trim();
+  if (fromExcel) return fromExcel;
+  const customer = row.customerName?.trim();
+  if (!customer) return null;
+  return previousByCustomer.get(customer) ?? null;
+}
+
 async function readExcelDayRows(file: File, range: ExcelDateRange) {
   const fileError = excelUploadError(file);
   if (fileError) throw new Error(fileError);
@@ -261,16 +286,21 @@ async function finalizeExcelDayRegistration(
     options?.preferredDate && dates.includes(options.preferredDate)
       ? options.preferredDate
       : dates[0];
-  const [vehicles, regionRows, settings, customProducts, existingProducts] = await Promise.all([
-    prisma.vehicleType.findMany({ where: { isActive: true } }),
-    prisma.regionMaster.findMany({ select: { locationName: true } }),
-    getDispatchSettings(),
-    loadCustomProducts(),
-    prisma.product.findMany({
-      where: { isActive: true },
-      select: { productName: true },
-    }),
-  ]);
+  const [vehicles, regionRows, settings, customProducts, existingProducts, existingStaffRows] =
+    await Promise.all([
+      prisma.vehicleType.findMany({ where: { isActive: true } }),
+      prisma.regionMaster.findMany({ select: { locationName: true } }),
+      getDispatchSettings(),
+      loadCustomProducts(),
+      prisma.product.findMany({
+        where: { isActive: true },
+        select: { productName: true },
+      }),
+      prisma.scheduleEntry.findMany({
+        where: { deliveryDate: { in: dates }, staff: { not: null } },
+        select: { deliveryDate: true, customerName: true, staff: true },
+      }),
+    ]);
 
   const knownProductNames = [
     ...listErpProductNames(),
@@ -283,6 +313,14 @@ async function finalizeExcelDayRegistration(
   const addedRegions = await ensureMissingRegions(rows, knownLocations);
   const regions = await loadRegions();
   const refreshedCustoms = await loadCustomProducts();
+  const previousStaffByDate = new Map<string, Map<string, string>>();
+  for (const row of existingStaffRows) {
+    const bucket = previousStaffByDate.get(row.deliveryDate) ?? new Map();
+    if (!previousStaffByDate.has(row.deliveryDate)) previousStaffByDate.set(row.deliveryDate, bucket);
+    const customer = row.customerName?.trim();
+    const staff = row.staff?.trim();
+    if (customer && staff && !bucket.has(customer)) bucket.set(customer, staff);
+  }
 
   const visitOrderByDate = new Map<string, number>();
   const entryData = rows.map((row) => {
@@ -339,7 +377,7 @@ async function finalizeExcelDayRegistration(
           .join("\n"),
         warningsJson: JSON.stringify(warnings),
         logistics: selected?.vehicleName || row.logistics || null,
-        staff: null,
+        staff: resolveStaff(row, previousStaffByDate.get(deliveryDate) ?? new Map()),
         notes: notesWithExcelDayMeta({
           address,
           charterFare:
@@ -762,13 +800,18 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
   }
 
   try {
-    const [vehicles, regionRows, settings, customProducts, existingProducts] = await Promise.all([
-      prisma.vehicleType.findMany({ where: { isActive: true } }),
-      prisma.regionMaster.findMany({ select: { locationName: true } }),
-      getDispatchSettings(),
-      loadCustomProducts(),
-      prisma.product.findMany({ where: { isActive: true }, select: { productName: true } }),
-    ]);
+    const [vehicles, regionRows, settings, customProducts, existingProducts, existingStaffRows] =
+      await Promise.all([
+        prisma.vehicleType.findMany({ where: { isActive: true } }),
+        prisma.regionMaster.findMany({ select: { locationName: true } }),
+        getDispatchSettings(),
+        loadCustomProducts(),
+        prisma.product.findMany({ where: { isActive: true }, select: { productName: true } }),
+        prisma.scheduleEntry.findMany({
+          where: { deliveryDate, staff: { not: null } },
+          select: { customerName: true, staff: true },
+        }),
+      ]);
     const knownProductNames = [
       ...listErpProductNames(),
       ...existingProducts.map((row) => row.productName),
@@ -779,6 +822,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
     await ensureMissingRegions(dayRows, knownLocations);
     const regions = await loadRegions();
     const refreshedCustoms = await loadCustomProducts();
+    const previousStaff = staffCarryMap(existingStaffRows);
 
     let visitOrder = 0;
     const entryData = dayRows.map((row) => {
@@ -830,7 +874,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
             .join("\n"),
           warningsJson: JSON.stringify(warnings),
           logistics: selected?.vehicleName || row.logistics || null,
-          staff: null,
+          staff: resolveStaff(row, previousStaff),
           notes: notesWithExcelDayMeta({
             address,
             charterFare:

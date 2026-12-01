@@ -24,7 +24,7 @@ describe("delivery excel parser", () => {
     assert.deepEqual(listMonthSheets(wb), ["26년 09월"]);
   });
 
-  it("forward-fills date/customer/location but not logistics", () => {
+  it("forward-fills date/customer/location/staff but not logistics", () => {
     const wb = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet("26년 09월");
     sheet.getRow(2).values = [
@@ -88,6 +88,7 @@ describe("delivery excel parser", () => {
     assert.equal(parsed.rows[1].deliveryDate, "2026-09-01");
     assert.equal(parsed.rows[1].customerName, "만도브로제");
     assert.equal(parsed.rows[1].location, "인천");
+    assert.equal(parsed.rows[1].staff, "강명석");
     assert.equal(parsed.rows[1].logistics, "");
     assert.ok(parsed.rows[1].issues.some((issue) => issue.includes("물류 빈칸")));
   });

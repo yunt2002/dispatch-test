@@ -370,6 +370,7 @@ export function supplyPlanRowsToExcelDayRows(
       boxCount: row.boxCount,
       palletCount: row.palletCount,
       logistics,
+      staff: null,
       address: matchDeliveryCustomer(row.customerName)?.address ?? null,
       vehicleHint: row.vehicleHint,
     };

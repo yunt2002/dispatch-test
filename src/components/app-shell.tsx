@@ -5,11 +5,18 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 const DAILY = [
-  { href: "/help", label: "사용설명서", match: (p: string) => p.startsWith("/help") },
+  { href: "/help", label: "사용설명서", match: (p: string, _q?: URLSearchParams) => p.startsWith("/help") },
+  {
+    href: "/",
+    label: "기간 공유",
+    match: (p: string, q?: URLSearchParams) => (p === "/" || p.startsWith("/confirm")) && q?.get("share") === "period",
+    share: "period" as const,
+  },
   {
     href: "/",
     label: "배차 관리",
-    match: (p: string) => p === "/" || p.startsWith("/confirm"),
+    match: (p: string, q?: URLSearchParams) =>
+      (p === "/" || p.startsWith("/confirm")) && q?.get("share") !== "period",
   },
 ];
 
@@ -28,23 +35,38 @@ const SETTINGS = [
 function NavLinks({
   items,
   pathname,
+  searchParams,
   date,
 }: {
-  items: { href: string; label: string; match: (path: string) => boolean }[];
+  items: {
+    href: string;
+    label: string;
+    match: (path: string, q?: URLSearchParams) => boolean;
+    share?: "period";
+  }[];
   pathname: string;
+  searchParams: URLSearchParams;
   date?: string;
 }) {
   return (
     <>
       {items.map((item) => {
-        const active = item.match(pathname);
+        const active = item.match(pathname, searchParams);
+        const params = new URLSearchParams();
+        if (date && (item.href === "/" || item.href === "/simulation" || item.share)) {
+          params.set("date", date);
+        }
+        if (item.share) params.set("share", item.share);
+        const qs = params.toString();
         const href =
-          item.href === "/simulation" && date
-            ? `${item.href}?date=${encodeURIComponent(date)}`
+          item.href === "/" || item.href === "/simulation"
+            ? qs
+              ? `${item.href}?${qs}`
+              : item.href
             : item.href;
         return (
           <Link
-            key={item.href}
+            key={`${item.label}:${item.href}:${item.share ?? ""}`}
             href={href}
             className={`nav-link ${active ? "nav-link-active" : ""}`}
             aria-current={active ? "page" : undefined}
@@ -59,7 +81,8 @@ function NavLinks({
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const selectedDate = useSearchParams().get("date") ?? "";
+  const searchParams = useSearchParams();
+  const selectedDate = searchParams.get("date") ?? "";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) ? selectedDate : undefined;
   const settingsActive = SETTINGS.some((item) => item.match(pathname));
   const [settingsOpen, setSettingsOpen] = useState(settingsActive);
@@ -78,7 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </span>
         </Link>
         <nav className="app-nav" aria-label="주 메뉴">
-          <NavLinks items={DAILY} pathname={pathname} date={date} />
+          <NavLinks items={DAILY} pathname={pathname} searchParams={searchParams} date={date} />
           <details className="nav-settings" open={settingsOpen || settingsActive}>
             <summary
               className={`nav-settings-summary${settingsActive ? " nav-link-active" : ""}`}
@@ -90,7 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               설정
             </summary>
             <div className="nav-settings-menu">
-              <NavLinks items={SETTINGS} pathname={pathname} date={date} />
+              <NavLinks items={SETTINGS} pathname={pathname} searchParams={searchParams} date={date} />
             </div>
           </details>
         </nav>

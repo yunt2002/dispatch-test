@@ -61,3 +61,16 @@ test("물류 대신 분류 열 이름을 쓰는 일정표도 읽는다", () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].transport, "용차");
 });
+
+test("같은 일자·업체의 빈 납품직원 칸은 앞 행 값을 이어 받는다", () => {
+  const sheet = new ExcelJS.Workbook().addWorksheet("26년 10월");
+  sheet.addRow(["일자", "업체명", "업체위치", "품명", "물류", "납품직원"]);
+  sheet.addRow(["10/14", "업체", "평택", "품목 A", "2호 차량", "강명석"]);
+  sheet.addRow(["10/14", "업체", "평택", "품목 B", "2호 차량", null]);
+  sheet.addRow(["10/14", "다른업체", "인천", "품목 C", "용차", null]);
+  const rows = extractComparisonShipments(sheet, "2026-10-14");
+  assert.deepEqual(
+    rows.map((row) => row.staff),
+    ["강명석", "강명석", null],
+  );
+});

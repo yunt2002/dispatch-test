@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 type Transport = {
   ready: boolean;
@@ -26,6 +28,10 @@ function weekRangeAround(date: string): { start: string; end: string } {
 }
 
 export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const shareOpen = searchParams.get("share") === "period";
   const initial = useMemo(() => weekRangeAround(boardDate), [boardDate]);
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
@@ -36,7 +42,6 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
   const [transport, setTransport] = useState<Transport | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     const next = weekRangeAround(boardDate);
@@ -45,6 +50,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
   }, [boardDate]);
 
   useEffect(() => {
+    if (!shareOpen) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -54,9 +60,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         if (cancelled) return;
         setTransport(data.transport);
         setRecipients(data.settings.recipients.join(", "));
-        if (!subject) {
-          setSubject(`${data.settings.defaultSubjectPrefix}`);
-        }
+        setSubject((current) => current || data.settings.defaultSubjectPrefix);
       } catch {
         /* ignore */
       }
@@ -64,11 +68,17 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
     return () => {
       cancelled = true;
     };
-    // subject는 초기 1회만 채움
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [shareOpen]);
 
   const downloadHref = `/api/schedule/export?from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}`;
+
+  function closeHref() {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("share");
+    if (boardDate) params.set("date", boardDate);
+    const qs = params.toString();
+    return qs ? `${pathname}?${qs}` : pathname;
+  }
 
   async function sendMail() {
     setBusy(true);
@@ -111,104 +121,110 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
     }
   }
 
-  return (
-    <section className="period-share-panel" aria-label="기간 공유">
-      <button
-        type="button"
-        className="dispatch-secondary-button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? "기간 공유 닫기" : "기간 공유 · 메일"}
-      </button>
+  if (!shareOpen) return null;
 
-      {open ? (
-        <div className="period-share-body">
-          <p className="period-share-lead">
-            납품예상 일정표를 기간으로 잘라 엑셀로 받거나 메일로 보냅니다. 기본값은 이번 주(월~일)입니다.
-          </p>
-          <div className="period-share-grid">
-            <label>
-              시작일
-              <input type="date" value={start} onChange={(event) => setStart(event.target.value)} />
-            </label>
-            <label>
-              종료일
-              <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
-            </label>
-            <label className="period-share-wide">
-              송신 메일
-              <input
-                type="text"
-                value={transport?.fromAddress ?? ""}
-                readOnly
-                placeholder="서버 MAIL_FROM 미설정"
-                aria-readonly="true"
-              />
-            </label>
-            <label className="period-share-wide">
-              수신 메일 (쉼표로 구분)
-              <input
-                type="text"
-                value={recipients}
-                onChange={(event) => setRecipients(event.target.value)}
-                placeholder="a@company.com, b@company.com"
-              />
-            </label>
-            <label className="period-share-wide">
-              제목
-              <input
-                type="text"
-                value={subject}
-                onChange={(event) => setSubject(event.target.value)}
-                placeholder="납품예상 일정표"
-              />
-            </label>
-            <label className="period-share-wide">
-              메모 (선택)
-              <input
-                type="text"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="확인 부탁합니다"
-              />
-            </label>
-          </div>
-          <label className="period-share-check">
-            <input
-              type="checkbox"
-              checked={saveRecipients}
-              onChange={(event) => setSaveRecipients(event.target.checked)}
-            />
-            수신 주소를 다음에 기본값으로 저장
-          </label>
-          {transport ? (
-            <p className={transport.ready ? "period-share-transport is-ready" : "period-share-transport"}>
-              {transport.fromAddress
-                ? `${transport.message} · 송신은 서버 설정(MAIL_FROM) 기준입니다.`
-                : transport.message}
+  return (
+    <section className="period-share-panel is-page" aria-label="기간 공유">
+      <div className="period-share-body">
+        <div className="period-share-title-row">
+          <div>
+            <h2>기간 공유 · 메일</h2>
+            <p className="period-share-lead">
+              납품예상 일정표를 기간으로 잘라 엑셀로 받거나 메일로 보냅니다. 기본값은 이번 주(월~일)입니다.
             </p>
-          ) : null}
-          <div className="period-share-actions">
-            <a className="dispatch-secondary-button" href={downloadHref}>
-              기간 엑셀 받기
-            </a>
-            <button
-              type="button"
-              className="dispatch-primary-button"
-              disabled={busy || !transport?.ready}
-              onClick={() => void sendMail()}
-            >
-              {busy ? "보내는 중…" : "메일로 보내기"}
-            </button>
           </div>
-          {message ? (
-            <p className={message.tone === "error" ? "period-share-msg is-error" : "period-share-msg"}>
-              {message.text}
-            </p>
-          ) : null}
+          <Link
+            className="dispatch-secondary-button"
+            href={closeHref()}
+            onClick={(event) => {
+              event.preventDefault();
+              router.replace(closeHref());
+            }}
+          >
+            닫기
+          </Link>
         </div>
-      ) : null}
+        <div className="period-share-grid">
+          <label>
+            시작일
+            <input type="date" value={start} onChange={(event) => setStart(event.target.value)} />
+          </label>
+          <label>
+            종료일
+            <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
+          </label>
+          <label className="period-share-wide">
+            송신 메일
+            <input
+              type="text"
+              value={transport?.fromAddress ?? ""}
+              readOnly
+              placeholder="서버 MAIL_FROM 미설정"
+              aria-readonly="true"
+            />
+          </label>
+          <label className="period-share-wide">
+            수신 메일 (쉼표로 구분)
+            <input
+              type="text"
+              value={recipients}
+              onChange={(event) => setRecipients(event.target.value)}
+              placeholder="a@company.com, b@company.com"
+            />
+          </label>
+          <label className="period-share-wide">
+            제목
+            <input
+              type="text"
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
+              placeholder="납품예상 일정표"
+            />
+          </label>
+          <label className="period-share-wide">
+            메모 (선택)
+            <input
+              type="text"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="확인 부탁합니다"
+            />
+          </label>
+        </div>
+        <label className="period-share-check">
+          <input
+            type="checkbox"
+            checked={saveRecipients}
+            onChange={(event) => setSaveRecipients(event.target.checked)}
+          />
+          수신 주소를 다음에 기본값으로 저장
+        </label>
+        {transport ? (
+          <p className={transport.ready ? "period-share-transport is-ready" : "period-share-transport"}>
+            {transport.fromAddress
+              ? `${transport.message} · 송신은 서버 설정(MAIL_FROM) 기준입니다.`
+              : transport.message}
+          </p>
+        ) : null}
+        <div className="period-share-actions">
+          <a className="dispatch-secondary-button" href={downloadHref}>
+            기간 엑셀 받기
+          </a>
+          <button
+            type="button"
+            className="dispatch-primary-button"
+            disabled={busy || !transport?.ready}
+            onClick={() => void sendMail()}
+          >
+            {busy ? "보내는 중…" : "메일로 보내기"}
+          </button>
+        </div>
+        {message ? (
+          <p className={message.tone === "error" ? "period-share-msg is-error" : "period-share-msg"}>
+            {message.text}
+          </p>
+        ) : null}
+      </div>
     </section>
   );
 }
