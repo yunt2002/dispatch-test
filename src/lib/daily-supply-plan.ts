@@ -14,7 +14,11 @@ import {
   type LogisticsVehicleHint,
 } from "@/lib/excel-day-register";
 import { matchProductLoading } from "@/lib/product-loading";
-import type { SupplyPlanDisplayCell, SupplyPlanDisplaySnapshot } from "@/lib/supply-plan-display";
+import {
+  isPlausibleSupplyPlanDate,
+  type SupplyPlanDisplayCell,
+  type SupplyPlanDisplaySnapshot,
+} from "@/lib/supply-plan-display";
 
 const SKIP_SHEET = /예상\s*재고|재고\s*\(/i;
 
@@ -41,29 +45,35 @@ export type DailySupplyPlanParseResult = {
   sheetReports: { sheetName: string; supplyRows: number; skipped: boolean; note?: string }[];
 };
 
-function asDateIso(value: ExcelJS.CellValue): string | null {
+function asDateIso(
+  value: ExcelJS.CellValue,
+  options?: { allowSerialNumber?: boolean },
+): string | null {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     // ExcelJS는 달력 날짜를 UTC 자정으로 주는 경우가 많다.
     const y = value.getUTCFullYear();
     const m = String(value.getUTCMonth() + 1).padStart(2, "0");
     const d = String(value.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+    const iso = `${y}-${m}-${d}`;
+    return isPlausibleSupplyPlanDate(iso) ? iso : null;
   }
-  if (typeof value === "number" && Number.isFinite(value)) {
-    // 수량(수백~수만)과 구분: 현대 날짜 시리얼만 허용
+  // 숫자 시리얼은 「날짜」 행에서만. 그 외는 EA 수량과 구분 불가.
+  if (options?.allowSerialNumber && typeof value === "number" && Number.isFinite(value)) {
     const serial = Math.round(value);
-    if (serial < 40_000 || serial > 60_000) return null;
+    if (serial < 43_800 || serial > 50_000) return null; // 대략 2020~2036
     const utc = Date.UTC(1899, 11, 30) + serial * 86_400_000;
     const dt = new Date(utc);
     const y = dt.getUTCFullYear();
     const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
     const d = String(dt.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+    const iso = `${y}-${m}-${d}`;
+    return isPlausibleSupplyPlanDate(iso) ? iso : null;
   }
   const text = cellText(value).trim();
   const m = text.match(/(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
   if (m) {
-    return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+    const iso = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+    return isPlausibleSupplyPlanDate(iso) ? iso : null;
   }
   return null;
 }
@@ -165,13 +175,17 @@ function findDateMaps(sheet: ExcelJS.Worksheet): { row: number; cols: DateMap }[
   const maxCol = Math.min(sheet.columnCount || 0, 120);
   for (let r = 1; r <= maxRow; r++) {
     const row = sheet.getRow(r);
-    const cols: DateMap = new Map();
     let hasDateLabel = false;
     for (let c = 1; c <= maxCol; c++) {
-      const value = row.getCell(c).value;
-      const text = cellText(value).replace(/\s+/g, "");
-      if (text === "날짜") hasDateLabel = true;
-      const iso = asDateIso(value);
+      const text = cellText(row.getCell(c).value).replace(/\s+/g, "");
+      if (text === "날짜") {
+        hasDateLabel = true;
+        break;
+      }
+    }
+    const cols: DateMap = new Map();
+    for (let c = 1; c <= maxCol; c++) {
+      const iso = asDateIso(row.getCell(c).value, { allowSerialNumber: hasDateLabel });
       if (iso) cols.set(iso, c);
     }
     if (cols.size >= 3 || (hasDateLabel && cols.size >= 1)) {
@@ -481,6 +495,7 @@ export function parseSupplyPlanFromDisplay(
         [...dateMaps].reverse().find((map) => map.row < rowIndex) ?? dateMaps[dateMaps.length - 1];
 
       for (const [isoDate, col] of dateMap.cols) {
+        if (!isPlausibleSupplyPlanDate(isoDate)) continue;
         if (!dateInRange(isoDate, range)) continue;
         const qty = displayNumber(row[col]?.text ?? "");
         if (qty == null || qty <= 0) continue;

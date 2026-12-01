@@ -139,7 +139,11 @@ export function buildDispatchGroups(input: {
         );
       }
       const hasBoxes = row.boxCount != null && row.boxCount > 0;
-      if (hasBoxes && row.palletCount == null) warnings.push(`${row.productName || "박스 품목"}: 적재 방식과 실제 공간 확인 필요 · 추가 PLT 미확정`);
+      if (hasBoxes && row.palletCount == null) {
+        warnings.push(
+          `${row.productName || "박스 품목"}: PLT 미확정 — 카드「박스 적재」에서 합적·별도 박스·별도 PLT를 지정하세요.`,
+        );
+      }
       const { pallets, source, warning } = row.palletCount != null || hasBoxes
         ? { pallets: row.palletCount ?? 0, source: null, warning: undefined }
         : computePallets({ boxCount: row.boxCount, boxesPerPallet, totalWeight: row.totalWeight, kgPerPallet });
@@ -398,7 +402,9 @@ export function recommendForQuantity(input: {
   const warnings: string[] = [];
   const reasonLines: string[] = [];
   const family = input.customProduct ? { familyName: input.customProduct.productName, boxType: "등록 품목", boxesPerPallet: input.customProduct.boxesPerPallet, boxWeightG: input.customProduct.boxWeightKg == null ? null : input.customProduct.boxWeightKg * 1000, kgPerPallet: input.customProduct.palletWeightKg, customers: input.customProduct.customerName ? [input.customProduct.customerName] : [] } : matchProductLoading(input.productCode, input.productName);
-  if (boxCount > 0 && input.palletCount == null) warnings.push("박스 적재 방식과 실제 공간 확인 필요 · 추가 PLT 미확정");
+  if (boxCount > 0 && input.palletCount == null) {
+    warnings.push("PLT 미확정 — 박스만 있음. 카드「박스 적재」에서 합적·별도 박스·별도 PLT를 지정하세요.");
+  }
   const zone = matchRouteZone({
     locationName: location,
     customerName: input.customerName ?? family?.customers?.[0] ?? null,

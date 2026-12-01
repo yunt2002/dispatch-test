@@ -406,12 +406,18 @@ export function computePallets(input: {
 
   if (boxCount == null || !(boxCount > 0)) {
     if (totalWeight == null || !(totalWeight > 0)) {
-      return { pallets: null, source: null, warning: "박스수량·중량이 없어 PLT를 계산할 수 없습니다." };
+      return {
+        pallets: null,
+        source: null,
+        warning:
+          "PLT 미계산 — 박스 수·중량이 없습니다. 설정→상품에 박스/PLT·중량을 넣거나 카드에서 적재 방식을 지정하세요.",
+      };
     }
     return {
       pallets: null,
       source: null,
-      warning: "1PLT당 kg 기준이 없어 중량만으로는 PLT를 계산할 수 없습니다.",
+      warning:
+        "PLT 미계산 — 1PLT당 kg 기준이 없어 중량만으로는 환산하지 않습니다. 설정→상품에서 기준을 확인하세요.",
     };
   }
 
@@ -419,6 +425,6 @@ export function computePallets(input: {
     pallets: null,
     source: null,
     warning:
-      "PLT 적재 기준(품목별 박스/PLT)이 없고 중량도 없어 박스→PLT 환산을 하지 않습니다. (임의 나눗셈 금지)",
+      "PLT 미계산 — 품목별 박스/PLT·중량 기준이 없어 박스→PLT로 나누지 않습니다. 설정→상품 보강 또는 카드에서 적재 방식을 지정하세요.",
   };
 }

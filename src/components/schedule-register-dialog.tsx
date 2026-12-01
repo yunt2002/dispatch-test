@@ -1,28 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
-import { registerSchedule } from "@/app/schedule/actions";
 import {
   previewExcelDay,
   previewSupplyPlan,
   registerExcelDay,
   registerSupplyPlan,
 } from "@/app/schedule/register-excel-day";
-import { ProductCombobox } from "@/components/product-combobox";
-import { findCustomProduct, type CustomProductInfo } from "@/lib/custom-product";
-import { EXTERNAL_TRANSPORTS } from "@/lib/external-transport";
 import type { ExcelDayRegisterSummary } from "@/lib/excel-day-register";
 import { EXCEL_UPLOAD_SIZE_LABEL, excelUploadError } from "@/lib/excel-upload";
-import { resolveRegistrationProductFields } from "@/lib/registration-product-defaults";
-import {
-  DELIVERY_CUSTOMERS,
-  resolveLocationFromCustomer,
-} from "@/lib/delivery-customers";
-import {
-  listErpProductNames,
-  resolveDefaultsFromProduct,
-} from "@/lib/product-loading";
 
 function ExcelSubmitButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
@@ -45,29 +32,15 @@ function formatFileSize(bytes: number) {
 
 export function ScheduleRegisterDialog({
   date,
-  regions,
-  vehicles,
-  customProducts,
-  hiddenProductNames,
 }: {
   date: string;
   regions: { id: string; locationName: string }[];
   vehicles: { id: string; vehicleName: string }[];
-  customProducts: CustomProductInfo[];
+  customProducts: unknown[];
   hiddenProductNames: string[];
 }) {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"manual" | "excel" | "supply">("manual");
-  const [productName, setProductName] = useState("");
-  const [qtyUnit, setQtyUnit] = useState<"box" | "plt">("box");
-  const [extraProducts, setExtraProducts] = useState<number[]>([]);
-  const [nextProductId, setNextProductId] = useState(1);
-  const [extraUnits, setExtraUnits] = useState<Record<number, "box" | "plt">>({});
-  const [customerName, setCustomerName] = useState("");
-  const [locationName, setLocationName] = useState("");
-  const [suggestNote, setSuggestNote] = useState<string | null>(null);
-  const [customerManual, setCustomerManual] = useState(false);
-  const [locationManual, setLocationManual] = useState(false);
+  const [mode, setMode] = useState<"excel" | "supply">("supply");
   const [limitRange, setLimitRange] = useState(false);
   const [dateStart, setDateStart] = useState("");
   const [dateEnd, setDateEnd] = useState("");
@@ -85,27 +58,6 @@ export function ScheduleRegisterDialog({
   const [excelError, setExcelError] = useState("");
   const [previewPending, startPreview] = useTransition();
 
-  const erpNames = useMemo(() => {
-    const hidden = new Set(hiddenProductNames);
-    return [
-      ...new Set([
-        ...listErpProductNames().filter((name) => !hidden.has(name)),
-        ...customProducts.map((product) => product.productName),
-      ]),
-    ].sort((a, b) => a.localeCompare(b, "ko"));
-  }, [customProducts, hiddenProductNames]);
-  const customerNames = useMemo(
-    () => DELIVERY_CUSTOMERS.map((c) => c.name),
-    [],
-  );
-  const locationOptions = useMemo(() => {
-    const names = regions.map((region) => region.locationName);
-    for (const hint of ["인천항", "부산항", "진해항"] as const) {
-      if (!names.includes(hint)) names.push(hint);
-    }
-    return names;
-  }, [regions]);
-
   useEffect(() => {
     if (!open) return;
     function closeOnEscape(event: KeyboardEvent) {
@@ -116,59 +68,45 @@ export function ScheduleRegisterDialog({
   }, [open]);
 
   useEffect(() => {
-    if (!open || !excelFile || (mode !== "excel" && mode !== "supply")) return;
+    if (!open || !excelFile) return;
     if (limitRange && !dateStart && !dateEnd) {
       setExcelPreview(null);
-      setExcelError("기간을 쓰려면 시작일 또는 종료일을 입력하세요.");
+      setExcelError("기간 등록을 쓰려면 시작일 또는 종료일을 입력하세요.");
       return;
     }
-    let cancelled = false;
+    const form = new FormData();
+    form.set("file", excelFile);
+    if (limitRange) {
+      form.set("limitRange", "on");
+      if (dateStart) form.set("dateStart", dateStart);
+      if (dateEnd) form.set("dateEnd", dateEnd);
+    }
     startPreview(async () => {
-      try {
-        const form = new FormData();
-        form.set("file", excelFile);
-        if (limitRange) {
-          form.set("limitRange", "on");
-          if (dateStart) form.set("dateStart", dateStart);
-          if (dateEnd) form.set("dateEnd", dateEnd);
-        }
-        const result = mode === "supply" ? await previewSupplyPlan(form) : await previewExcelDay(form);
-        if (cancelled) return;
-        if ("error" in result) {
-          setExcelPreview(null);
-          setExcelError(result.error);
-          return;
-        }
-        setExcelPreview({
-          summary: result.summary,
-          newProducts: result.newProducts,
-          newLocations: result.newLocations,
-          dateCount: result.dateCount,
-          dateLabel: result.dateLabel,
-          supplyNote: "supplyNote" in result ? result.supplyNote : undefined,
-        });
-        setExcelError("");
-      } catch {
-        if (!cancelled) setExcelError("엑셀 미리보기를 불러오지 못했습니다. 파일을 다시 선택해 주세요.");
+      const result = mode === "supply" ? await previewSupplyPlan(form) : await previewExcelDay(form);
+      if ("error" in result && result.error) {
+        setExcelPreview(null);
+        setExcelError(result.error);
+        return;
       }
+      if (!("ok" in result) || !result.ok) {
+        setExcelPreview(null);
+        setExcelError("미리보기를 만들지 못했습니다.");
+        return;
+      }
+      setExcelError("");
+      setExcelPreview({
+        summary: result.summary,
+        newProducts: result.newProducts,
+        newLocations: result.newLocations,
+        supplyNote: "supplyNote" in result ? result.supplyNote : undefined,
+        dateCount: result.dateCount,
+        dateLabel: result.dateLabel,
+      });
     });
-    return () => {
-      cancelled = true;
-    };
   }, [open, excelFile, mode, limitRange, dateStart, dateEnd]);
 
   function resetFields() {
-    setProductName("");
-    setQtyUnit("box");
-    setExtraProducts([]);
-    setExtraUnits({});
-    setNextProductId(1);
-    setCustomerName("");
-    setLocationName("");
-    setSuggestNote(null);
-    setCustomerManual(false);
-    setLocationManual(false);
-    setMode("manual");
+    setMode("supply");
     setExcelFile(null);
     setExcelDragActive(false);
     if (excelInputRef.current) excelInputRef.current.value = "";
@@ -205,34 +143,6 @@ export function ScheduleRegisterDialog({
     setOpen(true);
   }
 
-  /** 사용자가 직접 지정한 값은 유지하고 나머지 값만 품명에 맞춘다. */
-  function onProductChange(name: string) {
-    setProductName(name);
-    const custom = findCustomProduct(customProducts, name);
-    const defaults = custom ?? resolveDefaultsFromProduct(name);
-    setQtyUnit(custom?.defaultUnit ?? "box");
-    const { customerName: nextCustomer, locationName: nextLocation } = resolveRegistrationProductFields({
-      current: { customerName, locationName }, customerManual, locationManual,
-      suggestedCustomer: defaults.customerName, suggestedLocation: defaults.locationName,
-      locationForCustomer: (customer) => resolveLocationFromCustomer(customer, locationOptions),
-    });
-    if (!customerManual) setCustomerName(nextCustomer);
-    if (!locationManual) setLocationName(nextLocation);
-    const parts = [!customerManual && nextCustomer ? `거래처 ${nextCustomer}` : null, !locationManual && nextLocation ? `지역 ${nextLocation}` : null].filter(Boolean);
-    setSuggestNote(parts.length ? `자동 추천 적용: ${parts.join(" · ")}` : customerManual || locationManual ? "직접 선택한 거래처·지역을 유지합니다." : null);
-  }
-
-  function onCustomerChange(name: string) {
-    setCustomerManual(Boolean(name));
-    setCustomerName(name);
-    if (!locationManual) {
-      const defaults = findCustomProduct(customProducts, productName) ?? resolveDefaultsFromProduct(productName);
-      const mapped = name ? resolveLocationFromCustomer(name, locationOptions) : defaults.locationName;
-      setLocationName(mapped ?? "");
-      setSuggestNote(mapped ? `지역 ${mapped} 자동 추천` : null);
-    }
-  }
-
   const logisticsSummary = excelPreview
     ? Object.entries(excelPreview.summary.byLogistics)
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko"))
@@ -263,7 +173,8 @@ export function ScheduleRegisterDialog({
               <div>
                 <h2 id="schedule-register-title">새 납품 등록</h2>
                 <p>
-                  수기·납품예상 일정표·일일 공급 계획으로 등록합니다. 공급 계획은 시트 그대로 신청 화면에 띄운 뒤 배차로 이어집니다.
+                  일일 공급 계획 또는 납품예상 일정표 엑셀로 등록합니다. 공급 계획은 시트 그대로 신청 화면에
+                  띄운 뒤 배차로 이어집니다.
                 </p>
               </div>
               <button
@@ -277,13 +188,17 @@ export function ScheduleRegisterDialog({
             </div>
             <div className="dispatch-register-modes" role="tablist" aria-label="등록 방식">
               <button
-                aria-selected={mode === "manual"}
-                className={mode === "manual" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
-                onClick={() => setMode("manual")}
+                aria-selected={mode === "supply"}
+                className={mode === "supply" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
+                onClick={() => {
+                  setExcelPreview(null);
+                  setExcelError("");
+                  setMode("supply");
+                }}
                 role="tab"
                 type="button"
               >
-                수기 등록
+                일일 공급 계획
               </button>
               <button
                 aria-selected={mode === "excel"}
@@ -298,159 +213,7 @@ export function ScheduleRegisterDialog({
               >
                 납품예상 일정표
               </button>
-              <button
-                aria-selected={mode === "supply"}
-                className={mode === "supply" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
-                onClick={() => {
-                  setExcelPreview(null);
-                  setExcelError("");
-                  setMode("supply");
-                }}
-                role="tab"
-                type="button"
-              >
-                일일 공급 계획
-              </button>
             </div>
-            {mode === "manual" ? (
-            <form action={registerSchedule} autoComplete="off" className="dispatch-modal-body">
-              <div className="dispatch-form-grid">
-                <div className="dispatch-field">
-                  <label htmlFor="deliveryDate">납품일 *</label>
-                  <input
-                    autoFocus
-                    className="dispatch-input"
-                    defaultValue={date}
-                    id="deliveryDate"
-                    name="deliveryDate"
-                    required
-                    type="date"
-                  />
-                </div>
-                <div className="dispatch-field">
-                  <label htmlFor="productName">품명 (ERP)</label>
-                  <ProductCombobox id="productName" names={erpNames} value={productName} onValueChange={onProductChange} required={extraProducts.length > 0} />
-                </div>
-                <div className="dispatch-field">
-                  <label htmlFor="quantity">수량 *</label>
-                  <div className="dispatch-quantity-row">
-                    <input
-                      className="dispatch-input"
-                      id="quantity"
-                      inputMode="decimal"
-                      name="quantity"
-                      placeholder="예: 64"
-                      required
-                    />
-                    <select
-                      className="dispatch-select"
-                      value={qtyUnit}
-                      onChange={(event) => setQtyUnit(event.target.value === "plt" ? "plt" : "box")}
-                      id="qtyUnit"
-                      name="qtyUnit"
-                    >
-                      <option value="box">박스</option>
-                      <option value="plt">PLT</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="dispatch-field">
-                  <label htmlFor="customerName">거래처</label>
-                  <select
-                    className="dispatch-select"
-                    id="customerName"
-                    name="customerName"
-                    onChange={(event) => onCustomerChange(event.target.value)}
-                    value={customerName}
-                  >
-                    <option value="">자동 추천</option>
-                    {customerNames.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="dispatch-field">
-                  <label htmlFor="locationName">지역(위치)</label>
-                  <select
-                    className="dispatch-select"
-                    id="locationName"
-                    name="locationName"
-                    onChange={(event) => {
-                      setLocationName(event.target.value);
-                      setLocationManual(Boolean(event.target.value));
-                    }}
-                    value={locationName}
-                  >
-                    <option value="">자동 추천</option>
-                    {locationOptions.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="dispatch-field">
-                  <label htmlFor="vehicleTypeId">차량</label>
-                  <select
-                    className="dispatch-select"
-                    defaultValue=""
-                    id="vehicleTypeId"
-                    name="vehicleTypeId"
-                  >
-                    <option value="">자동 추천</option>
-                    {vehicles.map((vehicle) => (
-                      <option key={vehicle.id} value={vehicle.id}>
-                        {vehicle.vehicleName}
-                      </option>
-                    ))}
-                    {EXTERNAL_TRANSPORTS.map((vehicle) => (
-                      <option key={vehicle.id} value={vehicle.id}>
-                        {vehicle.vehicleName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              {extraProducts.map((productId, index) => (
-                <div className="dispatch-form-grid" key={productId}>
-                  <div className="dispatch-field">
-                    <label htmlFor={`productName-${productId}`}>추가 품명 {index + 2} *</label>
-                    <ProductCombobox id={`productName-${productId}`} names={erpNames} onValueChange={(name) => setExtraUnits((units) => ({ ...units, [productId]: findCustomProduct(customProducts, name)?.defaultUnit ?? "box" }))} required />
-                  </div>
-                  <div className="dispatch-field">
-                    <label htmlFor={`quantity-${productId}`}>수량 *</label>
-                    <div className="dispatch-quantity-row">
-                      <input className="dispatch-input" id={`quantity-${productId}`} inputMode="decimal" name="quantity" placeholder="예: 64" required />
-                      <select className="dispatch-select" value={extraUnits[productId] ?? "box"} onChange={(event) => setExtraUnits((units) => ({ ...units, [productId]: event.target.value === "plt" ? "plt" : "box" }))} name="qtyUnit" aria-label={`추가 품목 ${index + 2} 수량 단위`}>
-                        <option value="box">박스</option><option value="plt">PLT</option>
-                      </select>
-                    </div>
-                  </div>
-                  <button className="dispatch-secondary-button" type="button" onClick={() => setExtraProducts((items) => items.filter((id) => id !== productId))}>품목 삭제</button>
-                </div>
-              ))}
-              <button className="dispatch-secondary-button dispatch-add-product" type="button" onClick={() => { setExtraProducts((items) => [...items, nextProductId]); setNextProductId((id) => id + 1); }}>+ 품목 추가</button>
-              {extraProducts.length > 0 ? <p className="dispatch-form-note">같은 거래처의 품목을 한 카드로 묶어 등록합니다. 차량과 총 적재량을 확인하세요.</p> : null}
-              <p className="dispatch-form-note">
-                {suggestNote ??
-                  "거래처를 고르면 지역이 매핑됩니다. 비워 두면 품명 기준으로도 추천합니다."}
-              </p>
-              <div className="dispatch-modal-actions">
-                <button
-                  className="dispatch-secondary-button"
-                  onClick={() => setOpen(false)}
-                  type="button"
-                >
-                  취소
-                </button>
-                <button className="dispatch-primary-button" type="submit">
-                  등록
-                </button>
-              </div>
-            </form>
-            ) : (
             <form
               action={mode === "supply" ? registerSupplyPlan : registerExcelDay}
               className="dispatch-modal-body"
@@ -467,6 +230,7 @@ export function ScheduleRegisterDialog({
                 }
               }}
             >
+              <input type="hidden" name="date" value={date} />
               <div className="dispatch-form-grid">
                 <div className="dispatch-field dispatch-field-full">
                   <label className="dispatch-checkbox-label">
@@ -528,7 +292,11 @@ export function ScheduleRegisterDialog({
                     type="file"
                   />
                   <div
-                    aria-label={mode === "supply" ? "일일 공급 계획 엑셀 드래그 앤 드롭 영역" : "납품예상 일정표 엑셀 드래그 앤 드롭 영역"}
+                    aria-label={
+                      mode === "supply"
+                        ? "일일 공급 계획 엑셀 드래그 앤 드롭 영역"
+                        : "납품예상 일정표 엑셀 드래그 앤 드롭 영역"
+                    }
                     className={`dispatch-dropzone${excelDragActive ? " is-dragover" : ""}${excelFile ? " has-file" : ""}`}
                     onClick={() => excelInputRef.current?.click()}
                     onDragEnter={(event) => {
@@ -568,7 +336,9 @@ export function ScheduleRegisterDialog({
                       <div className="dispatch-dropzone-file">
                         <div className="dispatch-dropzone-meta">
                           <strong>{excelFile.name}</strong>
-                          <span>{formatFileSize(excelFile.size)} · 다른 파일을 끌어다 놓아 교체할 수 있습니다</span>
+                          <span>
+                            {formatFileSize(excelFile.size)} · 다른 파일을 끌어다 놓아 교체할 수 있습니다
+                          </span>
                         </div>
                         <div className="dispatch-dropzone-actions">
                           <button
@@ -615,7 +385,11 @@ export function ScheduleRegisterDialog({
                   : "엑셀 행의 납품일별로 신청·확정 일정을 교체합니다. 완료·취소 건은 그대로 두고 같은 엑셀 행은 다시 등록하지 않습니다. 차량은 엑셀 물류 열을 그대로 씁니다(AI 재배정 없음)."}
               </p>
               {previewPending ? <p className="dispatch-form-note">미리보기 읽는 중…</p> : null}
-              {excelError ? <p className="dispatch-form-note dispatch-route-note-warn" role="alert">{excelError}</p> : null}
+              {excelError ? (
+                <p className="dispatch-form-note dispatch-route-note-warn" role="alert">
+                  {excelError}
+                </p>
+              ) : null}
               {excelPreview ? (
                 <div className="dispatch-excel-preview" aria-live="polite">
                   <p>
@@ -655,7 +429,6 @@ export function ScheduleRegisterDialog({
                 />
               </div>
             </form>
-            )}
           </section>
         </div>
       ) : null}

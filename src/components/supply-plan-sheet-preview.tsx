@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { applyEditedSupplyPlan } from "@/app/schedule/register-excel-day";
+import { useRouter } from "next/navigation";
+import { applyEditedSupplyPlanDay } from "@/app/schedule/register-excel-day";
 import {
   addSupplyPlanDateColumn,
   hydrateSupplyPlanIsoDates,
+  listSupplyPlanDatesWithQty,
+  refreshSupplyPlanDates,
   supplyPlanMeta,
   type SupplyPlanDisplayCell,
   type SupplyPlanDisplaySnapshot,
@@ -21,6 +24,7 @@ export function SupplyPlanSheetPreview({
   /** 저장 후 돌아갈 보드 날짜 */
   boardDate?: string;
 }) {
+  const router = useRouter();
   const [draft, setDraft] = useState<SupplyPlanDisplaySnapshot | null>(
     snapshot ? hydrateSupplyPlanIsoDates(snapshot) : null,
   );
@@ -30,6 +34,12 @@ export function SupplyPlanSheetPreview({
   });
   const [newDate, setNewDate] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{
+    index: number;
+    total: number;
+    date: string;
+  } | null>(null);
+  const [retryFrom, setRetryFrom] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
   const snapshotKey = snapshot?.savedAt ?? "";
 
@@ -77,25 +87,81 @@ export function SupplyPlanSheetPreview({
     }
   }
 
-  function handleSave() {
+  function handleSave(fromIndex = 0) {
     if (!draft) return;
     setMessage(null);
-    const form = new FormData();
-    form.set("snapshot", JSON.stringify(draft));
-    if (boardDate) form.set("date", boardDate);
+    setRetryFrom(null);
+
+    const prepared = refreshSupplyPlanDates(
+      hydrateSupplyPlanIsoDates({
+        ...draft,
+        savedAt: new Date().toISOString(),
+        fileName: draft.fileName || "일일 공급 계획(수정)",
+      }),
+    );
+
+    const dates = listSupplyPlanDatesWithQty(prepared);
+    if (!dates.length) {
+      setMessage("유효한 공급 수량이 없습니다. 초록 칸을 확인하거나 엑셀을 다시 올려 주세요.");
+      return;
+    }
+
+    if (fromIndex < 0 || fromIndex >= dates.length) {
+      setMessage("이어서 저장할 위치가 올바르지 않습니다.");
+      return;
+    }
+
+    setDraft(prepared);
     startTransition(async () => {
+      let createdTotal = 0;
+      let removedTotal = 0;
       try {
-        // redirect()가 던지는 예외는 잡지 않는다. 잡으면 반영 중·Rendering이 멈춘다.
-        await applyEditedSupplyPlan(form);
-      } catch (error) {
-        if (
-          error &&
-          typeof error === "object" &&
-          "digest" in error &&
-          String((error as { digest?: string }).digest ?? "").includes("NEXT_REDIRECT")
-        ) {
-          throw error;
+        for (let index = fromIndex; index < dates.length; index++) {
+          const deliveryDate = dates[index]!;
+          setProgress({ index: index + 1, total: dates.length, date: deliveryDate });
+          const form = new FormData();
+          form.set("snapshot", JSON.stringify(prepared));
+          form.set("deliveryDate", deliveryDate);
+          form.set("index", String(index));
+          form.set("total", String(dates.length));
+          if (boardDate) form.set("date", boardDate);
+          if (index === fromIndex) form.set("persistSnapshot", "1");
+          if (index === dates.length - 1) form.set("runFollowUp", "1");
+
+          const result = await applyEditedSupplyPlanDay(form);
+          if (!result.ok) {
+            setProgress(null);
+            setRetryFrom(result.index ?? index);
+            setMessage(
+              `${result.error}${
+                result.completedBefore
+                  ? ` · 이미 ${result.completedBefore}일 반영됨. 「이어서 저장」으로 남은 날짜만 다시 넣을 수 있습니다.`
+                  : ""
+              }`,
+            );
+            return;
+          }
+          createdTotal += result.created;
+          removedTotal += result.removed;
+          if (result.done) {
+            setProgress(null);
+            const qs = new URLSearchParams();
+            qs.set("date", result.focusDate);
+            qs.set("ok", result.message || `${dates.length}일 공급계획 ${createdTotal}건 반영`);
+            if (result.excelRetry) qs.set("excelRetry", result.excelRetry);
+            if (result.notice) qs.set("notice", result.notice);
+            router.push(`/?${qs.toString()}`);
+            router.refresh();
+            return;
+          }
         }
+        setProgress(null);
+        setMessage(
+          `${dates.length}일 반영 · 생성 ${createdTotal}건${removedTotal ? ` · 덮어씀 ${removedTotal}` : ""}`,
+        );
+        router.refresh();
+      } catch (error) {
+        setProgress(null);
         setMessage(error instanceof Error ? error.message.slice(0, 200) : "저장에 실패했습니다.");
       }
     });
@@ -119,6 +185,9 @@ export function SupplyPlanSheetPreview({
       </div>
     );
   }
+
+  const progressPercent =
+    progress && progress.total > 0 ? Math.round((progress.index / progress.total) * 100) : 0;
 
   return (
     <div className={panel ? "supply-plan-preview is-panel" : "supply-plan-preview"}>
@@ -161,20 +230,44 @@ export function SupplyPlanSheetPreview({
               추가
             </button>
           </label>
+          {retryFrom != null ? (
+            <button
+              type="button"
+              className="dispatch-secondary-button"
+              onClick={() => handleSave(retryFrom)}
+              disabled={pending}
+            >
+              {pending ? "이어서 저장 중…" : `이어서 저장 (${retryFrom + 1}일부터)`}
+            </button>
+          ) : null}
           <button
             type="button"
             className="dispatch-primary-button"
-            onClick={handleSave}
+            onClick={() => handleSave(0)}
             disabled={pending}
           >
-            {pending ? "반영 중…" : "저장하고 납품예상 생성"}
+            {pending && progress
+              ? `${progress.index}/${progress.total}일 반영 중`
+              : pending
+                ? "반영 중…"
+                : "저장하고 납품예상 생성"}
           </button>
         </div>
       </div>
 
+      {progress ? (
+        <div className="supply-plan-progress" aria-live="polite">
+          <div className="supply-plan-progress-bar" style={{ width: `${progressPercent}%` }} />
+          <p>
+            {progress.index}/{progress.total}일 · {progress.date} 반영 중 ({progressPercent}%)
+          </p>
+        </div>
+      ) : null}
+
       {message ? <p className="supply-plan-edit-message">{message}</p> : null}
       <p className="supply-plan-edit-hint">
-        초록 칸(공급) 수량을 수정하거나 날짜 열을 추가한 뒤 저장하면, 납품예상 일정표가 다시 만들어집니다.
+        초록 칸(공급) 수량을 수정·저장하면 납품예상 일정표가 만들어집니다. 날짜가 이상하면 공급 계획 엑셀을 다시
+        올려 주세요.
       </p>
 
       {current ? (
@@ -185,7 +278,7 @@ export function SupplyPlanSheetPreview({
                 <tr key={rowIndex}>
                   {row.map((cell, colIndex) => (
                     <SupplyPlanCell
-                      key={colIndex}
+                      key={`${current.name}-${rowIndex}-${colIndex}-${cell.isoDate ?? ""}`}
                       cell={cell}
                       onChange={(text) => updateCell(rowIndex, colIndex, text)}
                     />
@@ -209,16 +302,37 @@ function SupplyPlanCell({
 }) {
   const role = cell.role ? ` is-${cell.role}` : "";
   const empty = !cell.text ? " is-empty" : "";
+  const [mounted, setMounted] = useState(false);
+  const [value, setValue] = useState(cell.text);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    setValue(cell.text);
+  }, [cell.text]);
+
   if (cell.editable || cell.role === "supply") {
     return (
       <td className={`supply-plan-cell is-supply is-editable${empty}`}>
-        <input
-          className="supply-plan-cell-input"
-          inputMode="decimal"
-          value={cell.text}
-          aria-label="공급 수량"
-          onChange={(event) => onChange(event.target.value)}
-        />
+        {mounted ? (
+          <input
+            className="supply-plan-cell-input"
+            inputMode="decimal"
+            value={value}
+            aria-label="공급 수량"
+            onChange={(event) => {
+              const next = event.target.value;
+              setValue(next);
+              onChange(next);
+            }}
+          />
+        ) : (
+          <span className="supply-plan-cell-input is-ssr-placeholder" aria-hidden>
+            {cell.text}
+          </span>
+        )}
       </td>
     );
   }

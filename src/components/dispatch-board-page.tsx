@@ -169,6 +169,7 @@ export default async function HomePage({
   const warnings = [
     ...new Set(activeEntries.flatMap((entry) => parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning))),
   ].slice(0, 4);
+  const pltUnknownCount = activeEntries.filter((entry) => entry.palletCount == null).length;
   const vehicleOptions = [...vehicles.map((vehicle) => ({
     id: vehicle.id,
     vehicleName: vehicle.vehicleName,
@@ -180,7 +181,7 @@ export default async function HomePage({
     if (entry.palletCount != null && (entry.palletCount > 0 || entry.boxCount == null)) {
       parts.push(`${formatNumber(entry.palletCount)} PLT`);
     }
-    return parts.join(" · ") || "-";
+    return parts.join(" · ") || "PLT·박스 미확인";
   }
 
   function card(entry: ScheduleEntry) {
@@ -426,9 +427,15 @@ export default async function HomePage({
                 {looseBoxCount > 0 ? (
                   <p>추가 PLT 없는 박스 {formatNumber(looseBoxCount)}개 · 적재·고정 확인</p>
                 ) : null}
+                {pltUnknownCount > 0 ? (
+                  <p>
+                    PLT 미계산 {formatNumber(pltUnknownCount)}건 — 설정→상품(박스/PLT·중량) 보강 또는
+                    카드「박스 적재」에서 지정
+                  </p>
+                ) : null}
                 {warnings.length ? (
                   warnings.map((warning) => <p key={warning}>{warning}</p>)
-                ) : !zoneHints.length && looseBoxCount === 0 ? (
+                ) : !zoneHints.length && looseBoxCount === 0 && pltUnknownCount === 0 ? (
                   <p className="dispatch-no-warning">확인이 필요한 경고가 없습니다.</p>
                 ) : null}
               </div>

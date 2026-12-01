@@ -15,6 +15,19 @@ export function formatSheetDate(iso: string): string {
   return `${month}/${day}(${weekday})`;
 }
 
+/** 공급 계획 기간 등 연도가 필요한 화면용 `26.1.4(일)` */
+export function formatSheetDateYear(iso: string): string {
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return iso;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const weekday = ["일", "월", "화", "수", "목", "금", "토"][
+    new Date(year, month - 1, day).getDay()
+  ];
+  return `${String(year).slice(2)}.${month}.${day}(${weekday})`;
+}
+
 export function formatWeight(kg: number | null | undefined): string {
   if (kg == null || Number.isNaN(kg)) return "-";
   return `${kg.toLocaleString("ko-KR", { maximumFractionDigits: 2 })} kg`;

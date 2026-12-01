@@ -1,9 +1,15 @@
 import type ExcelJS from "exceljs";
 import { cellText } from "@/lib/delivery-excel";
 import { isIsoDate } from "@/lib/excel-day-register";
-import { formatSheetDate } from "@/lib/format";
+import { formatSheetDateYear } from "@/lib/format";
 
 const SKIP_SHEET = /예상\s*재고|재고\s*\(/i;
+
+/** 공급계획 헤더로 쓸 수 있는 연도. 수량(4만 등)→2009 날짜 오인을 막는다. */
+export function isPlausibleSupplyPlanDate(iso: string): boolean {
+  const year = Number(iso.slice(0, 4));
+  return Number.isFinite(year) && year >= 2020 && year <= 2035;
+}
 
 export type SupplyPlanDisplayCell = {
   text: string;
@@ -39,54 +45,58 @@ export function supplyPlanMeta(snapshot: SupplyPlanDisplaySnapshot | null): stri
   const rangeLabel =
     snapshot.dateFrom && snapshot.dateTo
       ? snapshot.dateFrom === snapshot.dateTo
-        ? formatSheetDate(snapshot.dateFrom)
-        : `${formatSheetDate(snapshot.dateFrom)} ~ ${formatSheetDate(snapshot.dateTo)}`
+        ? formatSheetDateYear(snapshot.dateFrom)
+        : `${formatSheetDateYear(snapshot.dateFrom)} ~ ${formatSheetDateYear(snapshot.dateTo)}`
       : "기간 미확인";
   return `${snapshot.fileName || "공급 계획"} · ${rangeLabel} · 시트 ${activeSheets.length}${
     skipped.length ? ` · 숨김 ${skipped.length}` : ""
   }`;
 }
 
-function asDateIso(value: ExcelJS.CellValue): string | null {
+function asDateIso(
+  value: ExcelJS.CellValue,
+  options?: { allowSerialNumber?: boolean },
+): string | null {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     const y = value.getUTCFullYear();
     const m = String(value.getUTCMonth() + 1).padStart(2, "0");
     const d = String(value.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+    const iso = `${y}-${m}-${d}`;
+    return isPlausibleSupplyPlanDate(iso) ? iso : null;
   }
-  if (typeof value === "number" && Number.isFinite(value)) {
+  // 숫자만으로는 EA 수량과 구분 불가 → 「날짜」 행에서만 시리얼 허용
+  if (options?.allowSerialNumber && typeof value === "number" && Number.isFinite(value)) {
     const serial = Math.round(value);
-    if (serial < 40_000 || serial > 60_000) return null;
+    if (serial < 43_800 || serial > 50_000) return null;
     const utc = Date.UTC(1899, 11, 30) + serial * 86_400_000;
     const dt = new Date(utc);
     const y = dt.getUTCFullYear();
     const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
     const d = String(dt.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+    const iso = `${y}-${m}-${d}`;
+    return isPlausibleSupplyPlanDate(iso) ? iso : null;
   }
   const text = cellText(value).trim();
   const m = text.match(/(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
-  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  if (m) {
+    const iso = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+    return isPlausibleSupplyPlanDate(iso) ? iso : null;
+  }
   return null;
 }
 
 function formatDisplayValue(value: ExcelJS.CellValue): string {
   if (value == null || value === "") return "";
-  if (typeof value === "number" && Number.isFinite(value)) {
-    const serial = Math.round(value);
-    if (serial >= 40_000 && serial <= 60_000) {
-      const iso = asDateIso(value);
-      if (iso) {
-        const [, mo, da] = iso.split("-");
-        return `${Number(mo)}/${Number(da)}`;
-      }
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const iso = asDateIso(value);
+    if (iso) {
+      const [, mo, da] = iso.split("-");
+      return `${Number(mo)}/${Number(da)}`;
     }
-    return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
   }
-  const iso = asDateIso(value);
-  if (iso && value instanceof Date) {
-    const [, mo, da] = iso.split("-");
-    return `${Number(mo)}/${Number(da)}`;
+  // 숫자는 수량으로만 표시. 시리얼→날짜 변환 금지(4만 EA가 2009년으로 바뀌던 원인).
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
   }
   if (typeof value === "object" && value && "result" in value) {
     return formatDisplayValue((value as { result?: ExcelJS.CellValue }).result ?? null);
@@ -152,35 +162,102 @@ export function listSupplyPlanDates(snapshot: SupplyPlanDisplaySnapshot | null):
   return [...new Set(dates)].sort();
 }
 
+/** 「공급」 칸에 양수 수량이 있는 날짜만 (저장 진행 루프용, exceljs 불필요) */
+export function listSupplyPlanDatesWithQty(snapshot: SupplyPlanDisplaySnapshot | null): string[] {
+  if (!snapshot) return [];
+  const hydrated = hydrateSupplyPlanIsoDates(snapshot);
+  const dates = new Set<string>();
+
+  for (const sheet of hydrated.sheets) {
+    if (sheet.skipped || !sheet.rows.length) continue;
+    const dateMaps: { row: number; cols: Map<string, number> }[] = [];
+    sheet.rows.forEach((row, rowIndex) => {
+      const cols = new Map<string, number>();
+      row.forEach((cell, colIndex) => {
+        if (cell.isoDate && isPlausibleSupplyPlanDate(cell.isoDate)) cols.set(cell.isoDate, colIndex);
+      });
+      if (cols.size >= 1 && row.some((cell) => cell.role === "date" || cell.isoDate)) {
+        dateMaps.push({ row: rowIndex, cols });
+      }
+    });
+    if (!dateMaps.length) continue;
+
+    sheet.rows.forEach((row, rowIndex) => {
+      const metric = row
+        .slice(0, 8)
+        .map((cell) => cell.text.replace(/\s+/g, ""))
+        .find((text) => /^(소요량|공급|업체재고|계획|재고|과부족|날짜)$/.test(text));
+      if (metric !== "공급") return;
+      const dateMap =
+        [...dateMaps].reverse().find((map) => map.row < rowIndex) ?? dateMaps[dateMaps.length - 1];
+      for (const [isoDate, col] of dateMap.cols) {
+        const cleaned = (row[col]?.text ?? "").replace(/,/g, "").trim();
+        const qty = cleaned ? Number(cleaned) : NaN;
+        if (Number.isFinite(qty) && qty > 0) dates.add(isoDate);
+      }
+    });
+  }
+
+  return [...dates].sort();
+}
+
+function yearFromFilename(fileName: string): number | null {
+  const file = fileName.match(/(?:^|[_\s-])(\d{2})(\d{2})(\d{2})(?:\D|$)/);
+  if (!file) return null;
+  const yy = Number(file[1]);
+  return yy >= 70 ? 1900 + yy : 2000 + yy;
+}
+
 function yearHintFromSnapshot(snapshot: SupplyPlanDisplaySnapshot): number {
-  const fromRange = snapshot.dateFrom?.slice(0, 4) || snapshot.dateTo?.slice(0, 4);
-  if (fromRange && /^\d{4}$/.test(fromRange)) return Number(fromRange);
-  const file = snapshot.fileName.match(/(?:^|[_\s-])(\d{2})(\d{2})(\d{2})(?:\D|$)/);
-  if (file) {
-    const yy = Number(file[1]);
-    return yy >= 70 ? 1900 + yy : 2000 + yy;
+  // 오염된 dateFrom(2009 등)은 쓰지 않는다. 파일명 → 유효 기간 → 올해 순.
+  const fromFile = yearFromFilename(snapshot.fileName || "");
+  if (fromFile && fromFile >= 2020 && fromFile <= 2035) return fromFile;
+  for (const candidate of [snapshot.dateFrom, snapshot.dateTo]) {
+    const y = candidate?.slice(0, 4);
+    if (y && /^\d{4}$/.test(y) && isPlausibleSupplyPlanDate(`${y}-01-01`)) return Number(y);
   }
   return new Date().getFullYear();
 }
 
-/** 예전 스냅샷(isoDate 없음)도 MM/DD 텍스트에서 날짜를 복원한다. */
+function mmDdToIso(text: string, year: number): string | null {
+  const m = text.trim().match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (!m) return null;
+  const iso = `${year}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  return isPlausibleSupplyPlanDate(iso) ? iso : null;
+}
+
+/** 예전 스냅샷(isoDate 없음·잘못된 2009 등)을 정리하고 MM/DD를 복원한다. */
 export function hydrateSupplyPlanIsoDates(snapshot: SupplyPlanDisplaySnapshot): SupplyPlanDisplaySnapshot {
   const year = yearHintFromSnapshot(snapshot);
   let changed = false;
   const sheets = snapshot.sheets.map((sheet) => {
     const rows = sheet.rows.map((row) =>
       row.map((cell) => {
-        if (cell.isoDate) return cell;
+        if (cell.isoDate && isPlausibleSupplyPlanDate(cell.isoDate)) return cell;
+        if (cell.isoDate && !isPlausibleSupplyPlanDate(cell.isoDate)) {
+          // 수량 오인 날짜 → MM/DD면 파일명 연도로 복구, 아니면 일반 칸
+          changed = true;
+          const recovered = mmDdToIso(cell.text, year);
+          if (recovered) {
+            const [, mo, da] = recovered.split("-");
+            return {
+              text: `${Number(mo)}/${Number(da)}`,
+              role: "date" as const,
+              isoDate: recovered,
+            };
+          }
+          return { text: cell.text, editable: cell.editable };
+        }
         if (cell.role !== "date" && !/^\d{1,2}\/\d{1,2}$/.test(cell.text.trim())) return cell;
-        const m = cell.text.trim().match(/^(\d{1,2})\/(\d{1,2})$/);
-        if (!m) return cell;
+        const iso = mmDdToIso(cell.text, year);
+        if (!iso) return cell;
         changed = true;
-        const iso = `${year}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+        const [, mo, da] = iso.split("-");
         return {
           ...cell,
           role: "date" as const,
           isoDate: iso,
-          text: `${Number(m[1])}/${Number(m[2])}`,
+          text: `${Number(mo)}/${Number(da)}`,
         };
       }),
     );
@@ -264,8 +341,9 @@ export function extractSupplyPlanDisplay(
       continue;
     }
 
-    const maxRow = Math.min(sheet.rowCount || 0, 120);
-    const maxCol = Math.min(sheet.columnCount || 0, 90);
+    // parseDailySupplyPlan과 맞춤 — 화면 저장 후 재파싱 시 행이 잘리지 않게
+    const maxRow = Math.min(sheet.rowCount || 0, 400);
+    const maxCol = Math.min(sheet.columnCount || 0, 120);
     if (maxRow < 1 || maxCol < 1) {
       sheets.push({ name, skipped: true, note: "빈 시트", rows: [] });
       continue;
@@ -290,9 +368,16 @@ export function extractSupplyPlanDisplay(
     const isoByColRow = new Map<string, string>();
     for (let r = 1; r <= usedRow; r++) {
       const row = sheet.getRow(r);
+      let hasDateLabel = false;
+      for (let c = 1; c <= usedCol; c++) {
+        if (cellText(row.getCell(c).value).replace(/\s+/g, "") === "날짜") {
+          hasDateLabel = true;
+          break;
+        }
+      }
       let datesOnRow = 0;
       for (let c = 1; c <= usedCol; c++) {
-        const iso = asDateIso(row.getCell(c).value);
+        const iso = asDateIso(row.getCell(c).value, { allowSerialNumber: hasDateLabel });
         if (iso) {
           datesOnRow += 1;
           dateCols.add(c);
@@ -300,7 +385,8 @@ export function extractSupplyPlanDisplay(
           isoByColRow.set(`${r}:${c}`, iso);
         }
       }
-      if (datesOnRow >= 2) dateHeaderRows.add(r);
+      // 「날짜」 라벨이 있거나, Date/텍스트 날짜가 충분히 연속일 때만 헤더로 본다.
+      if ((hasDateLabel && datesOnRow >= 1) || datesOnRow >= 5) dateHeaderRows.add(r);
     }
 
     const rows: SupplyPlanDisplayCell[][] = [];

@@ -36,6 +36,31 @@ test("날짜 열을 추가하면 공급 행에 편집 칸이 생긴다", async (
   );
 });
 
+test("수량으로 오인된 2009년 isoDate는 파일명 연도로 복구한다", () => {
+  const snapshot = hydrateSupplyPlanIsoDates({
+    fileName: "일일 공급 계획_261130.xlsx",
+    savedAt: new Date().toISOString(),
+    dateFrom: "2009-01-04",
+    dateTo: "2009-12-30",
+    sheets: [
+      {
+        name: "테스트(O)",
+        skipped: false,
+        rows: [
+          [
+            { text: "날짜", role: "metric" },
+            { text: "1/4", role: "date", isoDate: "2009-01-04" },
+            { text: "12/3", role: "date", isoDate: "2026-12-03" },
+          ],
+        ],
+      },
+    ],
+  });
+  assert.equal(snapshot.sheets[0].rows[0][1].isoDate, "2026-01-04");
+  assert.equal(snapshot.sheets[0].rows[0][2].isoDate, "2026-12-03");
+  assert.equal(snapshot.dateFrom, "2026-01-04");
+});
+
 test("isoDate 없는 예전 스냅샷도 hydrate 한다", () => {
   const snapshot = hydrateSupplyPlanIsoDates({
     fileName: "일일 공급 계획_261130.xlsx",
