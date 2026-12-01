@@ -37,6 +37,7 @@ import {
   isBoxLoadingMode,
   needsBoxLoadingReview,
 } from "@/lib/schedule-box-loading";
+import { visitOrderMoveFlags, type VisitOrderEntry } from "@/lib/visit-order-move";
 
 type ScheduleEntry = Awaited<ReturnType<typeof loadEntries>>[number];
 
@@ -115,6 +116,13 @@ export default async function HomePage({
   const confirmedEntries = entries.filter((entry) => entry.status === "CONFIRMED");
   const doneEntries = entries.filter((entry) => entry.status === "DONE");
   const activeEntries = entries.filter((entry) => entry.status !== "DONE");
+  const visitOrderEntries: VisitOrderEntry[] = entries.map((entry) => ({
+    id: entry.id,
+    visitOrder: entry.visitOrder,
+    consolidateGroupId: entry.consolidateGroupId,
+    vehicleTypeId: parseJson<VehicleRecommendation | null>(entry.selectedVehicleJson, null)?.vehicleTypeId ?? null,
+    status: entry.status,
+  }));
 
   const looseBoxEntries = activeEntries.filter(
     (entry) => entry.boxCount != null && (entry.palletCount == null || entry.palletCount === 0),
@@ -201,6 +209,7 @@ export default async function HomePage({
     const qtyUnit = entry.palletCount != null && entry.boxCount == null ? "plt" : "box";
     const quantity = qtyUnit === "plt" ? (entry.palletCount ?? 0) : (entry.boxCount ?? 0);
     const qtyLabel = qtyLabelFor(entry);
+    const moveFlags = visitOrderMoveFlags(visitOrderEntries, entry.id);
 
     return (
       <ScheduleEntryCard
@@ -231,6 +240,8 @@ export default async function HomePage({
         charterFare={extractNoteCharterFare(entry.notes)}
         charterCompany={extractNoteCharterCompany(entry.notes)}
         vehicles={vehicleOptions}
+        canMoveUp={moveFlags.canMoveUp}
+        canMoveDown={moveFlags.canMoveDown}
         warnings={[...new Set([
           ...parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
           ...(needsBoxLoadingReview(
@@ -282,11 +293,13 @@ export default async function HomePage({
             : null,
         ),
       );
+      const moveFlags = visitOrderMoveFlags(visitOrderEntries, first.id);
       return <ScheduleGroupCard
         key={`${first.consolidateGroupId}-${first.status}`}
         date={date} groupId={first.consolidateGroupId} label={consolidateLabel(first.consolidateGroupId) ?? "묶음"}
         status={first.status} selectedVehicleId={selected?.vehicleTypeId ?? null}
         returnTo={view} allowConfirm={view === "confirm"}
+        canMoveUp={moveFlags.canMoveUp} canMoveDown={moveFlags.canMoveDown}
         vehicleName={selected?.vehicleName ?? null} vehicleCount={selected?.vehicleCount ?? 1} vehicles={vehicleOptions} warnings={warnings}
         totalLabel={unknownPallets || boxReview ? `적재 ${formatNumber(totalPallets)} PLT · 확인 필요` : `적재 ${formatNumber(totalPallets)} PLT`}
         items={group.map((entry) => {
@@ -321,16 +334,7 @@ export default async function HomePage({
           </p>
         </div>
         <div className="dispatch-head-actions">
-          <ScheduleRegisterDialog
-            date={date}
-            customProducts={customProducts.filter((product) => product.isActive).map(readCustomProduct)}
-            hiddenProductNames={hiddenProducts.map((product) => product.value)}
-            regions={regions}
-            vehicles={vehicles.map((vehicle) => ({
-              id: vehicle.id,
-              vehicleName: vehicle.vehicleName,
-            }))}
-          />
+          <ScheduleRegisterDialog date={date} />
           <ExportMenu date={date} />
         </div>
       </header>

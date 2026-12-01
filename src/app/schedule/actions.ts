@@ -39,6 +39,7 @@ import {
 } from "@/lib/excel-day-register";
 import { EXCEL_LOGISTICS_REASON_PREFIX } from "@/lib/schedule-vehicle-source";
 import { simulationVehicleName } from "@/lib/simulation-vehicles";
+import { planVisitOrderMove } from "@/lib/visit-order-move";
 
 /**
  * 일반 폼 action용: 항상 redirect.
@@ -831,6 +832,48 @@ export async function splitConsolidateSchedules(formData: FormData) {
   await rebalanceDayFleet(date);
   revalidatePath("/");
   go(formData, { date, ok: result.ok });
+}
+
+/** 같은 차량 레인에서 방문 순서를 한 칸 위·아래로 옮긴다. 합차 묶음은 통째로 이동. */
+export async function moveScheduleVisitOrder(formData: FormData) {
+  const id = text(formData, "id");
+  const date = optionalText(formData, "date") ?? undefined;
+  const direction = text(formData, "direction") === "up" ? "up" : "down";
+  if (!id || !date) go(formData, { date, error: "순서를 바꿀 일정을 확인하세요." });
+
+  const rows = await prisma.scheduleEntry.findMany({
+    where: { deliveryDate: date },
+    select: {
+      id: true,
+      visitOrder: true,
+      consolidateGroupId: true,
+      selectedVehicleJson: true,
+      status: true,
+    },
+  });
+  const planned = planVisitOrderMove(
+    rows.map((row) => ({
+      id: row.id,
+      visitOrder: row.visitOrder,
+      consolidateGroupId: row.consolidateGroupId,
+      vehicleTypeId: parseJson<VehicleRecommendation | null>(row.selectedVehicleJson, null)?.vehicleTypeId ?? null,
+      status: row.status,
+    })),
+    { id, direction },
+  );
+  if (!planned.ok) go(formData, { date, error: planned.error });
+  if (!planned.updates.length) go(formData, { date, ok: "순서가 이미 반영되어 있습니다." });
+
+  await prisma.$transaction(
+    planned.updates.map((item) =>
+      prisma.scheduleEntry.update({
+        where: { id: item.id },
+        data: { visitOrder: item.visitOrder },
+      }),
+    ),
+  );
+  revalidatePath("/");
+  go(formData, { date, ok: "방문 순서를 바꿨습니다." });
 }
 
 export type DeliveryOpsField = "logistics" | "staff" | "charterFare";

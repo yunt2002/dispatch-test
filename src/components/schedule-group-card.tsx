@@ -2,7 +2,7 @@
 
 import {
   changeScheduleGroupStatus, changeScheduleVehicle, deleteScheduleGroup,
-  splitConsolidateSchedules, updateSchedule,
+  moveScheduleVisitOrder, splitConsolidateSchedules, updateSchedule,
 } from "@/app/schedule/actions";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { ConfirmSubmit } from "@/components/confirm-submit";
@@ -20,11 +20,12 @@ export type GroupCardItem = {
   boxLoadingMode: BoxLoadingMode | null; boxPallets: number | null; boxLoadingTarget: string;
 };
 
-export function ScheduleGroupCard({ date, groupId, label, status, items, totalLabel, selectedVehicleId, vehicleName, vehicleCount, vehicles, warnings, returnTo = "request", allowConfirm = true }: {
+export function ScheduleGroupCard({ date, groupId, label, status, items, totalLabel, selectedVehicleId, vehicleName, vehicleCount, vehicles, warnings, returnTo = "request", allowConfirm = true, canMoveUp = false, canMoveDown = false }: {
   date: string; groupId: string; label: string; status: string; items: GroupCardItem[];
   totalLabel: string; selectedVehicleId: string | null; vehicleName: string | null; vehicleCount: number;
   vehicles: ScheduleVehicleOption[]; warnings: string[];
   returnTo?: "request" | "confirm"; allowConfirm?: boolean;
+  canMoveUp?: boolean; canMoveDown?: boolean;
 }) {
   const first = items[0];
   const done = status === "DONE";
@@ -79,6 +80,24 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
         </form>)}
       </details> : null}
       <div className="dispatch-card-actions">
+        {!done && (canMoveUp || canMoveDown) ? (
+          <div className="dispatch-order-actions">
+            <form action={moveScheduleVisitOrder}>
+              <input type="hidden" name="returnTo" value={returnTo} />
+              <input type="hidden" name="id" value={first.id} />
+              <input type="hidden" name="date" value={date} />
+              <input type="hidden" name="direction" value="up" />
+              <button aria-label="묶음 방문 순서 위로" className="dispatch-secondary-button dispatch-card-action" disabled={!canMoveUp} type="submit">↑</button>
+            </form>
+            <form action={moveScheduleVisitOrder}>
+              <input type="hidden" name="returnTo" value={returnTo} />
+              <input type="hidden" name="id" value={first.id} />
+              <input type="hidden" name="date" value={date} />
+              <input type="hidden" name="direction" value="down" />
+              <button aria-label="묶음 방문 순서 아래로" className="dispatch-secondary-button dispatch-card-action" disabled={!canMoveDown} type="submit">↓</button>
+            </form>
+          </div>
+        ) : null}
         {operation !== "confirm" || allowConfirm ? <form action={changeScheduleGroupStatus}>
           <input type="hidden" name="returnTo" value={returnTo} />
           <input type="hidden" name="id" value={first.id} /><input type="hidden" name="date" value={date} /><input type="hidden" name="operation" value={operation} />

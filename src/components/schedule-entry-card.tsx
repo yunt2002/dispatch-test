@@ -6,6 +6,7 @@ import {
   confirmSchedule,
   deleteSchedule,
   markScheduleDone,
+  moveScheduleVisitOrder,
   reopenSchedule,
   splitConsolidateSchedules,
   updateSchedule,
@@ -52,6 +53,8 @@ export function ScheduleEntryCard({
   boxLoadingMode,
   boxPallets,
   boxLoadingTarget,
+  canMoveUp = false,
+  canMoveDown = false,
 }: {
   id: string;
   date: string;
@@ -83,6 +86,8 @@ export function ScheduleEntryCard({
   boxLoadingMode: BoxLoadingMode | null;
   boxPallets: number | null;
   boxLoadingTarget: string;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [editCustomer, setEditCustomer] = useState(customerName ?? "");
@@ -293,6 +298,38 @@ export function ScheduleEntryCard({
       {qtyUnit === "box" && !done ? <ScheduleBoxLoading id={id} date={date} mode={boxLoadingMode} pallets={boxPallets} target={boxLoadingTarget} returnTo={returnTo} /> : null}
 
       <div className="dispatch-card-actions">
+        {!done && (canMoveUp || canMoveDown) ? (
+          <div className="dispatch-order-actions">
+            <form action={moveScheduleVisitOrder}>
+              <input type="hidden" name="returnTo" value={returnTo} />
+              <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="date" value={date} />
+              <input type="hidden" name="direction" value="up" />
+              <button
+                aria-label="방문 순서 위로"
+                className="dispatch-secondary-button dispatch-card-action"
+                disabled={!canMoveUp}
+                type="submit"
+              >
+                ↑
+              </button>
+            </form>
+            <form action={moveScheduleVisitOrder}>
+              <input type="hidden" name="returnTo" value={returnTo} />
+              <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="date" value={date} />
+              <input type="hidden" name="direction" value="down" />
+              <button
+                aria-label="방문 순서 아래로"
+                className="dispatch-secondary-button dispatch-card-action"
+                disabled={!canMoveDown}
+                type="submit"
+              >
+                ↓
+              </button>
+            </form>
+          </div>
+        ) : null}
         {!done ? (
           <button
             className="dispatch-secondary-button dispatch-card-action"

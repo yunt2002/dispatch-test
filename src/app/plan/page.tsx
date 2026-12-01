@@ -1,4 +1,4 @@
-import { ExcelImportForm } from "@/components/excel-import-form";
+import { ScheduleRegisterPanel } from "@/components/schedule-register-panel";
 import {
   Alert,
   ErrorText,
@@ -7,24 +7,24 @@ import {
   PageHeader,
   SuccessText,
 } from "@/components/ui";
-import { prisma } from "@/lib/prisma";
+import { calendarDateFromLocalDate } from "@/lib/calendar-date";
 
 export default async function PlanUploadPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; ok?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; ok?: string; notice?: string; date?: string }>;
 }) {
   const params = await searchParams;
-  const hasExcelDrafts = Boolean(await prisma.scheduleEntry.findFirst({
-    where: { source: "EXCEL", status: "PLANNED" },
-    select: { id: true },
-  }));
+  const boardDate =
+    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)
+      ? params.date
+      : calendarDateFromLocalDate(new Date());
 
   return (
     <div>
       <PageHeader
         title="Excel 처음 가져오기"
-        description="기존 납품예상 일정표를 한 번만 가져옵니다. 이후 일정은 홈에서 등록하고, 같은 양식으로 다시 내보냅니다."
+        description="홈의 새 납품 등록과 같은 화면입니다. 기본은 납품예상 일정표·파일 전체 범위로, 예전 일정표를 한 번에 넣을 때 씁니다."
         actions={<NavButton href="/" primary>일정 · 배차로</NavButton>}
       />
       <ErrorText message={params.error} />
@@ -32,15 +32,18 @@ export default async function PlanUploadPage({
       <NoticeText message={params.notice} />
 
       <Alert variant="info" title="쓰는 방법">
-        1) 기존 Excel을 여기로 가져오기 → 2) 홈에서 지역·수량 등록 → 3) Excel 내보내기
+        홈과 동일한 등록입니다. 여기서는 납품예상·파일 전체가 기본이고, 일상은 홈에서 보드
+        날짜 기준으로 등록하면 됩니다. 엑셀 신청(PLANNED)만 교체되며 확정·완료·취소·수동
+        등록은 남습니다.
       </Alert>
-      {hasExcelDrafts ? (
-        <Alert variant="warn" title="다시 가져오면 엑셀 일정이 교체됩니다">
-          선택한 시트에 포함된 날짜의 엑셀 신청 일정이 교체됩니다. 확정·완료·취소 일정과 홈에서 수기로 등록한 일정은 남습니다.
-        </Alert>
-      ) : null}
 
-      <ExcelImportForm hasExcelDrafts={hasExcelDrafts} />
+      <ScheduleRegisterPanel
+        active
+        date={boardDate}
+        defaultDateScope="all"
+        defaultMode="excel"
+        variant="page"
+      />
     </div>
   );
 }
