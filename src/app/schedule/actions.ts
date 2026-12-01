@@ -936,10 +936,12 @@ export async function updateDeliveryOpsFields(
   }
 
   const logistics = value.replace(/\s+/g, " ").trim();
+  let unmatched = 0;
   for (const entry of editable) {
     const selected = logistics
       ? await resolveLogisticsVehicle(logistics, entry.palletCount)
       : null;
+    if (logistics && !selected) unmatched += 1;
     const reasonLines = (entry.recommendationReason ?? "").split("\n").filter(Boolean);
     const withoutExcel = reasonLines.filter((line) => !line.startsWith(EXCEL_LOGISTICS_REASON_PREFIX));
     const nextReason = selected
@@ -949,7 +951,9 @@ export async function updateDeliveryOpsFields(
       where: { id: entry.id },
       data: {
         logistics: logistics || null,
+        // 인식 실패 시 추천으로 되돌아가 표·카드가 어긋나지 않게 둘 다 비운다.
         selectedVehicleJson: selected ? JSON.stringify(selected) : null,
+        recommendedVehicleJson: selected ? entry.recommendedVehicleJson : null,
         recommendationReason: nextReason,
       },
     });
@@ -958,7 +962,7 @@ export async function updateDeliveryOpsFields(
     data: {
       userAction: "delivery_ops_logistics",
       routeCode: date,
-      selectedResult: `${editable.length}건 · ${logistics || "(비움)"}`,
+      selectedResult: `${editable.length}건 · ${logistics || "(비움)"}${unmatched ? ` · 미인식 ${unmatched}` : ""}`,
     },
   });
   try {
@@ -967,5 +971,12 @@ export async function updateDeliveryOpsFields(
     console.error("납품예상 물류 수정 후 재배정 실패", date, error);
   }
   revalidatePath("/");
-  return { ok: true, message: logistics ? "물류를 저장했습니다." : "물류를 비웠습니다." };
+  if (!logistics) return { ok: true, message: "물류를 비웠습니다." };
+  if (unmatched) {
+    return {
+      ok: true,
+      message: `물류를 저장했습니다. 차량으로 인식되지 않은 문구 ${unmatched}건은 표·카드에 같은 문구로만 표시됩니다.`,
+    };
+  }
+  return { ok: true, message: "물류를 저장했습니다. 보드 차량도 맞춰 두었습니다." };
 }

@@ -98,9 +98,12 @@ export function ScheduleEntryCard({
       recommendedVehicleTypeId &&
       selectedVehicleTypeId !== recommendedVehicleTypeId,
   );
-  const vehicleLabel = selectedName
-    ? `${selectedName}${selectedCount > 1 ? ` ×${selectedCount}` : ""}`
-    : logistics || "차량 미지정";
+  // 납품예상 표의 물류 문구와 맞춘다. 선택 차량명만 있으면 그걸 쓴다.
+  const vehicleLabel = logistics?.trim()
+    ? logistics.trim()
+    : selectedName
+      ? `${selectedName}${selectedCount > 1 ? ` ×${selectedCount}` : ""}`
+      : "차량 미지정";
   const vehicleShort = selectedName === "스타리아" ? "S" : selectedName?.replace("차", "") || "—";
   const showCharterFareEdit =
     selectedVehicleTypeId === "external:charter" ||

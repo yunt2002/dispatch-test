@@ -3,17 +3,17 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateDeliveryOpsFields, type DeliveryOpsField } from "@/app/schedule/actions";
+import { deliveryScheduleMeta } from "@/lib/delivery-schedule-meta";
 import {
   DELIVERY_HEADERS,
   deliveryMergeSpanMap,
   deliveryRowValues,
   sortDeliveryRows,
   type DeliveryExportRow,
-} from "@/lib/delivery-export";
-import { deliveryScheduleMeta } from "@/lib/delivery-schedule-meta";
-import { extractNoteCharterFare } from "@/lib/excel-day-register";
+} from "@/lib/delivery-schedule-model";
 import { formatNumber, formatSheetDate } from "@/lib/format";
 import { matchProductLoading } from "@/lib/product-loading";
+import { extractNoteCharterFare } from "@/lib/schedule-note-fields";
 
 /** 공급계획 생성 건에 자주 비는 열 — 값이 없으면 화면에서 숨긴다. */
 const OPTIONAL_BLANK_HEADERS = new Set(["거래명세서", "FCL", "상세 Lot, 수량", "성적서"]);

@@ -3,9 +3,9 @@ import {
   monthTitle,
   sortDeliveryRows,
   type DeliveryExportRow,
-} from "@/lib/delivery-export";
-import { extractNoteCharterFare } from "@/lib/excel-day-register";
+} from "@/lib/delivery-schedule-model";
 import { formatSheetDate } from "@/lib/format";
+import { extractNoteCharterFare } from "@/lib/schedule-note-fields";
 
 /** 납품예상 탭/패널 요약. 서버·클라이언트 모두에서 직접 import 해서 쓴다(클라이언트 재export 금지). */
 export function deliveryScheduleMeta(date: string, entries: DeliveryExportRow[]): string {

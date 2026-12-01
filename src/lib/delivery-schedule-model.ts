@@ -1,0 +1,228 @@
+import type { VehicleRecommendation } from "@/lib/dispatch-group";
+import { formatSheetDate } from "@/lib/format";
+import { extractNoteCharterFare, setNoteCharterFare } from "@/lib/schedule-note-fields";
+
+export { formatSheetDate };
+
+/** 개정안(20261126) 월 시트 헤더 순서 그대로 */
+export const DELIVERY_HEADERS = [
+  "일자",
+  "업체명",
+  "업체위치",
+  "품번",
+  "품명",
+  "거래명세서",
+  "FCL",
+  "상세 Lot, 수량",
+  "수량 합계",
+  "박스수량",
+  "박스/개입",
+  "PLT",
+  "물류",
+  "납품직원",
+  "용차비용",
+  "비고 / 개별화물 도착지",
+  "성적서",
+] as const;
+
+export type DeliveryExportRow = {
+  /** 화면 수정용. 엑셀 export에는 안 씀 */
+  id?: string;
+  deliveryDate: string;
+  customerName: string | null;
+  locationName: string;
+  productCode?: string | null;
+  productName?: string | null;
+  quantity?: number | null;
+  boxCount?: number | null;
+  piecesPerBox?: number | null;
+  palletCount?: number | null;
+  /** 있으면 우선. 없으면 notes의 용차비 메모를 쓴다. */
+  charterFare?: number | null;
+  logistics?: string | null;
+  recommendedVehicleJson?: string | null;
+  selectedVehicleJson?: string | null;
+  staff?: string | null;
+  notes?: string | null;
+  status?: string | null;
+};
+
+export function monthSheetName(date: string): string {
+  const [year, month] = date.split("-");
+  return `${year.slice(2)}년 ${month}월`;
+}
+
+export function monthTitle(date: string): string {
+  const month = Number(date.slice(5, 7));
+  const last = new Date(Number(date.slice(0, 4)), month, 0).getDate();
+  return `${month}/1 ~ ${month}/${last} 납품 예상 일정표`;
+}
+
+export function monthRange(date: string): { start: string; end: string } {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const last = new Date(year, month, 0).getDate();
+  const mm = String(month).padStart(2, "0");
+  return {
+    start: `${year}-${mm}-01`,
+    end: `${year}-${mm}-${String(last).padStart(2, "0")}`,
+  };
+}
+
+export function logisticsFromEntry(row: DeliveryExportRow): string {
+  // 사람이 고친 물류 문구를 우선한다. 없으면 선택·추천 차량 표기.
+  const fromField = row.logistics?.trim();
+  if (fromField) return fromField;
+  const selected = parseVehicle(row.selectedVehicleJson);
+  const recommended = parseVehicle(row.recommendedVehicleJson);
+  const pick = selected ?? recommended;
+  if (pick) return formatVehicleLogistics(pick);
+  return "";
+}
+
+export function formatVehicleLogistics(pick: {
+  vehicleName: string;
+  vehicleCount: number;
+  maxWeight?: number | null;
+}): string {
+  let label = pick.vehicleName;
+  const ho = pick.vehicleName.match(/^(\d+)호차$/);
+  if (ho) {
+    const tons = pick.maxWeight && pick.maxWeight > 0 ? pick.maxWeight / 1000 : null;
+    label = tons
+      ? `${ho[1]}호 차량(${trimNum(tons)}t)`
+      : `${ho[1]}호 차량`;
+  }
+  return pick.vehicleCount > 1 ? `${label} ×${pick.vehicleCount}` : label;
+}
+
+function trimNum(n: number): string {
+  return String(Number(n.toFixed(1)));
+}
+
+export function parseVehicle(raw?: string | null): VehicleRecommendation | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as VehicleRecommendation;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 연속 동일 키 구간의 rowspan.
+ * - 0: 위 셀에 합쳐져 그리지 않음
+ * - 1 이상: 그 행에서 시작할 rowspan (빈 키는 병합하지 않음)
+ */
+export function deliveryMergeRowSpans(
+  rows: DeliveryExportRow[],
+  keyOf: (row: DeliveryExportRow) => string,
+): number[] {
+  const spans = Array.from({ length: rows.length }, () => 1);
+  let runStart = 0;
+  for (let i = 1; i <= rows.length; i++) {
+    const prevKey = keyOf(rows[i - 1]!);
+    const nextKey = i < rows.length ? keyOf(rows[i]!) : null;
+    if (!prevKey || nextKey !== prevKey) {
+      const length = i - runStart;
+      if (prevKey && length > 1) {
+        spans[runStart] = length;
+        for (let j = runStart + 1; j < i; j++) spans[j] = 0;
+      }
+      runStart = i;
+    }
+  }
+  return spans;
+}
+
+export function logisticsMergeKey(row: DeliveryExportRow): string {
+  return `${row.deliveryDate}|${row.customerName || ""}|${logisticsFromEntry(row)}`;
+}
+
+/** 화면·엑셀 공통: 일자/업체/위치/물류·직원·용차비 병합 span */
+export function deliveryMergeSpanMap(rows: DeliveryExportRow[]): Partial<
+  Record<(typeof DELIVERY_HEADERS)[number], number[]>
+> {
+  return {
+    일자: deliveryMergeRowSpans(rows, (row) => row.deliveryDate),
+    업체명: deliveryMergeRowSpans(
+      rows,
+      (row) => `${row.deliveryDate}|${row.customerName || ""}`,
+    ),
+    업체위치: deliveryMergeRowSpans(
+      rows,
+      (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.locationName || ""}`,
+    ),
+    물류: deliveryMergeRowSpans(rows, logisticsMergeKey),
+    납품직원: deliveryMergeRowSpans(
+      rows,
+      (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.staff ?? ""}`,
+    ),
+    용차비용: deliveryMergeRowSpans(rows, (row) => {
+      const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
+      return fare == null ? "" : `${logisticsMergeKey(row)}|${Math.round(fare)}`;
+    }),
+  };
+}
+
+export function sortDeliveryRows(rows: DeliveryExportRow[]): DeliveryExportRow[] {
+  return [...rows].sort((a, b) => {
+    const byDate = a.deliveryDate.localeCompare(b.deliveryDate);
+    if (byDate !== 0) return byDate;
+    const byCustomer = (a.customerName || "").localeCompare(b.customerName || "", "ko");
+    if (byCustomer !== 0) return byCustomer;
+    const byLocation = (a.locationName || "").localeCompare(b.locationName || "", "ko");
+    if (byLocation !== 0) return byLocation;
+    return logisticsFromEntry(a).localeCompare(logisticsFromEntry(b), "ko");
+  });
+}
+
+/** 화면·엑셀 공통 행 값 (개정안 열 순서). */
+export function deliveryRowValues(
+  row: DeliveryExportRow,
+  opts?: { qty?: number | null; perBox?: number | null; fare?: number | null },
+): Array<string | number | null> {
+  const qty = opts?.qty ?? row.quantity ?? null;
+  const perBox = opts?.perBox ?? row.piecesPerBox ?? null;
+  const fare = opts?.fare ?? row.charterFare ?? extractNoteCharterFare(row.notes);
+  return [
+    formatSheetDate(row.deliveryDate),
+    row.customerName || null,
+    row.locationName || null,
+    row.productCode || null,
+    row.productName || null,
+    null,
+    null,
+    null,
+    qty,
+    row.boxCount ?? null,
+    perBox,
+    row.palletCount ?? null,
+    logisticsFromEntry(row) || null,
+    row.staff || null,
+    fare,
+    // 용차비용 열에 넣었으므로 비고의 용차비 줄은 빼서 중복 표기를 피한다.
+    setNoteCharterFare(row.notes, null),
+    null,
+  ];
+}
+
+export function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/** 기간 라벨 (파일명·메일 제목용) */
+export function dateRangeLabel(start: string, end: string): string {
+  if (start === end) return formatSheetDate(start);
+  return `${formatSheetDate(start)}~${formatSheetDate(end)}`;
+}
+
+export function filterRowsByDateRange(
+  rows: DeliveryExportRow[],
+  start: string,
+  end: string,
+): DeliveryExportRow[] {
+  const from = start <= end ? start : end;
+  const to = start <= end ? end : start;
+  return rows.filter((row) => row.deliveryDate >= from && row.deliveryDate <= to);
+}
