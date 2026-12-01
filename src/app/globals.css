@@ -2929,6 +2929,51 @@ a.dispatch-workflow-step:hover {
   align-items: center;
   gap: 8px;
 }
+.supply-plan-view-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid #d8d2c6;
+  border-radius: 10px;
+  background: #f3f1eb;
+  gap: 2px;
+}
+.supply-plan-view-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #5c5852;
+  font-size: 12.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.supply-plan-view-btn.is-active {
+  background: #fff;
+  color: #9a3e20;
+  box-shadow: 0 1px 0 rgba(40, 35, 28, 0.06);
+}
+.supply-plan-work-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.supply-plan-work-toolbar .supply-plan-edit-hint {
+  margin: 0;
+  flex: 1 1 240px;
+}
+.supply-plan-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #5c5852;
+  white-space: nowrap;
+}
 .supply-plan-date-add {
   display: inline-flex;
   align-items: center;
@@ -3032,6 +3077,128 @@ a.dispatch-workflow-step:hover {
   background: #1f1f1f;
   color: #fff;
 }
+.supply-plan-work-wrap {
+  overflow: auto;
+  max-height: min(70vh, 820px);
+  border: 1px solid #d5cfc3;
+  border-radius: 10px;
+  background: #fff;
+}
+.supply-plan-work {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.supply-plan-work th,
+.supply-plan-work td {
+  border-bottom: 1px solid #e6e1d7;
+  border-right: 1px solid #efeae2;
+  padding: 8px 10px;
+  vertical-align: middle;
+  background: #fff;
+}
+.supply-plan-work thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #f4f1ea;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 1px 0 #d8d2c6;
+}
+.supply-plan-work-sticky {
+  position: sticky;
+  z-index: 2;
+  background: #fff;
+  text-align: left;
+}
+.supply-plan-work thead .supply-plan-work-sticky {
+  z-index: 4;
+  background: #f4f1ea;
+}
+.supply-plan-work-sticky.is-product {
+  left: 0;
+  min-width: 180px;
+  max-width: 260px;
+  box-shadow: 1px 0 0 #e6e1d7;
+}
+.supply-plan-work-sticky.is-customer {
+  left: 180px;
+  min-width: 120px;
+  max-width: 180px;
+  box-shadow: 2px 0 0 #d8d2c6;
+  color: #5c5852;
+}
+.supply-plan-work-sticky.is-product strong {
+  display: block;
+  font-weight: 800;
+  color: #2f2c28;
+}
+.supply-plan-work-sticky.is-product small {
+  display: block;
+  margin-top: 2px;
+  color: #7a746a;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.supply-plan-work-date {
+  min-width: 78px;
+}
+.supply-plan-work-date.is-board-date,
+.supply-plan-work-qty.is-board-date {
+  background: #f7efe8;
+}
+.supply-plan-work thead th.is-board-date {
+  background: #f0e2d6;
+  color: #9a3e20;
+}
+.supply-plan-work-qty {
+  text-align: center;
+  padding: 4px 6px;
+}
+.supply-plan-work-qty.is-missing {
+  color: #b0aaa0;
+  background: #faf9f6;
+}
+.supply-plan-work-input {
+  width: 100%;
+  min-width: 64px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #f3faf3;
+  text-align: center;
+  font: inherit;
+  font-weight: 750;
+  color: #145a20;
+  padding: 6px 4px;
+}
+.supply-plan-work-input.has-value {
+  background: #e5f4e5;
+}
+.supply-plan-work-input:focus {
+  outline: none;
+  border-color: #64b5f6;
+  background: #fff;
+}
+.supply-plan-work-input.is-ssr-placeholder {
+  display: inline-block;
+  min-height: 1.2em;
+}
+.supply-plan-work tbody tr:hover td {
+  background: #fbfaf7;
+}
+.supply-plan-work tbody tr:hover .supply-plan-work-sticky {
+  background: #fbfaf7;
+}
+.supply-plan-work tbody tr:hover .supply-plan-work-input {
+  background: #eaf6ea;
+}
+
 .supply-plan-sheet-wrap {
   overflow: auto;
   max-height: min(70vh, 820px);

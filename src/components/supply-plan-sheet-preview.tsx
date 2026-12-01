@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { applyEditedSupplyPlanDay } from "@/app/schedule/register-excel-day";
 import {
@@ -13,9 +13,13 @@ import {
   removeSupplyPlanDateColumn,
   supplyPlanMeta,
   type SupplyPlanDisplayCell,
+  type SupplyPlanDisplaySheet,
   type SupplyPlanDisplaySnapshot,
 } from "@/lib/supply-plan-display";
 import { formatSheetDate } from "@/lib/format";
+import { buildSupplyPlanWorkView } from "@/lib/supply-plan-work-view";
+
+type ViewMode = "work" | "excel";
 
 export function SupplyPlanSheetPreview({
   snapshot,
@@ -36,6 +40,8 @@ export function SupplyPlanSheetPreview({
     const sheets = snapshot?.sheets.filter((sheet) => !sheet.skipped) ?? [];
     return sheets[0]?.name ?? "";
   });
+  const [viewMode, setViewMode] = useState<ViewMode>("work");
+  const [onlyWithQty, setOnlyWithQty] = useState(true);
   const [newDate, setNewDate] = useState("");
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   const [progress, setProgress] = useState<{
@@ -58,6 +64,12 @@ export function SupplyPlanSheetPreview({
   const activeSheets = draft?.sheets.filter((sheet) => !sheet.skipped) ?? [];
   const current =
     activeSheets.find((sheet) => sheet.name === tab) ?? activeSheets[0] ?? null;
+
+  const workView = useMemo(
+    () => (current ? buildSupplyPlanWorkView(current) : { dates: [], rows: [] }),
+    [current],
+  );
+  const visibleWorkRows = onlyWithQty ? workView.rows.filter((row) => row.hasQty) : workView.rows;
 
   function updateCell(rowIndex: number, colIndex: number, text: string) {
     if (!draft || !current) return;
@@ -265,6 +277,22 @@ export function SupplyPlanSheetPreview({
           })}
         </div>
         <div className="supply-plan-edit-actions">
+          <div className="supply-plan-view-toggle" role="group" aria-label="보기 방식">
+            <button
+              type="button"
+              className={viewMode === "work" ? "supply-plan-view-btn is-active" : "supply-plan-view-btn"}
+              onClick={() => setViewMode("work")}
+            >
+              업무형
+            </button>
+            <button
+              type="button"
+              className={viewMode === "excel" ? "supply-plan-view-btn is-active" : "supply-plan-view-btn"}
+              onClick={() => setViewMode("excel")}
+            >
+              원본 엑셀
+            </button>
+          </div>
           <label className="supply-plan-date-add">
             <span>날짜 열</span>
             <input
@@ -338,56 +366,229 @@ export function SupplyPlanSheetPreview({
           {message.text}
         </p>
       ) : null}
-      <p className="supply-plan-edit-hint">
-        <strong>초록 칸 = 공급 수량</strong>입니다. 위 <strong>날짜 열</strong>에서 날짜를 고른 뒤{" "}
-        <strong>끼워 넣기</strong> 또는 <strong>빼기</strong>하세요. 저장하면 납품예상에 반영됩니다.
-      </p>
 
-      {current ? (
-        <div className="supply-plan-sheet-wrap">
-          <table className="supply-plan-sheet">
-            <colgroup>
-              {(current.colWidths?.length
-                ? current.colWidths
-                : (current.rows[0]?.map(() => 8.7) ?? [])
-              ).map((width, index) => (
-                <col key={index} style={{ width: excelWidthToPx(width, index) }} />
-              ))}
-            </colgroup>
-            <tbody>
-              {current.rows.map((row, rowIndex) => {
-                const metric = rowMetricLabel(row);
-                const rowClass =
-                  metric === "공급"
-                    ? "supply-plan-row is-supply-row"
-                    : metric === "소요량"
-                      ? "supply-plan-row is-demand-row"
-                      : metric
-                        ? "supply-plan-row is-other-metric-row"
-                        : "supply-plan-row";
+      {viewMode === "work" ? (
+        <>
+          <div className="supply-plan-work-toolbar">
+            <p className="supply-plan-edit-hint">
+              기본은 <strong>업무형</strong>입니다. 공급 수량만 품목×날짜로 보여 줍니다. 원본 배치가 필요하면{" "}
+              <strong>원본 엑셀</strong>로 바꾸세요.
+            </p>
+            <label className="supply-plan-filter">
+              <input
+                type="checkbox"
+                checked={onlyWithQty}
+                onChange={(event) => setOnlyWithQty(event.target.checked)}
+              />
+              수량 있는 행만
+            </label>
+          </div>
+          {current ? (
+            <SupplyPlanWorkTable
+              dates={workView.dates}
+              rows={visibleWorkRows}
+              boardDate={boardDate}
+              totalRowCount={workView.rows.length}
+              onChange={updateCell}
+            />
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p className="supply-plan-edit-hint">
+            원본 엑셀 병합·열 너비를 그대로 보여 줍니다. 일상 수정은 <strong>업무형</strong>이 더 읽기 쉽습니다.
+          </p>
+          {current ? <SupplyPlanExcelTable sheet={current} onChange={updateCell} /> : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SupplyPlanWorkTable({
+  dates,
+  rows,
+  boardDate,
+  totalRowCount,
+  onChange,
+}: {
+  dates: string[];
+  rows: ReturnType<typeof buildSupplyPlanWorkView>["rows"];
+  boardDate?: string;
+  totalRowCount: number;
+  onChange: (rowIndex: number, colIndex: number, text: string) => void;
+}) {
+  if (!dates.length) {
+    return (
+      <p className="supply-plan-preview-empty">
+        이 시트에서 날짜 열을 찾지 못했습니다. 원본 엑셀 보기에서 확인하거나 엑셀을 다시 올려 주세요.
+      </p>
+    );
+  }
+
+  if (!rows.length) {
+    return (
+      <p className="supply-plan-preview-empty">
+        표시할 공급 행이 없습니다.
+        {totalRowCount > 0 ? " 「수량 있는 행만」을 끄면 빈 행도 볼 수 있습니다." : ""}
+      </p>
+    );
+  }
+
+  return (
+    <div className="supply-plan-work-wrap">
+      <table className="supply-plan-work">
+        <thead>
+          <tr>
+            <th className="supply-plan-work-sticky is-product">품목</th>
+            <th className="supply-plan-work-sticky is-customer">거래처</th>
+            {dates.map((date) => (
+              <th
+                key={date}
+                className={
+                  boardDate === date ? "supply-plan-work-date is-board-date" : "supply-plan-work-date"
+                }
+              >
+                {formatSheetDate(date)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.key}>
+              <td className="supply-plan-work-sticky is-product">
+                <strong>{row.product}</strong>
+                {row.code ? <small>{row.code}</small> : null}
+              </td>
+              <td className="supply-plan-work-sticky is-customer">{row.customer || "—"}</td>
+              {dates.map((date) => {
+                const qty = row.quantities[date];
+                if (!qty) {
+                  return (
+                    <td key={date} className="supply-plan-work-qty is-missing">
+                      —
+                    </td>
+                  );
+                }
                 return (
-                  <tr key={rowIndex} className={rowClass} data-metric={metric || undefined}>
-                    {row.map((cell, colIndex) => {
-                      if (cell.mergeSlave) return null;
-                      return (
-                        <SupplyPlanCell
-                          key={`${current.name}-${rowIndex}-${colIndex}-${cell.isoDate ?? ""}`}
-                          cell={cell}
-                          colIndex={colIndex}
-                          stickyCols={current.stickyCols ?? 0}
-                          colWidths={current.colWidths}
-                          row={row}
-                          onChange={(text) => updateCell(rowIndex, colIndex, text)}
-                        />
-                      );
-                    })}
-                  </tr>
+                  <td
+                    key={date}
+                    className={
+                      boardDate === date
+                        ? "supply-plan-work-qty is-board-date"
+                        : "supply-plan-work-qty"
+                    }
+                  >
+                    <WorkQtyInput
+                      text={qty.text}
+                      label={`${row.product} ${formatSheetDate(date)} 공급`}
+                      onChange={(text) => onChange(qty.rowIndex, qty.colIndex, text)}
+                    />
+                  </td>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function WorkQtyInput({
+  text,
+  label,
+  onChange,
+}: {
+  text: string;
+  label: string;
+  onChange: (text: string) => void;
+}) {
+  const [mounted, setMounted] = useState(false);
+  const [value, setValue] = useState(text);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    setValue(text);
+  }, [text]);
+
+  if (!mounted) {
+    return (
+      <span className="supply-plan-work-input is-ssr-placeholder" aria-hidden>
+        {text}
+      </span>
+    );
+  }
+
+  return (
+    <input
+      className={`supply-plan-work-input${value.trim() ? " has-value" : ""}`}
+      inputMode="decimal"
+      value={value}
+      aria-label={label}
+      onChange={(event) => {
+        const next = event.target.value;
+        setValue(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
+function SupplyPlanExcelTable({
+  sheet,
+  onChange,
+}: {
+  sheet: SupplyPlanDisplaySheet;
+  onChange: (rowIndex: number, colIndex: number, text: string) => void;
+}) {
+  return (
+    <div className="supply-plan-sheet-wrap">
+      <table className="supply-plan-sheet">
+        <colgroup>
+          {(sheet.colWidths?.length
+            ? sheet.colWidths
+            : (sheet.rows[0]?.map(() => 8.7) ?? [])
+          ).map((width, index) => (
+            <col key={index} style={{ width: excelWidthToPx(width, index) }} />
+          ))}
+        </colgroup>
+        <tbody>
+          {sheet.rows.map((row, rowIndex) => {
+            const metric = rowMetricLabel(row);
+            const rowClass =
+              metric === "공급"
+                ? "supply-plan-row is-supply-row"
+                : metric === "소요량"
+                  ? "supply-plan-row is-demand-row"
+                  : metric
+                    ? "supply-plan-row is-other-metric-row"
+                    : "supply-plan-row";
+            return (
+              <tr key={rowIndex} className={rowClass} data-metric={metric || undefined}>
+                {row.map((cell, colIndex) => {
+                  if (cell.mergeSlave) return null;
+                  return (
+                    <SupplyPlanCell
+                      key={`${sheet.name}-${rowIndex}-${colIndex}-${cell.isoDate ?? ""}`}
+                      cell={cell}
+                      colIndex={colIndex}
+                      stickyCols={sheet.stickyCols ?? 0}
+                      colWidths={sheet.colWidths}
+                      row={row}
+                      onChange={(text) => onChange(rowIndex, colIndex, text)}
+                    />
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -403,7 +604,6 @@ function rowMetricLabel(row: SupplyPlanDisplayCell[]): string {
 
 function excelWidthToPx(width: number, colIndex = 0): number {
   const w = Number.isFinite(width) && width > 0 ? width : 8.7;
-  // 왼쪽 라벨·품명 열은 잘리지 않게, 날짜 열은 요일까지 보이게 최소폭을 준다.
   const min = colIndex === 0 ? 44 : colIndex < 5 ? 64 : 48;
   return Math.max(min, Math.round(w * 8 + 6));
 }
@@ -415,7 +615,6 @@ function stickyLeftPx(
   row?: SupplyPlanDisplayCell[],
 ): number | undefined {
   if (colIndex >= stickyCols) return undefined;
-  // 가로 병합이 sticky 구간에 있으면 left 계산이 어긋나 겹침 → 해당 행은 sticky 생략
   const stickyHasWideMerge = (row ?? [])
     .slice(0, stickyCols)
     .some((cell) => !cell.mergeSlave && (cell.colSpan ?? 1) > 1);
