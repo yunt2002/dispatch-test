@@ -8,6 +8,18 @@ import {
   scheduleEntryAppSettingKeys,
 } from "./schedule-entry-settings";
 
+function matchesSettingWhere(where: { OR?: Array<Record<string, unknown>> }, key: string): boolean {
+  return Boolean(
+    where.OR?.some((clause) => {
+      const filter = clause.key as { in?: string[]; startsWith?: string } | undefined;
+      if (!filter) return false;
+      if (Array.isArray(filter.in) && filter.in.includes(key)) return true;
+      if (typeof filter.startsWith === "string" && key.startsWith(filter.startsWith)) return true;
+      return false;
+    }),
+  );
+}
+
 test("일정 AppSetting 키는 박스 적재·타깃을 포함한다", () => {
   assert.deepEqual(scheduleEntryAppSettingKeys(["a", "b"]), [
     boxLoadingKey("a"),
@@ -34,18 +46,9 @@ test("삭제 시 박스적재·운임 키를 함께 지운다", async () => {
       async deleteMany({ where }) {
         const before = settings.size;
         for (const key of [...settings.keys()]) {
-          const hitExact = where.OR?.some(
-            (clause) => "key" in clause && clause.key && "in" in clause.key && clause.key.in?.includes(key),
-          );
-          const hitPrefix = where.OR?.some(
-            (clause) =>
-              "key" in clause &&
-              clause.key &&
-              "startsWith" in clause.key &&
-              typeof clause.key.startsWith === "string" &&
-              key.startsWith(clause.key.startsWith),
-          );
-          if (hitExact || hitPrefix) settings.delete(key);
+          if (matchesSettingWhere(where as { OR?: Array<Record<string, unknown>> }, key)) {
+            settings.delete(key);
+          }
         }
         return { count: before - settings.size };
       },
@@ -90,18 +93,9 @@ test("신청·확정만 지우고 설정 키도 정리한다", async () => {
         async deleteMany({ where }) {
           const before = settings.size;
           for (const key of [...settings.keys()]) {
-            const hitExact = where.OR?.some(
-              (clause) => "key" in clause && clause.key && "in" in clause.key && clause.key.in?.includes(key),
-            );
-            const hitPrefix = where.OR?.some(
-              (clause) =>
-                "key" in clause &&
-                clause.key &&
-                "startsWith" in clause.key &&
-                typeof clause.key.startsWith === "string" &&
-                key.startsWith(clause.key.startsWith),
-            );
-            if (hitExact || hitPrefix) settings.delete(key);
+            if (matchesSettingWhere(where as { OR?: Array<Record<string, unknown>> }, key)) {
+              settings.delete(key);
+            }
           }
           return { count: before - settings.size };
         },
