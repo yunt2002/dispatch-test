@@ -6,13 +6,16 @@ import { applyEditedSupplyPlanDay } from "@/app/schedule/register-excel-day";
 import {
   addSupplyPlanDateColumn,
   hydrateSupplyPlanIsoDates,
+  listSupplyPlanDates,
   listSupplyPlanDatesWithQty,
   patchSupplyPlanCell,
   refreshSupplyPlanDates,
+  removeSupplyPlanDateColumn,
   supplyPlanMeta,
   type SupplyPlanDisplayCell,
   type SupplyPlanDisplaySnapshot,
 } from "@/lib/supply-plan-display";
+import { formatSheetDate } from "@/lib/format";
 
 export function SupplyPlanSheetPreview({
   snapshot,
@@ -90,6 +93,30 @@ export function SupplyPlanSheetPreview({
     } catch (error) {
       setMessage({
         text: error instanceof Error ? error.message : "날짜를 추가하지 못했습니다.",
+        tone: "error",
+      });
+    }
+  }
+
+  function handleRemoveDate() {
+    if (!draft || !newDate) return;
+    if (
+      !confirm(
+        `${formatSheetDate(newDate)} 날짜 열을 모든 시트에서 뺄까요? 그 날짜 공급 수량도 함께 사라집니다.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      setDraft(removeSupplyPlanDateColumn(draft, newDate));
+      setNewDate("");
+      setMessage({
+        text: `${newDate} 열을 뺐습니다. 저장하면 납품예상에도 반영됩니다.`,
+        tone: "ok",
+      });
+    } catch (error) {
+      setMessage({
+        text: error instanceof Error ? error.message : "날짜 열을 빼지 못했습니다.",
         tone: "error",
       });
     }
@@ -206,6 +233,7 @@ export function SupplyPlanSheetPreview({
 
   const progressPercent =
     progress && progress.total > 0 ? Math.round((progress.index / progress.total) * 100) : 0;
+  const existingDates = listSupplyPlanDates(draft);
 
   return (
     <div className={panel ? "supply-plan-preview is-panel" : "supply-plan-preview"}>
@@ -238,15 +266,31 @@ export function SupplyPlanSheetPreview({
         </div>
         <div className="supply-plan-edit-actions">
           <label className="supply-plan-date-add">
-            <span>날짜 열 추가</span>
+            <span>날짜 열</span>
             <input
               type="date"
               value={newDate}
               onChange={(event) => setNewDate(event.target.value)}
-              aria-label="추가할 공급 날짜"
+              list="supply-plan-existing-dates"
+              aria-label="추가하거나 뺄 공급 날짜"
             />
+            <datalist id="supply-plan-existing-dates">
+              {existingDates.map((date) => (
+                <option key={date} value={date}>
+                  {formatSheetDate(date)}
+                </option>
+              ))}
+            </datalist>
             <button type="button" className="dispatch-secondary-button" onClick={handleAddDate} disabled={!newDate}>
               끼워 넣기
+            </button>
+            <button
+              type="button"
+              className="dispatch-delete-button"
+              onClick={handleRemoveDate}
+              disabled={!newDate || !existingDates.includes(newDate)}
+            >
+              빼기
             </button>
           </label>
           {retryFrom != null ? (
@@ -295,9 +339,8 @@ export function SupplyPlanSheetPreview({
         </p>
       ) : null}
       <p className="supply-plan-edit-hint">
-        <strong>초록 칸 = 공급 수량</strong>입니다. 새 날짜는 위 <strong>날짜 열 추가</strong>에서 고른 뒤{" "}
-        <strong>끼워 넣기</strong>하면 됩니다(예: 12/31 옆에 1/2). 날짜 순으로 들어가며, 저장하면
-        납품예상이 만들어집니다. 표가 깨져 보이면 엑셀을 다시 올려 주세요.
+        <strong>초록 칸 = 공급 수량</strong>입니다. 위 <strong>날짜 열</strong>에서 날짜를 고른 뒤{" "}
+        <strong>끼워 넣기</strong> 또는 <strong>빼기</strong>하세요. 저장하면 납품예상에 반영됩니다.
       </p>
 
       {current ? (

@@ -9,6 +9,7 @@ import {
   extractSupplyPlanDisplay,
   hydrateSupplyPlanIsoDates,
   patchSupplyPlanCell,
+  removeSupplyPlanDateColumn,
 } from "@/lib/supply-plan-display";
 
 const fixture = path.resolve("fixtures/daily-supply-plan_261130.xlsx");
@@ -76,6 +77,13 @@ test("새 날짜 열은 기존 날짜 사이에 날짜 순으로 끼워 넣는�
   assert.equal(header[2]?.text.includes("1/2"), true);
   assert.equal(snapshot.sheets[0]!.rows[1]![2]?.role, "supply");
   assert.equal(snapshot.sheets[0]!.colWidths?.length, 5);
+
+  const removed = removeSupplyPlanDateColumn(snapshot, "2027-01-02");
+  assert.deepEqual(
+    removed.sheets[0]!.rows[0]!.map((cell) => cell.isoDate ?? null),
+    [null, "2026-12-31", "2027-01-05", null],
+  );
+  assert.equal(removed.sheets[0]!.colWidths?.length, 4);
 });
 
 test("수량으로 오인된 2009년 isoDate는 파일명 연도로 복구한다", () => {

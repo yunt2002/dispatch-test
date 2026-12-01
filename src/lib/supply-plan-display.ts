@@ -487,6 +487,76 @@ export function addSupplyPlanDateColumn(
   });
 }
 
+/** 모든 활성 시트에서 해당 날짜 열을 제거한다. */
+export function removeSupplyPlanDateColumn(
+  snapshot: SupplyPlanDisplaySnapshot,
+  isoDate: string,
+): SupplyPlanDisplaySnapshot {
+  if (!isIsoDate(isoDate)) throw new Error("날짜 형식을 확인하세요. (YYYY-MM-DD)");
+
+  let found = false;
+  const sheets = snapshot.sheets.map((sheet) => {
+    if (sheet.skipped || !sheet.rows.length) return sheet;
+
+    let removeCol = -1;
+    for (const row of sheet.rows) {
+      const index = row.findIndex((cell) => cell.isoDate === isoDate);
+      if (index >= 0) {
+        removeCol = index;
+        break;
+      }
+    }
+    if (removeCol < 0) return sheet;
+    found = true;
+
+    const rows = sheet.rows.map((row) => {
+      if (removeCol >= row.length) return row;
+      const next = [...row];
+
+      for (let c = 0; c < removeCol; c++) {
+        const cell = next[c];
+        if (!cell || cell.mergeSlave) continue;
+        const span = cell.colSpan ?? 1;
+        if (c + span > removeCol) {
+          const nextSpan = span - 1;
+          if (nextSpan > 1) next[c] = { ...cell, colSpan: nextSpan };
+          else {
+            const { colSpan: _ignored, ...rest } = cell;
+            next[c] = rest;
+          }
+        }
+      }
+
+      const removed = next[removeCol]!;
+      const removedSpan = removed.colSpan ?? 1;
+      if (!removed.mergeSlave && removedSpan > 1 && removeCol + 1 < next.length) {
+        const remain = removedSpan - 1;
+        next[removeCol + 1] = {
+          text: removed.text,
+          role: removed.role,
+          editable: removed.editable,
+          ...(remain > 1 ? { colSpan: remain } : {}),
+        };
+      }
+
+      next.splice(removeCol, 1);
+      return next;
+    });
+
+    const colWidths = sheet.colWidths ? [...sheet.colWidths] : undefined;
+    if (colWidths && removeCol < colWidths.length) colWidths.splice(removeCol, 1);
+    return { ...sheet, rows, colWidths };
+  });
+
+  if (!found) throw new Error("그 날짜 열이 없습니다. 표의 날짜를 확인하세요.");
+
+  return refreshSupplyPlanDates({
+    ...snapshot,
+    sheets,
+    savedAt: new Date().toISOString(),
+  });
+}
+
 /** 워크북을 화면용 시트 표로 추출한다. 예상재고 시트는 스킵 표시만. */
 export function extractSupplyPlanDisplay(
   workbook: ExcelJS.Workbook,
