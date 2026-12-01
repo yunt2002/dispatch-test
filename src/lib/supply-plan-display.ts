@@ -1,7 +1,7 @@
 import type ExcelJS from "exceljs";
 import { cellText } from "@/lib/delivery-excel";
 import { isIsoDate } from "@/lib/excel-day-register";
-import { formatSheetDateYear } from "@/lib/format";
+import { formatSheetDate, formatSheetDateYear } from "@/lib/format";
 
 const SKIP_SHEET = /예상\s*재고|재고\s*\(/i;
 
@@ -13,12 +13,17 @@ export function isPlausibleSupplyPlanDate(iso: string): boolean {
 
 export type SupplyPlanDisplayCell = {
   text: string;
-  /** 날짜 헤더 / 공급 수량 / 지표 라벨 */
-  role?: "date" | "supply" | "metric";
+  /** 날짜 헤더 / 공급 수량 / 지표 라벨 / 시트 제목 */
+  role?: "date" | "supply" | "metric" | "title";
   /** 날짜 헤더 셀의 ISO (YYYY-MM-DD) */
   isoDate?: string;
   /** 공급 수량 셀 — 화면에서 수정 가능 */
   editable?: boolean;
+  /** 엑셀 병합 마스터 */
+  rowSpan?: number;
+  colSpan?: number;
+  /** 병합 슬레이브 — DOM에서 생략, 행렬 인덱스는 유지 */
+  mergeSlave?: boolean;
 };
 
 export type SupplyPlanDisplaySheet = {
@@ -27,6 +32,10 @@ export type SupplyPlanDisplaySheet = {
   note?: string;
   /** 행 × 열. 스킵 시트는 빈 배열 */
   rows: SupplyPlanDisplayCell[][];
+  /** 엑셀 열 너비(문자 단위). 1-based 인덱스에 맞춤 length = 열 수 */
+  colWidths?: number[];
+  /** 왼쪽에서 고정할 열 수(날짜 열 직전까지) */
+  stickyCols?: number;
 };
 
 export type SupplyPlanDisplaySnapshot = {
@@ -85,29 +94,81 @@ function asDateIso(
   return null;
 }
 
-function formatDisplayValue(value: ExcelJS.CellValue): string {
+function formatDisplayValue(value: ExcelJS.CellValue, options?: { dateWithWeekday?: boolean }): string {
   if (value == null || value === "") return "";
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     const iso = asDateIso(value);
     if (iso) {
-      const [, mo, da] = iso.split("-");
-      return `${Number(mo)}/${Number(da)}`;
+      return options?.dateWithWeekday ? formatSheetDate(iso) : shortDateLabel(iso);
     }
   }
   // 숫자는 수량으로만 표시. 시리얼→날짜 변환 금지(4만 EA가 2009년으로 바뀌던 원인).
   if (typeof value === "number" && Number.isFinite(value)) {
-    return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
+    if (Number.isInteger(value)) return value.toLocaleString("en-US");
+    return String(Math.round(value * 1000) / 1000);
   }
   if (typeof value === "object" && value && "result" in value) {
-    return formatDisplayValue((value as { result?: ExcelJS.CellValue }).result ?? null);
+    return formatDisplayValue((value as { result?: ExcelJS.CellValue }).result ?? null, options);
   }
   if (typeof value === "object" && value && "richText" in value) {
-    return cellText(value).trim();
+    return (value as ExcelJS.CellRichTextValue).richText
+      .map((part) => part.text)
+      .join("")
+      .replace(/\r\n/g, "\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .trim();
   }
   if (typeof value === "object" && value && "text" in value) {
-    return String((value as { text?: string }).text ?? "").trim();
+    return String((value as { text?: string }).text ?? "").replace(/\r\n/g, "\n").trim();
   }
   return cellText(value).trim();
+}
+
+function colLettersToNumber(letters: string): number {
+  let n = 0;
+  for (const ch of letters.toUpperCase()) {
+    if (ch < "A" || ch > "Z") continue;
+    n = n * 26 + (ch.charCodeAt(0) - 64);
+  }
+  return n;
+}
+
+function parseA1(cellRef: string): { row: number; col: number } | null {
+  const match = cellRef.trim().match(/^([A-Za-z]+)(\d+)$/);
+  if (!match) return null;
+  return { col: colLettersToNumber(match[1]), row: Number(match[2]) };
+}
+
+/** 엑셀 병합 범위를 마스터/슬레이브 맵으로 만든다. */
+function buildMergeLayout(
+  sheet: ExcelJS.Worksheet,
+  usedRow: number,
+  usedCol: number,
+): {
+  masters: Map<string, { rowSpan: number; colSpan: number }>;
+  slaves: Set<string>;
+} {
+  const masters = new Map<string, { rowSpan: number; colSpan: number }>();
+  const slaves = new Set<string>();
+  for (const range of sheet.model.merges || []) {
+    const [startRef, endRef] = String(range).split(":");
+    const start = parseA1(startRef || "");
+    const end = parseA1(endRef || startRef || "");
+    if (!start || !end) continue;
+    if (start.row > usedRow || start.col > usedCol) continue;
+    const rowSpan = Math.max(1, end.row - start.row + 1);
+    const colSpan = Math.max(1, end.col - start.col + 1);
+    if (rowSpan === 1 && colSpan === 1) continue;
+    masters.set(`${start.row}:${start.col}`, { rowSpan, colSpan });
+    for (let r = start.row; r <= end.row; r++) {
+      for (let c = start.col; c <= end.col; c++) {
+        if (r === start.row && c === start.col) continue;
+        if (r > usedRow || c > usedCol) continue;
+        slaves.add(`${r}:${c}`);
+      }
+    }
+  }
+  return { masters, slaves };
 }
 
 function isMergeSlave(cell: ExcelJS.Cell, row: number, col: number): boolean {
@@ -354,7 +415,8 @@ export function addSupplyPlanDateColumn(
       else next.push({ text: "", editable: true });
       return next;
     });
-    return { ...sheet, rows };
+    const colWidths = sheet.colWidths ? [...sheet.colWidths, 8.7] : undefined;
+    return { ...sheet, rows, colWidths };
   });
 
   return refreshSupplyPlanDates({
@@ -427,41 +489,65 @@ export function extractSupplyPlanDisplay(
       if ((hasDateLabel && datesOnRow >= 1) || datesOnRow >= 5) dateHeaderRows.add(r);
     }
 
+    const { masters, slaves } = buildMergeLayout(sheet, usedRow, usedCol);
+    const colWidths: number[] = [];
+    for (let c = 1; c <= usedCol; c++) {
+      const width = sheet.getColumn(c).width;
+      colWidths.push(typeof width === "number" && width > 0 ? width : 8.7);
+    }
+    const firstDateCol = dateCols.size ? Math.min(...dateCols) : usedCol + 1;
+    const stickyCols = Math.max(0, Math.min(firstDateCol - 1, 8));
+
     const rows: SupplyPlanDisplayCell[][] = [];
     for (let r = 1; r <= usedRow; r++) {
       const excelRow = sheet.getRow(r);
       const metric = metricInRow(excelRow, usedCol);
       const line: SupplyPlanDisplayCell[] = [];
       for (let c = 1; c <= usedCol; c++) {
-        const cell = excelRow.getCell(c);
-        if (isMergeSlave(cell, r, c)) {
-          line.push({ text: "" });
+        const key = `${r}:${c}`;
+        if (slaves.has(key) || isMergeSlave(excelRow.getCell(c), r, c)) {
+          line.push({ text: "", mergeSlave: true });
           continue;
         }
-        const text = formatDisplayValue(cell.value);
-        const iso = isoByColRow.get(`${r}:${c}`);
+        const cell = excelRow.getCell(c);
+        const iso = isoByColRow.get(key);
+        const rawText = formatDisplayValue(cell.value, { dateWithWeekday: false });
+        const text = dateHeaderRows.has(r) && iso ? formatSheetDate(iso) : rawText;
+        const merge = masters.get(key);
+        const base: SupplyPlanDisplayCell = {
+          text,
+          editable: true,
+          ...(merge && merge.rowSpan > 1 ? { rowSpan: merge.rowSpan } : {}),
+          ...(merge && merge.colSpan > 1 ? { colSpan: merge.colSpan } : {}),
+        };
+
         if (dateHeaderRows.has(r) && dateCols.has(c) && (text || iso)) {
           line.push({
-            text: text || (iso ? shortDateLabel(iso) : ""),
+            ...base,
+            text: iso ? formatSheetDate(iso) : text,
             role: "date",
             isoDate: iso,
           });
           continue;
         }
         if (metric === "공급" && dateCols.has(c)) {
-          line.push({ text, role: "supply", editable: true });
+          line.push({ ...base, role: "supply", editable: true });
           continue;
         }
         if (metric && c <= 8 && text.replace(/\s+/g, "") === metric) {
-          line.push({ text, role: "metric" });
+          line.push({ ...base, role: "metric" });
           continue;
         }
-        line.push({ text });
+        if (merge && merge.colSpan >= 8 && r <= 3) {
+          line.push({ ...base, role: "title" });
+          continue;
+        }
+        line.push(base);
       }
       rows.push(line);
     }
 
-    sheets.push({ name, skipped: false, rows });
+    sheets.push({ name, skipped: false, rows, colWidths, stickyCols });
   }
 
   const uniqueDates = [...new Set(allDates)].sort();

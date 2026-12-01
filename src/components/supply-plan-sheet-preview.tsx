@@ -268,23 +268,38 @@ export function SupplyPlanSheetPreview({
 
       {message ? <p className="supply-plan-edit-message">{message}</p> : null}
       <p className="supply-plan-edit-hint">
-        엑셀 시트를 그대로 두고 칸을 자유롭게 고칠 수 있습니다. 초록 칸은 <strong>공급</strong> 수량이고, 저장하면
-        그 기준으로 납품예상 일정표가 만들어집니다. 날짜가 이상하면 엑셀을 다시 올려 주세요.
+        원본 엑셀 병합·열 너비·날짜(요일)를 맞춰 보여 줍니다. 칸을 자유롭게 고칠 수 있고, 초록 칸은{" "}
+        <strong>공급</strong>입니다. 저장하면 공급 기준으로 납품예상이 만들어집니다. 레이아웃이 옛것이면 엑셀을 다시
+        올려 주세요.
       </p>
 
       {current ? (
         <div className="supply-plan-sheet-wrap">
           <table className="supply-plan-sheet">
+            <colgroup>
+              {(current.colWidths?.length
+                ? current.colWidths
+                : (current.rows[0]?.map(() => 8.7) ?? [])
+              ).map((width, index) => (
+                <col key={index} style={{ width: excelWidthToPx(width) }} />
+              ))}
+            </colgroup>
             <tbody>
               {current.rows.map((row, rowIndex) => (
                 <tr key={rowIndex}>
-                  {row.map((cell, colIndex) => (
-                    <SupplyPlanCell
-                      key={`${current.name}-${rowIndex}-${colIndex}-${cell.isoDate ?? ""}`}
-                      cell={cell}
-                      onChange={(text) => updateCell(rowIndex, colIndex, text)}
-                    />
-                  ))}
+                  {row.map((cell, colIndex) => {
+                    if (cell.mergeSlave) return null;
+                    return (
+                      <SupplyPlanCell
+                        key={`${current.name}-${rowIndex}-${colIndex}-${cell.isoDate ?? ""}`}
+                        cell={cell}
+                        colIndex={colIndex}
+                        stickyCols={current.stickyCols ?? 0}
+                        colWidths={current.colWidths}
+                        onChange={(text) => updateCell(rowIndex, colIndex, text)}
+                      />
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
@@ -295,16 +310,38 @@ export function SupplyPlanSheetPreview({
   );
 }
 
+function excelWidthToPx(width: number): number {
+  const w = Number.isFinite(width) && width > 0 ? width : 8.7;
+  return Math.max(28, Math.round(w * 8 + 5));
+}
+
+function stickyLeftPx(colIndex: number, stickyCols: number, colWidths?: number[]): number | undefined {
+  if (colIndex >= stickyCols) return undefined;
+  let left = 0;
+  for (let i = 0; i < colIndex; i++) {
+    left += excelWidthToPx(colWidths?.[i] ?? 8.7);
+  }
+  return left;
+}
+
 function SupplyPlanCell({
   cell,
+  colIndex,
+  stickyCols,
+  colWidths,
   onChange,
 }: {
   cell: SupplyPlanDisplayCell;
+  colIndex: number;
+  stickyCols: number;
+  colWidths?: number[];
   onChange: (text: string) => void;
 }) {
   const role = cell.role ? ` is-${cell.role}` : "";
   const empty = !cell.text ? " is-empty" : "";
   const isSupply = cell.role === "supply";
+  const sticky = colIndex < stickyCols;
+  const multiline = cell.text.includes("\n") || cell.role === "title";
   const [mounted, setMounted] = useState(false);
   const [value, setValue] = useState(cell.text);
 
@@ -317,22 +354,54 @@ function SupplyPlanCell({
   }, [cell.text]);
 
   const ariaLabel =
-    cell.role === "date" ? "날짜" : cell.role === "metric" ? "구분" : isSupply ? "공급 수량" : "공급 계획 칸";
+    cell.role === "date"
+      ? "날짜"
+      : cell.role === "metric"
+        ? "구분"
+        : cell.role === "title"
+          ? "시트 제목"
+          : isSupply
+            ? "공급 수량"
+            : "공급 계획 칸";
+
+  const left = stickyLeftPx(colIndex, stickyCols, colWidths);
+  const className = `supply-plan-cell is-editable${role}${isSupply ? " is-supply" : ""}${
+    sticky ? " is-sticky" : ""
+  }${empty}`;
 
   return (
-    <td className={`supply-plan-cell is-editable${role}${isSupply ? " is-supply" : ""}${empty}`}>
+    <td
+      className={className}
+      rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
+      colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
+      style={sticky && left != null ? { left } : undefined}
+    >
       {mounted ? (
-        <input
-          className={`supply-plan-cell-input${isSupply ? " is-supply-input" : ""}`}
-          inputMode={isSupply ? "decimal" : "text"}
-          value={value}
-          aria-label={ariaLabel}
-          onChange={(event) => {
-            const next = event.target.value;
-            setValue(next);
-            onChange(next);
-          }}
-        />
+        multiline ? (
+          <textarea
+            className={`supply-plan-cell-input is-multiline${isSupply ? " is-supply-input" : ""}`}
+            rows={Math.min(4, Math.max(2, value.split("\n").length))}
+            value={value}
+            aria-label={ariaLabel}
+            onChange={(event) => {
+              const next = event.target.value;
+              setValue(next);
+              onChange(next);
+            }}
+          />
+        ) : (
+          <input
+            className={`supply-plan-cell-input${isSupply ? " is-supply-input" : ""}`}
+            inputMode={isSupply ? "decimal" : "text"}
+            value={value}
+            aria-label={ariaLabel}
+            onChange={(event) => {
+              const next = event.target.value;
+              setValue(next);
+              onChange(next);
+            }}
+          />
+        )
       ) : (
         <span className="supply-plan-cell-input is-ssr-placeholder" aria-hidden>
           {cell.text}

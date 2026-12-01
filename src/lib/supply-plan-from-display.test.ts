@@ -92,6 +92,22 @@ test("isoDate 없는 예전 스냅샷도 hydrate 한다", () => {
   assert.equal(snapshot.sheets[0].rows[1][2].editable, true);
 });
 
+test("원본 엑셀 병합·열너비·요일 날짜를 보존한다", async () => {
+  const wb = await loadWorkbook(await readFile(fixture));
+  const snapshot = extractSupplyPlanDisplay(wb, "일일 공급 계획_261130.xlsx");
+  const lgit = snapshot.sheets.find((sheet) => sheet.name.includes("LGIT"));
+  assert.ok(lgit);
+  assert.ok((lgit.colWidths?.length || 0) > 10);
+  assert.ok((lgit.stickyCols || 0) >= 4);
+  const title = lgit.rows.flat().find((cell) => cell.role === "title");
+  assert.ok(title?.colSpan && title.colSpan > 5);
+  assert.ok(lgit.rows.flat().some((cell) => cell.mergeSlave));
+  const date = lgit.rows.flat().find((cell) => cell.role === "date" && cell.isoDate);
+  assert.ok(date?.text.includes("("));
+  const qty = lgit.rows.flat().find((cell) => cell.role === "supply" && /\d/.test(cell.text));
+  assert.ok(qty && (qty.text.includes(",") || Number(qty.text.replace(/,/g, "")) > 0));
+});
+
 test("칸 수정 시 역할·날짜 ISO를 유지한다", () => {
   const date = patchSupplyPlanCell(
     { text: "12/3", role: "date", isoDate: "2026-12-03" },

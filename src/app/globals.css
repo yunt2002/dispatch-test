@@ -2985,30 +2985,33 @@ body {
 }
 .supply-plan-sheet-wrap {
   overflow: auto;
-  max-height: min(62vh, 720px);
+  max-height: min(70vh, 820px);
   border: 1px solid #1f1f1f;
   background: #fff;
 }
 .supply-plan-sheet {
   border-collapse: collapse;
+  table-layout: fixed;
   min-width: 100%;
   font-size: 11px;
 }
 .supply-plan-cell {
-  border: 1px solid #d9d3c7;
-  padding: 4px 6px;
+  border: 1px solid #cfc9bc;
+  padding: 3px 4px;
   white-space: pre-line;
   vertical-align: middle;
   text-align: center;
-  min-width: 52px;
-  max-width: 160px;
   word-break: break-word;
+  background: #fff;
 }
 .supply-plan-cell.is-empty { background: #fcfcfa; }
 .supply-plan-cell.is-date {
   background: #f3f3f3;
   font-weight: 700;
   white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 3;
 }
 .supply-plan-cell.is-metric {
   background: #faf7f1;
@@ -3019,6 +3022,30 @@ body {
   background: #eaf6ea;
   font-weight: 800;
   color: #1b5e20;
+}
+.supply-plan-cell.is-title {
+  background: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.supply-plan-cell.is-sticky {
+  position: sticky;
+  z-index: 2;
+  background: #fff;
+  box-shadow: 1px 0 0 #cfc9bc;
+}
+.supply-plan-cell.is-sticky.is-date {
+  z-index: 4;
+  background: #f3f3f3;
+}
+.supply-plan-cell.is-sticky.is-metric { background: #faf7f1; }
+.supply-plan-cell.is-sticky.is-supply { background: #eaf6ea; }
+.supply-plan-cell-input.is-multiline {
+  resize: vertical;
+  min-height: 2.4em;
+  line-height: 1.25;
+  white-space: pre-wrap;
 }
 
 .trip-schedule-preview.is-embedded { margin-top: 8px; margin-bottom: 12px; }
