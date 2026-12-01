@@ -642,6 +642,10 @@ body {
   background: #fff;
   font-weight: 500;
 }
+.period-share-grid input[readonly] {
+  background: #f4f1ea;
+  color: #5c5852;
+}
 .period-share-check {
   grid-template-columns: auto 1fr;
   align-items: center;

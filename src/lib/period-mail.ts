@@ -72,27 +72,31 @@ export async function writePeriodMailSettings(settings: PeriodMailSettings): Pro
 export type MailTransportStatus = {
   ready: boolean;
   provider: "resend" | "smtp" | null;
+  /** 송신 주소 (MAIL_FROM). 미설정이면 null */
+  fromAddress: string | null;
   message: string;
 };
 
 export function mailTransportStatus(): MailTransportStatus {
-  const from = process.env.MAIL_FROM?.trim();
+  const from = process.env.MAIL_FROM?.trim() || null;
   if (process.env.RESEND_API_KEY?.trim() && from) {
-    return { ready: true, provider: "resend", message: "Resend로 발송 가능" };
+    return { ready: true, provider: "resend", fromAddress: from, message: "Resend로 발송 가능" };
   }
   if (process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim() && from) {
-    return { ready: true, provider: "smtp", message: "SMTP로 발송 가능" };
+    return { ready: true, provider: "smtp", fromAddress: from, message: "SMTP로 발송 가능" };
   }
   if (!from) {
     return {
       ready: false,
       provider: null,
-      message: "MAIL_FROM 과 Resend 또는 SMTP 환경변수를 설정하세요.",
+      fromAddress: null,
+      message: "송신(MAIL_FROM)과 Resend 또는 SMTP 환경변수를 설정하세요.",
     };
   }
   return {
     ready: false,
     provider: null,
+    fromAddress: from,
     message: "RESEND_API_KEY 또는 SMTP_HOST/USER/PASS 를 설정하세요.",
   };
 }

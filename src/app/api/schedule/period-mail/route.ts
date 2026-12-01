@@ -26,18 +26,22 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
+    /** @deprecated 기간 시작 — start 사용 */
     from?: string;
+    /** @deprecated 기간 종료 — end 사용 */
     to?: string;
+    start?: string;
+    end?: string;
     recipients?: string;
     subject?: string;
     note?: string;
     saveRecipients?: boolean;
   } | null;
 
-  const startRaw = body?.from?.trim() ?? "";
-  const endRaw = body?.to?.trim() ?? "";
+  const startRaw = (body?.start ?? body?.from)?.trim() ?? "";
+  const endRaw = (body?.end ?? body?.to)?.trim() ?? "";
   if (!isIsoDate(startRaw) || !isIsoDate(endRaw)) {
-    return Response.json({ error: "기간(from·to)을 YYYY-MM-DD로 입력하세요." }, { status: 400 });
+    return Response.json({ error: "기간(start·end)을 YYYY-MM-DD로 입력하세요." }, { status: 400 });
   }
   const start = startRaw <= endRaw ? startRaw : endRaw;
   const end = startRaw <= endRaw ? endRaw : startRaw;
@@ -122,6 +126,7 @@ export async function POST(request: NextRequest) {
     count: entries.length,
     start,
     end,
+    from: mailTransportStatus().fromAddress,
     to: emails,
     filename,
   });
