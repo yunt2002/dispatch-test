@@ -53,11 +53,8 @@ import { optionalText, text } from "@/lib/form";
 import { listErpProductNames } from "@/lib/product-loading";
 import { prisma } from "@/lib/prisma";
 import { rebalanceDayFleet } from "@/lib/rebalance-day-fleet";
-import {
-  boxLoadingKey,
-  boxLoadingTargetKey,
-  inferDefaultBoxLoadingMode,
-} from "@/lib/schedule-box-loading";
+import { inferDefaultBoxLoadingMode } from "@/lib/schedule-box-loading";
+import { deleteScheduleEntryAppSettings } from "@/lib/schedule-entry-settings";
 import { getDispatchSettings } from "@/lib/settings";
 import { externalTransport } from "@/lib/external-transport";
 import { confirmedSimulationAddress } from "@/lib/simulation-address";
@@ -366,10 +363,18 @@ async function finalizeExcelDayRegistration(
         warningsJson: JSON.stringify(warnings),
         logistics: selected?.vehicleName || row.logistics || null,
         staff: resolveStaff(row, previousStaffByDate.get(deliveryDate) ?? new Map()),
-        notes: notesWithExcelDayMeta({
-          address,
-          charterFare:
-            row.vehicleHint === "용차" || /용차/.test(row.logistics) ? row.charterFare : null,
+        notes: notesWithExcelDayMeta({ address }),
+        charterFare:
+          row.vehicleHint === "용차" || /용차/.test(row.logistics)
+            ? row.charterFare != null
+              ? Math.round(row.charterFare)
+              : null
+            : null,
+        boxLoadingMode: inferDefaultBoxLoadingMode({
+          boxCount,
+          palletCount,
+          productCode: row.productCode,
+          productName: row.productName,
         }),
         status: "PLANNED" as const,
         source: "EXCEL" as const,
@@ -393,19 +398,13 @@ async function finalizeExcelDayRegistration(
         const deleted = await tx.scheduleEntry.deleteMany({
           where: { deliveryDate, ...EXCEL_DAY_REPLACE_WHERE },
         });
-        const settingKeys = replaceable.flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
-        if (settingKeys.length) await tx.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
+        if (replaceable.length) {
+          await deleteScheduleEntryAppSettings(
+            tx.appSetting,
+            replaceable.map((row) => row.id),
+          );
+        }
         if (toCreate.length) await tx.scheduleEntry.createMany({ data: toCreate.map(({ schedule }) => schedule) });
-        const boxSettings = toCreate.flatMap(({ schedule }) => {
-          const mode = inferDefaultBoxLoadingMode({
-            boxCount: schedule.boxCount,
-            palletCount: schedule.palletCount,
-            productCode: schedule.productCode,
-            productName: schedule.productName,
-          });
-          return mode ? [{ key: boxLoadingKey(schedule.id), value: mode }] : [];
-        });
-        if (boxSettings.length) await tx.appSetting.createMany({ data: boxSettings });
         return { removedCount: deleted.count, createdRows: toCreate };
       },
       {
@@ -751,18 +750,13 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
           where: { deliveryDate, ...EXCEL_DAY_REPLACE_WHERE },
           select: { id: true },
         });
+        const removableIds = removable.map((row) => row.id);
         removed = (
           await prisma.scheduleEntry.deleteMany({
-            where: { id: { in: removable.map((row) => row.id) } },
+            where: { id: { in: removableIds } },
           })
         ).count;
-        const settingKeys = removable.flatMap(({ id }) => [
-          boxLoadingKey(id),
-          boxLoadingTargetKey(id),
-        ]);
-        if (settingKeys.length) {
-          await prisma.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
-        }
+        if (removableIds.length) await deleteScheduleEntryAppSettings(prisma.appSetting, removableIds);
       } catch (error) {
         return {
           ok: false,
@@ -874,10 +868,18 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
           warningsJson: JSON.stringify(warnings),
           logistics: selected?.vehicleName || row.logistics || null,
           staff: resolveStaff(row, previousStaff),
-          notes: notesWithExcelDayMeta({
-            address,
-            charterFare:
-              row.vehicleHint === "용차" || /용차/.test(row.logistics) ? row.charterFare : null,
+          notes: notesWithExcelDayMeta({ address }),
+          charterFare:
+            row.vehicleHint === "용차" || /용차/.test(row.logistics)
+              ? row.charterFare != null
+                ? Math.round(row.charterFare)
+                : null
+              : null,
+          boxLoadingMode: inferDefaultBoxLoadingMode({
+            boxCount,
+            palletCount,
+            productCode: row.productCode,
+            productName: row.productName,
           }),
           status: "PLANNED" as const,
           source: "EXCEL" as const,
@@ -898,19 +900,13 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
         const deleted = await tx.scheduleEntry.deleteMany({
           where: { deliveryDate, ...EXCEL_DAY_REPLACE_WHERE },
         });
-        const settingKeys = replaceable.flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
-        if (settingKeys.length) await tx.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
+        if (replaceable.length) {
+          await deleteScheduleEntryAppSettings(
+            tx.appSetting,
+            replaceable.map((row) => row.id),
+          );
+        }
         if (toCreate.length) await tx.scheduleEntry.createMany({ data: toCreate.map(({ schedule }) => schedule) });
-        const boxSettings = toCreate.flatMap(({ schedule }) => {
-          const mode = inferDefaultBoxLoadingMode({
-            boxCount: schedule.boxCount,
-            palletCount: schedule.palletCount,
-            productCode: schedule.productCode,
-            productName: schedule.productName,
-          });
-          return mode ? [{ key: boxLoadingKey(schedule.id), value: mode }] : [];
-        });
-        if (boxSettings.length) await tx.appSetting.createMany({ data: boxSettings });
         return { removedCount: deleted.count, createdRows: toCreate };
       },
       {

@@ -250,6 +250,16 @@ model ScheduleEntry {
   /// MANUAL | EXCEL
   source                 String   @default("MANUAL")
   notes                  String?
+  /// 박스 적재 방식: unknown | shared | loose | pallet (AppSetting 이관)
+  boxLoadingMode         String?
+  /// 합적 대상 메모
+  boxLoadingTarget       String?
+  /// 확정 보드 운송 금액(원). 선택 차량 기준 1건
+  transportFee           Int?
+  /// 엑셀/카드 용차비용(원)
+  charterFare            Int?
+  /// 용차업체명
+  charterCompany         String?
   /// 같은 날·같은 차량 안 방문 순서 (수동 조정). null이면 createdAt 순
   visitOrder             Int?
   /// 합차 그룹 id. 같은 값이면 한 대·한 운행으로 묶인 납품

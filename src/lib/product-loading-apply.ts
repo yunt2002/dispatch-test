@@ -6,6 +6,7 @@ import { PRODUCT_FAMILIES } from "@/lib/product-loading";
 import { getDispatchSettings } from "@/lib/settings";
 import { externalTransport } from "@/lib/external-transport";
 import { explicitScheduleVehicleReason } from "@/lib/schedule-vehicle-source";
+import { migrateScheduleEntryExtrasIfNeeded } from "@/lib/schedule-entry-extras";
 
 export const PRODUCT_LOADING_VERSION = "2026-10-28-v1";
 
@@ -138,4 +139,6 @@ export async function applyProductLoadingIfNeeded() {
     create: { key: "product_loading_version", value: PRODUCT_LOADING_VERSION },
     update: { value: PRODUCT_LOADING_VERSION },
   });
+
+  await migrateScheduleEntryExtrasIfNeeded(prisma);
 }

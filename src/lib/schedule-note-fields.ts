@@ -1,4 +1,4 @@
-/** 일정 notes 안의 용차비 줄. ExcelJS/엑셀 파서와 무관하게 클라이언트에서도 안전. */
+/** 일정 notes 안의 용차비·용차업체 줄. ExcelJS/엑셀 파서와 무관하게 클라이언트에서도 안전. */
 
 export function extractNoteCharterFare(notes: string | null | undefined): number | null {
   if (!notes?.trim()) return null;
@@ -17,5 +17,24 @@ export function setNoteCharterFare(notes: string | null | undefined, fare: numbe
     .join("\n");
   if (fare == null || !Number.isFinite(fare) || fare < 0) return cleaned || null;
   const line = `용차비: ${Math.round(fare)}`;
+  return cleaned ? `${cleaned}\n${line}` : line;
+}
+
+export function extractNoteCharterCompany(notes: string | null | undefined): string | null {
+  if (!notes?.trim()) return null;
+  const match = notes.match(/용차업체\s*:\s*([^\n\r]+)/);
+  const value = match?.[1]?.trim();
+  return value || null;
+}
+
+export function setNoteCharterCompany(notes: string | null | undefined, company: string | null) {
+  const cleaned = (notes ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^용차업체\s*:/.test(line))
+    .join("\n");
+  const name = company?.trim();
+  if (!name) return cleaned || null;
+  const line = `용차업체: ${name}`;
   return cleaned ? `${cleaned}\n${line}` : line;
 }

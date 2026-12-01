@@ -1,0 +1,197 @@
+import type { PrismaClient } from "@prisma/client";
+import { parseJson } from "@/lib/format";
+import type { VehicleRecommendation } from "@/lib/dispatch-group";
+import {
+  boxLoadingKey,
+  boxLoadingTargetKey,
+  isBoxLoadingMode,
+  type BoxLoadingMode,
+} from "@/lib/schedule-box-loading";
+import { transportFeeKeyPrefix } from "@/lib/external-transport";
+import {
+  extractNoteCharterCompany,
+  extractNoteCharterFare,
+  setNoteCharterCompany,
+  setNoteCharterFare,
+} from "@/lib/schedule-note-fields";
+
+export const SCHEDULE_ENTRY_EXTRAS_VERSION_KEY = "schedule_entry_extras_v1";
+
+export function resolveCharterFare(entry: {
+  charterFare?: number | null;
+  notes?: string | null;
+}): number | null {
+  if (entry.charterFare != null && Number.isFinite(entry.charterFare) && entry.charterFare >= 0) {
+    return Math.round(entry.charterFare);
+  }
+  return extractNoteCharterFare(entry.notes);
+}
+
+export function resolveCharterCompany(entry: {
+  charterCompany?: string | null;
+  notes?: string | null;
+}): string | null {
+  const direct = entry.charterCompany?.trim();
+  if (direct) return direct;
+  return extractNoteCharterCompany(entry.notes);
+}
+
+export function resolveBoxLoadingMode(entry: {
+  boxLoadingMode?: string | null;
+}): BoxLoadingMode | null {
+  return isBoxLoadingMode(entry.boxLoadingMode) ? entry.boxLoadingMode : null;
+}
+
+export function resolveTransportFee(entry: {
+  transportFee?: number | null;
+}): string | null {
+  if (entry.transportFee == null) return null;
+  if (!Number.isFinite(entry.transportFee) || entry.transportFee < 0) return null;
+  return String(Math.round(entry.transportFee));
+}
+
+/** notes에 남은 용차비·용차업체 줄을 제거하고 주소 등만 남긴다. */
+export function stripCharterLinesFromNotes(notes: string | null | undefined): string | null {
+  const cleaned = setNoteCharterCompany(setNoteCharterFare(notes, null), null);
+  return cleaned?.trim() ? cleaned : null;
+}
+
+function parseFeeValue(raw: string): number | null {
+  if (!/^\d+$/.test(raw.trim())) return null;
+  const amount = Number(raw);
+  return Number.isSafeInteger(amount) && amount >= 0 && amount <= 1_000_000_000 ? amount : null;
+}
+
+/**
+ * AppSetting·notes에 흩어진 적재/운임/용차비를 ScheduleEntry 컬럼으로 한 번 이관한다.
+ * 배포 후 보드 진입 시 호출.
+ */
+export async function migrateScheduleEntryExtrasIfNeeded(
+  prisma: PrismaClient,
+): Promise<void> {
+  const flag = await prisma.appSetting.findUnique({
+    where: { key: SCHEDULE_ENTRY_EXTRAS_VERSION_KEY },
+  });
+  if (flag?.value === "done") return;
+
+  const settings = await prisma.appSetting.findMany({
+    where: {
+      OR: [
+        { key: { startsWith: "schedule_box_loading:" } },
+        { key: { startsWith: "schedule_box_loading_target:" } },
+        { key: { startsWith: "transport_fee:" } },
+      ],
+    },
+  });
+
+  const modeById = new Map<string, string>();
+  const targetById = new Map<string, string>();
+  const feesById = new Map<string, { vehicleId: string; amount: number }[]>();
+
+  for (const row of settings) {
+    if (row.key.startsWith("schedule_box_loading_target:")) {
+      const id = row.key.slice("schedule_box_loading_target:".length);
+      targetById.set(id, row.value);
+      continue;
+    }
+    if (row.key.startsWith("schedule_box_loading:")) {
+      const id = row.key.slice("schedule_box_loading:".length);
+      modeById.set(id, row.value);
+      continue;
+    }
+    if (row.key.startsWith("transport_fee:")) {
+      const rest = row.key.slice("transport_fee:".length);
+      const sep = rest.indexOf(":");
+      if (sep < 0) continue;
+      let entryId = rest.slice(0, sep);
+      let vehicleId = rest.slice(sep + 1);
+      try {
+        entryId = decodeURIComponent(entryId);
+        vehicleId = decodeURIComponent(vehicleId);
+      } catch {
+        // keep raw
+      }
+      const amount = parseFeeValue(row.value);
+      if (amount == null) continue;
+      const list = feesById.get(entryId) ?? [];
+      list.push({ vehicleId, amount });
+      feesById.set(entryId, list);
+    }
+  }
+
+  const entries = await prisma.scheduleEntry.findMany({
+    select: {
+      id: true,
+      notes: true,
+      selectedVehicleJson: true,
+      boxLoadingMode: true,
+      boxLoadingTarget: true,
+      transportFee: true,
+      charterFare: true,
+      charterCompany: true,
+    },
+  });
+
+  for (const entry of entries) {
+    const data: {
+      boxLoadingMode?: string | null;
+      boxLoadingTarget?: string | null;
+      transportFee?: number | null;
+      charterFare?: number | null;
+      charterCompany?: string | null;
+      notes?: string | null;
+    } = {};
+
+    if (entry.boxLoadingMode == null && modeById.has(entry.id)) {
+      const mode = modeById.get(entry.id)!;
+      if (isBoxLoadingMode(mode)) data.boxLoadingMode = mode;
+    }
+    if ((entry.boxLoadingTarget == null || entry.boxLoadingTarget === "") && targetById.has(entry.id)) {
+      data.boxLoadingTarget = targetById.get(entry.id) || null;
+    }
+
+    if (entry.transportFee == null && feesById.has(entry.id)) {
+      const fees = feesById.get(entry.id)!;
+      const selected = parseJson<VehicleRecommendation | null>(entry.selectedVehicleJson, null)?.vehicleTypeId;
+      const matched = selected ? fees.find((item) => item.vehicleId === selected) : null;
+      data.transportFee = (matched ?? fees[0])?.amount ?? null;
+    }
+
+    const noteFare = extractNoteCharterFare(entry.notes);
+    const noteCompany = extractNoteCharterCompany(entry.notes);
+    if (entry.charterFare == null && noteFare != null) data.charterFare = noteFare;
+    if (!entry.charterCompany?.trim() && noteCompany) data.charterCompany = noteCompany;
+
+    if (noteFare != null || noteCompany) {
+      data.notes = stripCharterLinesFromNotes(entry.notes);
+    }
+
+    if (Object.keys(data).length) {
+      await prisma.scheduleEntry.update({ where: { id: entry.id }, data });
+    }
+  }
+
+  if (settings.length) {
+    await prisma.appSetting.deleteMany({
+      where: { key: { in: settings.map((row) => row.key) } },
+    });
+  }
+
+  await prisma.appSetting.upsert({
+    where: { key: SCHEDULE_ENTRY_EXTRAS_VERSION_KEY },
+    create: { key: SCHEDULE_ENTRY_EXTRAS_VERSION_KEY, value: "done" },
+    update: { value: "done" },
+  });
+}
+
+/** 레거시 AppSetting 키 목록 (삭제·재등록 정리용). */
+export function legacyScheduleEntrySettingKeys(entryIds: string[]): string[] {
+  return entryIds.flatMap((id) => [
+    boxLoadingKey(id),
+    boxLoadingTargetKey(id),
+  ]);
+}
+
+export function legacyTransportFeePrefixes(entryIds: string[]): string[] {
+  return entryIds.map((id) => transportFeeKeyPrefix(id));
+}

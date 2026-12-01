@@ -19,8 +19,7 @@ import { getDispatchSettings } from "@/lib/settings";
 import { matchRouteZone } from "@/lib/route-master";
 import { summarizeVehicleWeight } from "@/lib/vehicle-weight-summary";
 import { groupScheduleCards } from "@/lib/schedule-card-groups";
-import { EXTERNAL_TRANSPORTS, externalTransport, transportFeeKey } from "@/lib/external-transport";
-import { extractNoteCharterCompany, extractNoteCharterFare } from "@/lib/excel-day-register";
+import { EXTERNAL_TRANSPORTS, externalTransport } from "@/lib/external-transport";
 import { TripSchedulePreview, tripScheduleMeta } from "@/components/trip-schedule-preview";
 import { DeliverySchedulePreview } from "@/components/delivery-schedule-preview";
 import { deliveryScheduleMeta } from "@/lib/delivery-schedule-meta";
@@ -31,12 +30,16 @@ import { ExportMenu } from "@/components/export-menu";
 import { listSupplyPlanDates, supplyPlanMeta } from "@/lib/supply-plan-display";
 import { readSupplyPlanDisplay } from "@/lib/supply-plan-display-store";
 import {
-  boxLoadingKey,
-  boxLoadingTargetKey,
   currentLoadingWarning,
-  isBoxLoadingMode,
   needsBoxLoadingReview,
 } from "@/lib/schedule-box-loading";
+import {
+  migrateScheduleEntryExtrasIfNeeded,
+  resolveBoxLoadingMode,
+  resolveCharterCompany,
+  resolveCharterFare,
+  resolveTransportFee,
+} from "@/lib/schedule-entry-extras";
 import { visitOrderMoveFlags, type VisitOrderEntry } from "@/lib/visit-order-move";
 
 type ScheduleEntry = Awaited<ReturnType<typeof loadEntries>>[number];
@@ -79,6 +82,7 @@ export default async function HomePage({
   const params = await searchParams;
 
   await applyProductLoadingIfNeeded();
+  await migrateScheduleEntryExtrasIfNeeded(prisma);
 
   const [regions, scheduleDates, vehicles, settings, customProducts, hiddenProducts, supplyPlanSnapshot] = await Promise.all([
     prisma.regionMaster.findMany({ orderBy: { locationName: "asc" } }),
@@ -104,13 +108,6 @@ export default async function HomePage({
   const date = params.date || (knownDates.includes(today) ? today : knownDates[0]) || today;
   const entries = await loadEntries(date);
   const customInfo = customProducts.map(readCustomProduct);
-  const feeKeys = entries.flatMap((entry) => { const selected = selectedVehicle(entry); return selected ? [transportFeeKey(entry.id, selected.vehicleTypeId)] : []; });
-  const feeSettings = view === "confirm" && feeKeys.length ? await prisma.appSetting.findMany({ where: { key: { in: feeKeys } }, select: { key: true, value: true } }) : [];
-  const fees = new Map(feeSettings.map((setting) => [setting.key, setting.value]));
-  const boxKeys = entries.filter((entry) => entry.boxCount != null).flatMap((entry) => [boxLoadingKey(entry.id), boxLoadingTargetKey(entry.id)]);
-  const boxSettings = boxKeys.length ? await prisma.appSetting.findMany({ where: { key: { in: boxKeys } } }) : [];
-  const boxModes = new Map(boxSettings.filter((setting) => isBoxLoadingMode(setting.value)).map((setting) => [setting.key, setting.value]));
-  const boxTargets = new Map(boxSettings.map((setting) => [setting.key, setting.value]));
 
   const reviewEntries = entries.filter((entry) => entry.status === "PLANNED");
   const confirmedEntries = entries.filter((entry) => entry.status === "CONFIRMED");
@@ -210,6 +207,7 @@ export default async function HomePage({
     const quantity = qtyUnit === "plt" ? (entry.palletCount ?? 0) : (entry.boxCount ?? 0);
     const qtyLabel = qtyLabelFor(entry);
     const moveFlags = visitOrderMoveFlags(visitOrderEntries, entry.id);
+    const boxLoadingMode = resolveBoxLoadingMode(entry);
 
     return (
       <ScheduleEntryCard
@@ -224,9 +222,9 @@ export default async function HomePage({
         productName={entry.productName}
         qtyLabel={qtyLabel}
         qtyUnit={qtyUnit}
-        boxLoadingMode={isBoxLoadingMode(boxModes.get(boxLoadingKey(entry.id))) ? boxModes.get(boxLoadingKey(entry.id)) as import("@/lib/schedule-box-loading").BoxLoadingMode : null}
+        boxLoadingMode={boxLoadingMode}
         boxPallets={entry.palletCount}
-        boxLoadingTarget={boxTargets.get(boxLoadingTargetKey(entry.id)) ?? ""}
+        boxLoadingTarget={entry.boxLoadingTarget ?? ""}
         quantity={quantity}
         reason={selected?.vehicleTypeId === "external:charter" ? "용차 · 회사에서 납품지까지 편도 경로 확인 가능" : externalTransport(selected?.vehicleTypeId) ? "택배 · 차량 경로에서 제외" : reasonOneLine(entry.recommendationReason)}
         recommendedName={recommended?.vehicleName ?? null}
@@ -236,21 +234,15 @@ export default async function HomePage({
         selectedName={selected?.vehicleName ?? null}
         selectedVehicleTypeId={selected?.vehicleTypeId ?? null}
         status={entry.status}
-        transportFee={selected ? fees.get(transportFeeKey(entry.id, selected.vehicleTypeId)) ?? null : null}
-        charterFare={extractNoteCharterFare(entry.notes)}
-        charterCompany={extractNoteCharterCompany(entry.notes)}
+        transportFee={selected ? resolveTransportFee(entry) : null}
+        charterFare={resolveCharterFare(entry)}
+        charterCompany={resolveCharterCompany(entry)}
         vehicles={vehicleOptions}
         canMoveUp={moveFlags.canMoveUp}
         canMoveDown={moveFlags.canMoveDown}
         warnings={[...new Set([
           ...parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
-          ...(needsBoxLoadingReview(
-            entry.boxCount,
-            entry.palletCount,
-            isBoxLoadingMode(boxModes.get(boxLoadingKey(entry.id)))
-              ? (boxModes.get(boxLoadingKey(entry.id)) as import("@/lib/schedule-box-loading").BoxLoadingMode)
-              : null,
-          )
+          ...(needsBoxLoadingReview(entry.boxCount, entry.palletCount, boxLoadingMode)
             ? ["박스 적재 공간·방식 확인 필요"]
             : []),
         ])]}
@@ -271,13 +263,7 @@ export default async function HomePage({
       const warnings = [...new Set(group.flatMap((entry) => parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning)))];
       if (
         group.some((entry) =>
-          needsBoxLoadingReview(
-            entry.boxCount,
-            entry.palletCount,
-            isBoxLoadingMode(boxModes.get(boxLoadingKey(entry.id)))
-              ? (boxModes.get(boxLoadingKey(entry.id)) as import("@/lib/schedule-box-loading").BoxLoadingMode)
-              : null,
-          ),
+          needsBoxLoadingReview(entry.boxCount, entry.palletCount, resolveBoxLoadingMode(entry)),
         )
       ) {
         warnings.push("박스 적재 방식·공간 확인 필요. 기존 납품의 PLT는 확인 전까지 유지합니다.");
@@ -285,13 +271,7 @@ export default async function HomePage({
       if (new Set(group.map((entry) => selectedVehicle(entry)?.vehicleTypeId ?? "")).size > 1) warnings.push("묶음 내 차량 배정이 서로 다릅니다. 차량을 확인하세요.");
       if (allMembers.some((entry) => entry.status !== first.status)) warnings.push("이 묶음의 일부 품목이 다른 상태에 있습니다. 다른 상태 칸도 확인하세요.");
       const boxReview = group.some((entry) =>
-        needsBoxLoadingReview(
-          entry.boxCount,
-          entry.palletCount,
-          isBoxLoadingMode(boxModes.get(boxLoadingKey(entry.id)))
-            ? (boxModes.get(boxLoadingKey(entry.id)) as import("@/lib/schedule-box-loading").BoxLoadingMode)
-            : null,
-        ),
+        needsBoxLoadingReview(entry.boxCount, entry.palletCount, resolveBoxLoadingMode(entry)),
       );
       const moveFlags = visitOrderMoveFlags(visitOrderEntries, first.id);
       return <ScheduleGroupCard
@@ -307,10 +287,10 @@ export default async function HomePage({
           const qtyUnit = entry.palletCount != null && entry.boxCount == null ? "plt" as const : "box" as const;
           return { id: entry.id, locationName: entry.locationName, customerName: entry.customerName, productName: entry.productName,
             vehicleId: itemVehicle?.vehicleTypeId ?? null,
-            boxLoadingMode: isBoxLoadingMode(boxModes.get(boxLoadingKey(entry.id))) ? boxModes.get(boxLoadingKey(entry.id)) as import("@/lib/schedule-box-loading").BoxLoadingMode : null,
+            boxLoadingMode: resolveBoxLoadingMode(entry),
             boxPallets: entry.palletCount,
-            boxLoadingTarget: boxTargets.get(boxLoadingTargetKey(entry.id)) ?? "",
-            transportFee: itemVehicle ? fees.get(transportFeeKey(entry.id, itemVehicle.vehicleTypeId)) ?? null : null,
+            boxLoadingTarget: entry.boxLoadingTarget ?? "",
+            transportFee: itemVehicle ? resolveTransportFee(entry) : null,
             quantity: qtyUnit === "plt" ? entry.palletCount ?? 0 : entry.boxCount ?? 0, qtyUnit,
             qtyLabel: qtyLabelFor(entry) };
         })}
@@ -431,6 +411,8 @@ export default async function HomePage({
               selectedVehicleJson: entry.selectedVehicleJson,
               staff: entry.staff,
               notes: entry.notes,
+              charterFare: resolveCharterFare(entry),
+              charterCompany: resolveCharterCompany(entry),
               status: entry.status,
             }));
             const logisticsOptions = [
@@ -449,6 +431,8 @@ export default async function HomePage({
               recommendedVehicleJson: entry.recommendedVehicleJson,
               selectedVehicleJson: entry.selectedVehicleJson,
               notes: entry.notes,
+              charterFare: resolveCharterFare(entry),
+              charterCompany: resolveCharterCompany(entry),
             }));
             const hasSupply = Boolean(supplyPlanSnapshot?.sheets.some((sheet) => !sheet.skipped));
             return (

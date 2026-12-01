@@ -3,8 +3,9 @@ import test from "node:test";
 import type { NormalizedShipment } from "./delivery-excel";
 import { replaceExcelSchedule } from "./import-schedule";
 import { prisma } from "./prisma";
-import { boxLoadingKey, boxLoadingTargetKey } from "./schedule-box-loading";
 import { excludePreservedImportRows } from "./schedule-import-rows";
+import { boxLoadingKey, boxLoadingTargetKey } from "./schedule-box-loading";
+import { transportFeeKeyPrefix } from "./external-transport";
 
 test("당일 엑셀 재등록은 완료·취소와 일치하는 행을 종류별 건수만큼 제외한다", () => {
   const item = {
@@ -74,6 +75,13 @@ test("시트에 있는 날짜의 엑셀 신청만 교체하고 보존한 납품�
   assert.equal(imported, 1);
   assert.equal(tx.scheduleEntry.findMany.mock.callCount(), 1);
   assert.deepEqual(tx.scheduleEntry.deleteMany.mock.calls[0].arguments, [{ where: { ...scope, status: "PLANNED" } }]);
-  assert.deepEqual(tx.appSetting.deleteMany.mock.calls[0].arguments, [{ where: { key: { in: [boxLoadingKey("draft"), boxLoadingTargetKey("draft")] } } }]);
+  assert.deepEqual(tx.appSetting.deleteMany.mock.calls[0].arguments, [{
+    where: {
+      OR: [
+        { key: { in: [boxLoadingKey("draft"), boxLoadingTargetKey("draft")] } },
+        { key: { startsWith: transportFeeKeyPrefix("draft") } },
+      ],
+    },
+  }]);
   assert.equal(tx.scheduleEntry.createMany.mock.callCount(), 1);
 });

@@ -23,8 +23,8 @@ import { resolveDefaultsFromProduct } from "@/lib/product-loading";
 import { rebalanceDayFleet } from "@/lib/rebalance-day-fleet";
 import { getDispatchSettings } from "@/lib/settings";
 import { confirmDispatchBatch } from "@/lib/dispatch-batches";
-import { externalTransport, parseTransportFee, transportFeeKey } from "@/lib/external-transport";
-import { boxLoadingKey, boxLoadingTargetKey, boxLoadingPallets, isBoxLoadingMode } from "@/lib/schedule-box-loading";
+import { externalTransport, parseTransportFee } from "@/lib/external-transport";
+import { boxLoadingPallets, isBoxLoadingMode } from "@/lib/schedule-box-loading";
 import { deleteActiveScheduleEntriesAndSettings } from "@/lib/schedule-entry-settings";
 import { transitionScheduleStatus } from "@/lib/schedule-status-transition";
 import { findCustomProduct } from "@/lib/custom-product";
@@ -100,9 +100,15 @@ export async function updateBoxLoading(formData: FormData) {
   const previousWarnings = parseJson<string[]>(entry.warningsJson, []);
   const warnings = mode === "unknown" ? previousWarnings : previousWarnings.filter((warning) => !/박스 적재 방식과 실제 공간 확인 필요 · 추가 PLT 미확정|낱개 적재 — PLT 환산 없음 · 자리 1칸으로 배정|낱개 박스 — PLT 환산 없음 · 별도 보관 · 자리 1칸/.test(warning));
   await prisma.$transaction([
-    prisma.scheduleEntry.update({ where: { id }, data: { palletCount: pallets, warningsJson: JSON.stringify(warnings) } }),
-    prisma.appSetting.upsert({ where: { key: boxLoadingKey(id) }, create: { key: boxLoadingKey(id), value: mode }, update: { value: mode } }),
-    prisma.appSetting.upsert({ where: { key: boxLoadingTargetKey(id) }, create: { key: boxLoadingTargetKey(id), value: target }, update: { value: target } }),
+    prisma.scheduleEntry.update({
+      where: { id },
+      data: {
+        palletCount: pallets,
+        warningsJson: JSON.stringify(warnings),
+        boxLoadingMode: mode,
+        boxLoadingTarget: target || null,
+      },
+    }),
     ...(updated ? [prisma.scheduleEntry.updateMany({ where: { id: { in: members.map((member) => member.id) } }, data: { selectedVehicleJson: JSON.stringify(updated) } })] : []),
   ]);
   await rebalanceDayFleet(entry.deliveryDate);
@@ -267,6 +273,7 @@ export async function registerSchedule(formData: FormData) {
       warningsJson: JSON.stringify(result.warnings),
       logistics: selected?.vehicleName ?? null,
       notes,
+      boxLoadingMode: boxCount != null ? ("unknown" as const) : null,
       status: "PLANNED",
       visitOrder: firstVisitOrder + index,
     }, recommended, selected, manualVehicle };
@@ -286,7 +293,6 @@ export async function registerSchedule(formData: FormData) {
       consolidateGroupId: groupId,
       ...(groupId ? { selectedVehicleJson: shared ? JSON.stringify(shared) : null, logistics: shared?.vehicleName ?? null } : {}),
     })) }),
-    ...rows.filter((row) => row.data.boxCount != null).map((row) => prisma.appSetting.create({ data: { key: boxLoadingKey(row.data.id), value: "unknown" } })),
     ...rows.map(({ recommended, selected, manualVehicle }) => prisma.appLog.create({ data: {
       userAction: "schedule_register",
       routeCode: deliveryDate,
@@ -402,9 +408,10 @@ export async function saveScheduleTransportFee(formData: FormData) {
   const entry = await prisma.scheduleEntry.findUnique({ where: { id } });
   const selected = entry && (parseJson<VehicleRecommendation | null>(entry.selectedVehicleJson, null) ?? parseJson<VehicleRecommendation | null>(entry.recommendedVehicleJson, null));
   if (!entry || entry.deliveryDate !== date || entry.status === "CANCELLED" || !selected || selected.vehicleTypeId !== vehicleId) go(formData, { date, error: "배차나 운송 수단이 변경되었습니다. 다시 확인하세요." });
-  const key = transportFeeKey(id, vehicleId);
-  if (raw) await prisma.appSetting.upsert({ where: { key }, create: { key, value: raw }, update: { value: raw } });
-  else await prisma.appSetting.deleteMany({ where: { key } });
+  await prisma.scheduleEntry.update({
+    where: { id },
+    data: { transportFee: raw ? Number(raw) : null },
+  });
   revalidatePath("/");
   go(formData, { date, ok: raw ? "운송 금액을 저장했습니다." : "운송 금액 입력을 지웠습니다." });
 }
@@ -465,37 +472,42 @@ export async function updateSchedule(formData: FormData) {
     qtyUnit === "plt" ? !sameQty(entry.palletCount, palletCount) : !sameQty(entry.boxCount, boxCount);
   const customerChanged = (customerName ?? null) !== (entry.customerName ?? null);
   const productChanged = (productName ?? null) !== (entry.productName ?? null);
-  const currentFare = extractNoteCharterFare(entry.notes);
-  const currentCompany = extractNoteCharterCompany(entry.notes);
+  const currentFare = entry.charterFare ?? extractNoteCharterFare(entry.notes);
+  const currentCompany = entry.charterCompany ?? extractNoteCharterCompany(entry.notes);
   const fareChanged = editingCharterFare && nextCharterFare !== currentFare;
   const companyChanged =
     editingCharterCompany && (nextCharterCompany ?? null) !== (currentCompany ?? null);
-  let nextNotes = entry.notes;
-  if (fareChanged) nextNotes = setNoteCharterFare(nextNotes, nextCharterFare ?? null);
-  if (companyChanged) nextNotes = setNoteCharterCompany(nextNotes, nextCharterCompany ?? null);
-  const notesChanged = fareChanged || companyChanged;
+  const charterChanged = fareChanged || companyChanged;
+  const charterPatch = {
+    ...(fareChanged ? { charterFare: nextCharterFare ?? null } : {}),
+    ...(companyChanged ? { charterCompany: nextCharterCompany ?? null } : {}),
+    ...(charterChanged
+      ? { notes: setNoteCharterCompany(setNoteCharterFare(entry.notes, null), null) }
+      : {}),
+  };
+  const boxLoadingPatch =
+    (entry.boxCount == null) !== (boxCount == null)
+      ? {
+          boxLoadingMode: boxCount != null ? "unknown" : null,
+          boxLoadingTarget: null as string | null,
+        }
+      : {};
 
-  if (!locationChanged && !qtyChanged && !customerChanged && !productChanged && !notesChanged) {
+  if (!locationChanged && !qtyChanged && !customerChanged && !productChanged && !charterChanged) {
     go(formData, { date, ok: "변경된 내용이 없습니다." });
-  }
-
-  if ((entry.boxCount == null) !== (boxCount == null)) {
-    if (boxCount != null) await prisma.appSetting.upsert({ where: { key: boxLoadingKey(id) }, create: { key: boxLoadingKey(id), value: "unknown" }, update: { value: "unknown" } });
-    else await prisma.appSetting.deleteMany({ where: { key: boxLoadingKey(id) } });
-    await prisma.appSetting.deleteMany({ where: { key: boxLoadingTargetKey(id) } });
   }
 
   if (!locationChanged && !qtyChanged && !productChanged) {
     // 지역 필드는 그대로 제출된 값만 유지 (자동 매핑은 클라이언트에서 이미 반영)
     await prisma.scheduleEntry.update({
       where: { id },
-      data: { customerName, ...(notesChanged ? { notes: nextNotes } : {}) },
+      data: { customerName, ...charterPatch, ...boxLoadingPatch },
     });
     await prisma.appLog.create({
       data: {
         userAction: "schedule_update",
         routeCode: date,
-        selectedResult: notesChanged
+        selectedResult: charterChanged
           ? `용차 ${fareChanged ? `비 ${nextCharterFare ?? "삭제"}` : ""}${companyChanged ? ` 업체 ${nextCharterCompany ?? "삭제"}` : ""}`.trim()
           : customerName,
       },
@@ -504,7 +516,7 @@ export async function updateSchedule(formData: FormData) {
     go(formData, {
       date,
       ok:
-        notesChanged && !customerChanged
+        charterChanged && !customerChanged
           ? companyChanged && !fareChanged
             ? "용차업체를 수정했습니다."
             : "용차 정보를 수정했습니다."
@@ -588,7 +600,8 @@ export async function updateSchedule(formData: FormData) {
         ...(productChanged ? { productCode: null } : {}), boxCount, palletCount: nextPallet,
         recommendedVehicleJson: result.recommended ? JSON.stringify(result.recommended) : null,
         recommendationReason, warningsJson: JSON.stringify(result.warnings),
-        ...(notesChanged ? { notes: nextNotes } : {}),
+        ...charterPatch,
+        ...boxLoadingPatch,
       } }),
       prisma.scheduleEntry.updateMany({ where: { id: { in: members.map((member) => member.id) } }, data: {
         selectedVehicleJson: shared ? JSON.stringify(shared) : null, logistics: shared?.vehicleName ?? null,
@@ -614,7 +627,8 @@ export async function updateSchedule(formData: FormData) {
       recommendationReason,
       warningsJson: JSON.stringify(result.warnings),
       logistics,
-      ...(notesChanged ? { notes: nextNotes } : {}),
+      ...charterPatch,
+      ...boxLoadingPatch,
     },
   });
 
@@ -970,12 +984,18 @@ export async function updateDeliveryOpsFields(
       }
       fare = Math.round(amount);
     }
+    await prisma.scheduleEntry.updateMany({
+      where: { id: { in: editable.map((row) => row.id) } },
+      data: { charterFare: fare },
+    });
     for (const entry of editable) {
-      const notes = setNoteCharterFare(entry.notes, fare);
-      await prisma.scheduleEntry.update({
-        where: { id: entry.id },
-        data: { notes },
-      });
+      const cleaned = setNoteCharterFare(entry.notes, null);
+      if (cleaned !== entry.notes) {
+        await prisma.scheduleEntry.update({
+          where: { id: entry.id },
+          data: { notes: cleaned },
+        });
+      }
     }
     await prisma.appLog.create({
       data: {

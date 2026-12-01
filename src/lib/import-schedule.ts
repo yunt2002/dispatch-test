@@ -4,7 +4,8 @@ import { recommendForQuantity } from "@/lib/dispatch-group";
 import { prisma } from "@/lib/prisma";
 import { getDispatchSettings } from "@/lib/settings";
 import { randomUUID } from "node:crypto";
-import { boxLoadingKey, boxLoadingTargetKey } from "@/lib/schedule-box-loading";
+import { inferDefaultBoxLoadingMode } from "@/lib/schedule-box-loading";
+import { deleteScheduleEntryAppSettings } from "@/lib/schedule-entry-settings";
 import { excludePreservedImportRows, scheduleImportMatchSelect } from "@/lib/schedule-import-rows";
 
 async function loadRegions(): Promise<RegionLookup> {
@@ -60,6 +61,12 @@ export async function replaceExcelSchedule(rows: NormalizedShipment[]): Promise<
       logistics: rec.recommended?.vehicleName || row.logistics || null,
       staff: row.staff || null,
       notes: row.notes || null,
+      boxLoadingMode: inferDefaultBoxLoadingMode({
+        boxCount: row.boxCount,
+        palletCount: row.palletCount === null ? null : rec.palletCount,
+        productCode: row.productCode,
+        productName: row.productName,
+      }),
       status: "PLANNED",
       source: "EXCEL",
     };
@@ -79,13 +86,10 @@ export async function replaceExcelSchedule(rows: NormalizedShipment[]): Promise<
 
     if (replaceIds.length) {
       await tx.scheduleEntry.deleteMany({ where: { ...scope, status: "PLANNED" } });
-      const keys = replaceIds.flatMap((id) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
-      await tx.appSetting.deleteMany({ where: { key: { in: keys } } });
+      await deleteScheduleEntryAppSettings(tx.appSetting, replaceIds);
     }
     if (toCreate.length) {
       await tx.scheduleEntry.createMany({ data: toCreate });
-      const boxSettings = toCreate.filter((item) => item.boxCount != null && item.boxCount > 0).map((item) => ({ key: boxLoadingKey(item.id), value: "unknown" }));
-      if (boxSettings.length) await tx.appSetting.createMany({ data: boxSettings });
     }
     return toCreate.length;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

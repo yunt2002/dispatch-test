@@ -6,10 +6,20 @@ import {
   type ComparisonShipment,
 } from "@/lib/comparison-workbook";
 import { recommendForQuantity } from "@/lib/dispatch-group";
-import { extractNoteCharterFare, setNoteCharterFare } from "@/lib/schedule-note-fields";
+import {
+  extractNoteCharterCompany,
+  extractNoteCharterFare,
+  setNoteCharterCompany,
+  setNoteCharterFare,
+} from "@/lib/schedule-note-fields";
 import { simulationVehicleName } from "@/lib/simulation-vehicles";
 
-export { extractNoteCharterFare, setNoteCharterFare } from "@/lib/schedule-note-fields";
+export {
+  extractNoteCharterCompany,
+  extractNoteCharterFare,
+  setNoteCharterCompany,
+  setNoteCharterFare,
+} from "@/lib/schedule-note-fields";
 
 export type LogisticsVehicleHint = "1호차" | "2호차" | "스타리아" | "용차" | "택배" | null;
 
@@ -304,13 +314,6 @@ export function notesWithCharterFare(fare: number | null | undefined, existingNo
   return base ? `${base}\n${line}` : line;
 }
 
-export function extractNoteCharterCompany(notes: string | null | undefined): string | null {
-  if (!notes?.trim()) return null;
-  const match = notes.match(/용차업체\s*:\s*([^\n\r]+)/);
-  const value = match?.[1]?.trim();
-  return value || null;
-}
-
 export function notesWithCharterCompany(company: string | null | undefined, existingNotes?: string | null) {
   const base = existingNotes?.trim() || "";
   const name = company?.trim();
@@ -320,27 +323,16 @@ export function notesWithCharterCompany(company: string | null | undefined, exis
   return base ? `${base}\n${line}` : line;
 }
 
-export function setNoteCharterCompany(notes: string | null | undefined, company: string | null) {
-  const cleaned = (notes ?? "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !/^용차업체\s*:/.test(line))
-    .join("\n");
-  const name = company?.trim();
-  if (!name) return cleaned || null;
-  const line = `용차업체: ${name}`;
-  return cleaned ? `${cleaned}\n${line}` : line;
-}
-
+/** 주소 등 일반 메모만 notes에 남긴다. 용차비·업체는 ScheduleEntry 컬럼으로 저장. */
 export function notesWithExcelDayMeta(input: {
   address?: string | null;
   charterFare?: number | null;
   charterCompany?: string | null;
   existingNotes?: string | null;
 }) {
-  const withAddress = notesWithWorkbookAddress(input.address ?? null, input.existingNotes);
-  const withFare = notesWithCharterFare(input.charterFare, withAddress);
-  return notesWithCharterCompany(input.charterCompany, withFare);
+  void input.charterFare;
+  void input.charterCompany;
+  return notesWithWorkbookAddress(input.address ?? null, input.existingNotes);
 }
 
 /** 메모(비고)에 `주소: ...` 또는 도로명 주소가 있으면 추출한다. */
