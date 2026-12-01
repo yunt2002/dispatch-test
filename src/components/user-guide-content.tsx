@@ -133,8 +133,8 @@ export const USER_GUIDE_SECTIONS = [
           </li>
           <li>
             배차 신청의 <strong>계획·일정 → 일일 공급 계획</strong>에 엑셀 시트가 그대로
-            표시됩니다. 초록 칸(<strong>공급</strong>) 수량을 고칠 수 있고, 날짜 열도 추가할 수
-            있습니다.
+            표시됩니다. 시트 칸을 자유롭게 고칠 수 있고(초록 칸은 <strong>공급</strong>), 날짜
+            열도 추가할 수 있습니다.
           </li>
           <li>
             수량을 맞춘 뒤 <strong>저장하고 납품예상 생성</strong>을 누르면 개정안 양식의{" "}

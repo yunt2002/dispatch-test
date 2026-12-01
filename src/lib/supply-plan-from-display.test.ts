@@ -8,6 +8,7 @@ import {
   addSupplyPlanDateColumn,
   extractSupplyPlanDisplay,
   hydrateSupplyPlanIsoDates,
+  patchSupplyPlanCell,
 } from "@/lib/supply-plan-display";
 
 const fixture = path.resolve("fixtures/daily-supply-plan_261130.xlsx");
@@ -89,4 +90,23 @@ test("isoDate 없는 예전 스냅샷도 hydrate 한다", () => {
   assert.equal(snapshot.sheets[0].rows[0][2].isoDate, "2026-12-03");
   assert.equal(snapshot.sheets[0].rows[1][2].role, "supply");
   assert.equal(snapshot.sheets[0].rows[1][2].editable, true);
+});
+
+test("칸 수정 시 역할·날짜 ISO를 유지한다", () => {
+  const date = patchSupplyPlanCell(
+    { text: "12/3", role: "date", isoDate: "2026-12-03" },
+    "12/4",
+    2026,
+  );
+  assert.equal(date.role, "date");
+  assert.equal(date.isoDate, "2026-12-04");
+  assert.equal(date.text, "12/4");
+
+  const label = patchSupplyPlanCell({ text: "삼현", role: undefined }, "삼현모터스", 2026);
+  assert.equal(label.text, "삼현모터스");
+  assert.equal(label.role, undefined);
+
+  const supply = patchSupplyPlanCell({ text: "100", role: "supply", editable: true }, "250", 2026);
+  assert.equal(supply.role, "supply");
+  assert.equal(supply.text, "250");
 });

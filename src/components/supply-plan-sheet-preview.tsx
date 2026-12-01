@@ -7,6 +7,7 @@ import {
   addSupplyPlanDateColumn,
   hydrateSupplyPlanIsoDates,
   listSupplyPlanDatesWithQty,
+  patchSupplyPlanCell,
   refreshSupplyPlanDates,
   supplyPlanMeta,
   type SupplyPlanDisplayCell,
@@ -58,6 +59,7 @@ export function SupplyPlanSheetPreview({
   function updateCell(rowIndex: number, colIndex: number, text: string) {
     if (!draft || !current) return;
     setMessage(null);
+    const yearHint = Number((draft.dateFrom || draft.dateTo || "").slice(0, 4)) || undefined;
     setDraft({
       ...draft,
       sheets: draft.sheets.map((sheet) => {
@@ -68,7 +70,7 @@ export function SupplyPlanSheetPreview({
             ri !== rowIndex
               ? row
               : row.map((cell, ci) =>
-                  ci !== colIndex ? cell : { ...cell, text, role: "supply", editable: true },
+                  ci !== colIndex ? cell : patchSupplyPlanCell(cell, text, yearHint),
                 ),
           ),
         };
@@ -81,7 +83,7 @@ export function SupplyPlanSheetPreview({
     try {
       setDraft(addSupplyPlanDateColumn(draft, newDate));
       setNewDate("");
-      setMessage(`${newDate} 열을 추가했습니다. 공급 수량을 입력한 뒤 저장하세요.`);
+      setMessage(`${newDate} 열을 추가했습니다. 필요한 칸을 수정한 뒤 저장하세요.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "날짜를 추가하지 못했습니다.");
     }
@@ -266,8 +268,8 @@ export function SupplyPlanSheetPreview({
 
       {message ? <p className="supply-plan-edit-message">{message}</p> : null}
       <p className="supply-plan-edit-hint">
-        초록 칸(공급) 수량을 수정·저장하면 납품예상 일정표가 만들어집니다. 날짜가 이상하면 공급 계획 엑셀을 다시
-        올려 주세요.
+        엑셀 시트를 그대로 두고 칸을 자유롭게 고칠 수 있습니다. 초록 칸은 <strong>공급</strong> 수량이고, 저장하면
+        그 기준으로 납품예상 일정표가 만들어집니다. 날짜가 이상하면 엑셀을 다시 올려 주세요.
       </p>
 
       {current ? (
@@ -302,6 +304,7 @@ function SupplyPlanCell({
 }) {
   const role = cell.role ? ` is-${cell.role}` : "";
   const empty = !cell.text ? " is-empty" : "";
+  const isSupply = cell.role === "supply";
   const [mounted, setMounted] = useState(false);
   const [value, setValue] = useState(cell.text);
 
@@ -313,28 +316,28 @@ function SupplyPlanCell({
     setValue(cell.text);
   }, [cell.text]);
 
-  if (cell.editable || cell.role === "supply") {
-    return (
-      <td className={`supply-plan-cell is-supply is-editable${empty}`}>
-        {mounted ? (
-          <input
-            className="supply-plan-cell-input"
-            inputMode="decimal"
-            value={value}
-            aria-label="공급 수량"
-            onChange={(event) => {
-              const next = event.target.value;
-              setValue(next);
-              onChange(next);
-            }}
-          />
-        ) : (
-          <span className="supply-plan-cell-input is-ssr-placeholder" aria-hidden>
-            {cell.text}
-          </span>
-        )}
-      </td>
-    );
-  }
-  return <td className={`supply-plan-cell${role}${empty}`}>{cell.text}</td>;
+  const ariaLabel =
+    cell.role === "date" ? "날짜" : cell.role === "metric" ? "구분" : isSupply ? "공급 수량" : "공급 계획 칸";
+
+  return (
+    <td className={`supply-plan-cell is-editable${role}${isSupply ? " is-supply" : ""}${empty}`}>
+      {mounted ? (
+        <input
+          className={`supply-plan-cell-input${isSupply ? " is-supply-input" : ""}`}
+          inputMode={isSupply ? "decimal" : "text"}
+          value={value}
+          aria-label={ariaLabel}
+          onChange={(event) => {
+            const next = event.target.value;
+            setValue(next);
+            onChange(next);
+          }}
+        />
+      ) : (
+        <span className="supply-plan-cell-input is-ssr-placeholder" aria-hidden>
+          {cell.text}
+        </span>
+      )}
+    </td>
+  );
 }

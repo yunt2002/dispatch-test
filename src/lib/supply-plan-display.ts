@@ -287,6 +287,44 @@ export function hydrateSupplyPlanIsoDates(snapshot: SupplyPlanDisplaySnapshot): 
   return refreshSupplyPlanDates({ ...snapshot, sheets });
 }
 
+/** 화면에서 칸 값을 고칠 때 역할·날짜 ISO를 최대한 유지한다. */
+export function patchSupplyPlanCell(
+  cell: SupplyPlanDisplayCell,
+  text: string,
+  yearHint?: number,
+): SupplyPlanDisplayCell {
+  const year = yearHint && yearHint >= 2020 && yearHint <= 2035 ? yearHint : new Date().getFullYear();
+  const trimmed = text;
+  const asIso =
+    (/^\d{4}-\d{2}-\d{2}$/.test(trimmed.trim()) && isPlausibleSupplyPlanDate(trimmed.trim())
+      ? trimmed.trim()
+      : null) || mmDdToIso(trimmed, year);
+
+  if (cell.role === "date" || cell.isoDate) {
+    if (asIso) {
+      const [, mo, da] = asIso.split("-");
+      return {
+        ...cell,
+        text: `${Number(mo)}/${Number(da)}`,
+        role: "date",
+        isoDate: asIso,
+        editable: true,
+      };
+    }
+    return { ...cell, text: trimmed, editable: true };
+  }
+
+  if (cell.role === "supply") {
+    return { ...cell, text: trimmed, role: "supply", editable: true };
+  }
+
+  if (cell.role === "metric") {
+    return { ...cell, text: trimmed, role: "metric", editable: true };
+  }
+
+  return { ...cell, text: trimmed, editable: true };
+}
+
 /** 모든 활성 시트 날짜 헤더 행에 열을 추가한다. 이미 있으면 그대로. */
 export function addSupplyPlanDateColumn(
   snapshot: SupplyPlanDisplaySnapshot,
@@ -306,14 +344,14 @@ export function addSupplyPlanDateColumn(
     const rows = sheet.rows.map((row, rowIndex) => {
       const next = [...row];
       if (dateHeaderRows.includes(rowIndex)) {
-        next.push({ text: label, role: "date", isoDate });
+        next.push({ text: label, role: "date", isoDate, editable: true });
         return next;
       }
       const isSupply = row.some(
         (cell) => cell.role === "metric" && cell.text.replace(/\s+/g, "") === "공급",
       ) || row.slice(0, 8).some((cell) => cell.text.replace(/\s+/g, "") === "공급");
       if (isSupply) next.push({ text: "", role: "supply", editable: true });
-      else next.push({ text: "" });
+      else next.push({ text: "", editable: true });
       return next;
     });
     return { ...sheet, rows };

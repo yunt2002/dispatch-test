@@ -2937,17 +2937,25 @@ body {
   background: transparent;
   text-align: center;
   font: inherit;
-  font-weight: 800;
-  color: #1b5e20;
+  color: inherit;
+  font-weight: inherit;
   padding: 2px 0;
   display: block;
+}
+.supply-plan-cell-input.is-supply-input {
+  font-weight: 800;
+  color: #1b5e20;
 }
 .supply-plan-cell-input.is-ssr-placeholder {
   min-height: 1.2em;
 }
 .supply-plan-cell.is-editable {
-  background: #eaf6ea;
   padding: 2px 4px;
+}
+.supply-plan-cell.is-editable:focus-within {
+  outline: 2px solid #90caf9;
+  outline-offset: -2px;
+  z-index: 1;
 }
 .delivery-schedule-empty-dates {
   margin-top: 8px;
