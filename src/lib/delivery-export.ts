@@ -92,23 +92,6 @@ export function logisticsFromEntry(row: DeliveryExportRow): string {
   return "";
 }
 
-/** 화면 요약용 (서버·클라이언트 공통). */
-export function deliveryScheduleMeta(date: string, entries: DeliveryExportRow[]): string {
-  const dayRows = sortDeliveryRows(
-    entries
-      .filter((entry) => entry.deliveryDate === date)
-      .map((entry) => ({
-        ...entry,
-        charterFare: entry.charterFare ?? extractNoteCharterFare(entry.notes),
-      })),
-  );
-  return `${formatSheetDate(date)} · ${monthTitle(date)} 양식 · ${dayRows.length}건${
-    dayRows.length
-      ? ` · 물류 ${new Set(dayRows.map((row) => logisticsFromEntry(row) || "미배정")).size}종`
-      : ""
-  }`;
-}
-
 export function formatVehicleLogistics(pick: {
   vehicleName: string;
   vehicleCount: number;

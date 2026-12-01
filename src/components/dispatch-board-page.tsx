@@ -23,7 +23,7 @@ import { EXTERNAL_TRANSPORTS, externalTransport, transportFeeKey } from "@/lib/e
 import { extractNoteCharterCompany, extractNoteCharterFare } from "@/lib/excel-day-register";
 import { TripSchedulePreview, tripScheduleMeta } from "@/components/trip-schedule-preview";
 import { DeliverySchedulePreview } from "@/components/delivery-schedule-preview";
-import { deliveryScheduleMeta } from "@/lib/delivery-export";
+import { deliveryScheduleMeta } from "@/lib/delivery-schedule-meta";
 import { SupplyPlanSheetPreview } from "@/components/supply-plan-sheet-preview";
 import { RequestPlanPanels } from "@/components/request-plan-panels";
 import { PeriodSharePanel } from "@/components/period-share-panel";
