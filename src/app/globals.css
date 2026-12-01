@@ -2873,6 +2873,9 @@ a.dispatch-workflow-step:hover {
 .delivery-schedule-cell.is-emphasis {
   font-weight: 800;
 }
+.delivery-schedule-cell.is-merged {
+  font-weight: 700;
+}
 
 .supply-plan-preview {
   margin: 8px 0 20px;

@@ -1,5 +1,6 @@
 import {
   DELIVERY_HEADERS,
+  deliveryMergeSpanMap,
   deliveryRowValues,
   logisticsFromEntry,
   monthTitle,
@@ -51,6 +52,7 @@ export function DeliverySchedulePreview({
   supplyDates?: string[];
 }) {
   const dayRows = prepareDayRows(date, entries);
+  const mergeSpans = deliveryMergeSpanMap(dayRows);
   const otherSupplyDates = supplyDates.filter((item) => item !== date).slice(0, 8);
 
   return (
@@ -107,14 +109,23 @@ export function DeliverySchedulePreview({
                   <tr key={key}>
                     {values.map((value, colIndex) => {
                       const header = DELIVERY_HEADERS[colIndex];
+                      const spans = mergeSpans[header];
+                      const span = spans?.[index] ?? 1;
+                      if (span === 0) return null;
                       const role =
                         header === "일자"
                           ? " is-date"
                           : header === "PLT" || header === "물류" || header === "용차비용"
                             ? " is-emphasis"
-                            : "";
+                            : spans
+                              ? " is-merged"
+                              : "";
                       return (
-                        <td key={header} className={`delivery-schedule-cell${role}`}>
+                        <td
+                          key={header}
+                          className={`delivery-schedule-cell${role}`}
+                          rowSpan={span > 1 ? span : undefined}
+                        >
                           {cellText(value)}
                         </td>
                       );

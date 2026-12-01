@@ -133,6 +133,62 @@ function applyCell(
   if (extra?.numFmt) cell.numFmt = extra.numFmt;
 }
 
+/**
+ * 연속 동일 키 구간의 rowspan.
+ * - 0: 위 셀에 합쳐져 그리지 않음
+ * - 1 이상: 그 행에서 시작할 rowspan (빈 키는 병합하지 않음)
+ */
+export function deliveryMergeRowSpans(
+  rows: DeliveryExportRow[],
+  keyOf: (row: DeliveryExportRow) => string,
+): number[] {
+  const spans = Array.from({ length: rows.length }, () => 1);
+  let runStart = 0;
+  for (let i = 1; i <= rows.length; i++) {
+    const prevKey = keyOf(rows[i - 1]!);
+    const nextKey = i < rows.length ? keyOf(rows[i]!) : null;
+    if (!prevKey || nextKey !== prevKey) {
+      const length = i - runStart;
+      if (prevKey && length > 1) {
+        spans[runStart] = length;
+        for (let j = runStart + 1; j < i; j++) spans[j] = 0;
+      }
+      runStart = i;
+    }
+  }
+  return spans;
+}
+
+function logisticsMergeKey(row: DeliveryExportRow): string {
+  return `${row.deliveryDate}|${row.customerName || ""}|${logisticsFromEntry(row)}`;
+}
+
+/** 화면·엑셀 공통: 일자/업체/위치/물류·직원·용차비 병합 span */
+export function deliveryMergeSpanMap(rows: DeliveryExportRow[]): Partial<
+  Record<(typeof DELIVERY_HEADERS)[number], number[]>
+> {
+  return {
+    일자: deliveryMergeRowSpans(rows, (row) => row.deliveryDate),
+    업체명: deliveryMergeRowSpans(
+      rows,
+      (row) => `${row.deliveryDate}|${row.customerName || ""}`,
+    ),
+    업체위치: deliveryMergeRowSpans(
+      rows,
+      (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.locationName || ""}`,
+    ),
+    물류: deliveryMergeRowSpans(rows, logisticsMergeKey),
+    납품직원: deliveryMergeRowSpans(
+      rows,
+      (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.staff ?? ""}`,
+    ),
+    용차비용: deliveryMergeRowSpans(rows, (row) => {
+      const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
+      return fare == null ? "" : `${logisticsMergeKey(row)}|${Math.round(fare)}`;
+    }),
+  };
+}
+
 function mergeRuns(
   sheet: ExcelJS.Worksheet,
   startExcelRow: number,
@@ -140,17 +196,11 @@ function mergeRuns(
   col: number,
   keyOf: (row: DeliveryExportRow) => string,
 ) {
-  let runStart = 0;
-  const flush = (end: number) => {
-    if (end - runStart < 2) return;
-    sheet.mergeCells(startExcelRow + runStart, col, startExcelRow + end - 1, col);
-  };
-  for (let i = 1; i <= rows.length; i++) {
-    const prev = keyOf(rows[i - 1]);
-    const cur = i < rows.length ? keyOf(rows[i]) : null;
-    if (!prev || cur !== prev) {
-      flush(i);
-      runStart = i;
+  const spans = deliveryMergeRowSpans(rows, keyOf);
+  for (let i = 0; i < spans.length; i++) {
+    const span = spans[i]!;
+    if (span > 1) {
+      sheet.mergeCells(startExcelRow + i, col, startExcelRow + i + span - 1, col);
     }
   }
 }
@@ -238,23 +288,27 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     }
   });
 
-  const logisticsKey = (row: DeliveryExportRow) =>
-    `${row.deliveryDate}|${row.customerName}|${logisticsFromEntry(row)}`;
   mergeRuns(sheet, 3, sorted, 1, (row) => row.deliveryDate);
-  mergeRuns(sheet, 3, sorted, 2, (row) => `${row.deliveryDate}|${row.customerName}`);
-  mergeRuns(sheet, 3, sorted, 3, (row) => `${row.deliveryDate}|${row.customerName}|${row.locationName}`);
-  mergeRuns(sheet, 3, sorted, LOGISTICS_COL + 1, logisticsKey);
+  mergeRuns(sheet, 3, sorted, 2, (row) => `${row.deliveryDate}|${row.customerName || ""}`);
+  mergeRuns(
+    sheet,
+    3,
+    sorted,
+    3,
+    (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.locationName || ""}`,
+  );
+  mergeRuns(sheet, 3, sorted, LOGISTICS_COL + 1, logisticsMergeKey);
   mergeRuns(
     sheet,
     3,
     sorted,
     STAFF_COL + 1,
-    (row) => `${row.deliveryDate}|${row.customerName}|${row.staff ?? ""}`,
+    (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.staff ?? ""}`,
   );
   // 실무 양식: 용차비용은 품목 행이 아니라 같은 날·거래처·물류(용차 1회) 단위로 병합
   mergeRuns(sheet, 3, sorted, FARE_COL + 1, (row) => {
     const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
-    return fare == null ? "" : `${logisticsKey(row)}|${Math.round(fare)}`;
+    return fare == null ? "" : `${logisticsMergeKey(row)}|${Math.round(fare)}`;
   });
 }
 
@@ -264,7 +318,9 @@ export function sortDeliveryRows(rows: DeliveryExportRow[]): DeliveryExportRow[]
     if (byDate !== 0) return byDate;
     const byCustomer = (a.customerName || "").localeCompare(b.customerName || "", "ko");
     if (byCustomer !== 0) return byCustomer;
-    return (a.locationName || "").localeCompare(b.locationName || "", "ko");
+    const byLocation = (a.locationName || "").localeCompare(b.locationName || "", "ko");
+    if (byLocation !== 0) return byLocation;
+    return logisticsFromEntry(a).localeCompare(logisticsFromEntry(b), "ko");
   });
 }
 

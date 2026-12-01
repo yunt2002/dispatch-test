@@ -7,13 +7,62 @@ import {
   DELIVERY_HEADERS,
   buildAllSheetsWorkbook,
   buildDeliveryWorkbook,
+  deliveryMergeSpanMap,
   formatSheetDate,
   logisticsFromEntry,
   monthSheetName,
   monthTitle,
+  sortDeliveryRows,
 } from "./delivery-export";
 
 describe("delivery excel export", () => {
+  it("merges same-day company location and logistics spans", () => {
+    const rows = sortDeliveryRows([
+      {
+        deliveryDate: "2026-12-03",
+        customerName: "만도브로제",
+        locationName: "인천",
+        productName: "품목A",
+        logistics: "2호 차량(3.5t)",
+      },
+      {
+        deliveryDate: "2026-12-03",
+        customerName: "만도브로제",
+        locationName: "인천",
+        productName: "품목B",
+        logistics: "2호 차량(3.5t)",
+      },
+      {
+        deliveryDate: "2026-12-03",
+        customerName: "만도브로제",
+        locationName: "인천",
+        productName: "품목C",
+        logistics: "2호 차량(3.5t)",
+      },
+      {
+        deliveryDate: "2026-12-03",
+        customerName: "만도브로제",
+        locationName: "인천",
+        productName: "품목D",
+        logistics: "2호 차량(3.5t)",
+      },
+      {
+        deliveryDate: "2026-12-03",
+        customerName: "고려전자",
+        locationName: "김해",
+        productName: "품목E",
+        logistics: "1호 차량(4t)",
+      },
+    ]);
+    const spans = deliveryMergeSpanMap(rows);
+    // 한글 정렬: 고려전자 → 만도브로제
+    assert.deepEqual(spans.일자, [5, 0, 0, 0, 0]);
+    assert.deepEqual(spans.업체명, [1, 4, 0, 0, 0]);
+    assert.deepEqual(spans.업체위치, [1, 4, 0, 0, 0]);
+    assert.deepEqual(spans.물류, [1, 4, 0, 0, 0]);
+    assert.equal(rows[1]?.customerName, "만도브로제");
+  });
+
   it("uses the original month sheet name and title", () => {
     assert.equal(monthSheetName("2026-09-15"), "26년 09월");
     assert.equal(monthTitle("2026-09-15"), "9/1 ~ 9/30 납품 예상 일정표");
