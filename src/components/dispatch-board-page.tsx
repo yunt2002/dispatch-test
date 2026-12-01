@@ -28,7 +28,13 @@ import { SupplyPlanSheetPreview } from "@/components/supply-plan-sheet-preview";
 import { RequestPlanPanels } from "@/components/request-plan-panels";
 import { listSupplyPlanDates, supplyPlanMeta } from "@/lib/supply-plan-display";
 import { readSupplyPlanDisplay } from "@/lib/supply-plan-display-store";
-import { boxLoadingKey, boxLoadingTargetKey, currentLoadingWarning, isBoxLoadingMode } from "@/lib/schedule-box-loading";
+import {
+  boxLoadingKey,
+  boxLoadingTargetKey,
+  currentLoadingWarning,
+  isBoxLoadingMode,
+  needsBoxLoadingReview,
+} from "@/lib/schedule-box-loading";
 
 type ScheduleEntry = Awaited<ReturnType<typeof loadEntries>>[number];
 
@@ -222,7 +228,18 @@ export default async function HomePage({
         charterFare={extractNoteCharterFare(entry.notes)}
         charterCompany={extractNoteCharterCompany(entry.notes)}
         vehicles={vehicleOptions}
-        warnings={[...new Set([...parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning), ...(entry.boxCount != null && !boxModes.get(boxLoadingKey(entry.id)) ? ["기존 박스 납품의 PLT·적재 방식 확인 필요"] : entry.boxCount != null && boxModes.get(boxLoadingKey(entry.id)) === "unknown" ? ["박스 적재 공간·방식 확인 필요"] : [])])]}
+        warnings={[...new Set([
+          ...parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
+          ...(needsBoxLoadingReview(
+            entry.boxCount,
+            entry.palletCount,
+            isBoxLoadingMode(boxModes.get(boxLoadingKey(entry.id)))
+              ? (boxModes.get(boxLoadingKey(entry.id)) as import("@/lib/schedule-box-loading").BoxLoadingMode)
+              : null,
+          )
+            ? ["박스 적재 공간·방식 확인 필요"]
+            : []),
+        ])]}
         returnTo={view}
         allowConfirm={view === "confirm"}
       />
@@ -238,16 +255,37 @@ export default async function HomePage({
       const totalPallets = group.reduce((sum, entry) => sum + (entry.palletCount ?? 0), 0);
       const unknownPallets = group.filter((entry) => entry.palletCount == null).length;
       const warnings = [...new Set(group.flatMap((entry) => parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning)))];
-      if (group.some((entry) => entry.boxCount != null && (!boxModes.get(boxLoadingKey(entry.id)) || boxModes.get(boxLoadingKey(entry.id)) === "unknown"))) warnings.push("박스 적재 방식·공간 확인 필요. 기존 납품의 PLT는 확인 전까지 유지합니다.");
+      if (
+        group.some((entry) =>
+          needsBoxLoadingReview(
+            entry.boxCount,
+            entry.palletCount,
+            isBoxLoadingMode(boxModes.get(boxLoadingKey(entry.id)))
+              ? (boxModes.get(boxLoadingKey(entry.id)) as import("@/lib/schedule-box-loading").BoxLoadingMode)
+              : null,
+          ),
+        )
+      ) {
+        warnings.push("박스 적재 방식·공간 확인 필요. 기존 납품의 PLT는 확인 전까지 유지합니다.");
+      }
       if (new Set(group.map((entry) => selectedVehicle(entry)?.vehicleTypeId ?? "")).size > 1) warnings.push("묶음 내 차량 배정이 서로 다릅니다. 차량을 확인하세요.");
       if (allMembers.some((entry) => entry.status !== first.status)) warnings.push("이 묶음의 일부 품목이 다른 상태에 있습니다. 다른 상태 칸도 확인하세요.");
+      const boxReview = group.some((entry) =>
+        needsBoxLoadingReview(
+          entry.boxCount,
+          entry.palletCount,
+          isBoxLoadingMode(boxModes.get(boxLoadingKey(entry.id)))
+            ? (boxModes.get(boxLoadingKey(entry.id)) as import("@/lib/schedule-box-loading").BoxLoadingMode)
+            : null,
+        ),
+      );
       return <ScheduleGroupCard
         key={`${first.consolidateGroupId}-${first.status}`}
         date={date} groupId={first.consolidateGroupId} label={consolidateLabel(first.consolidateGroupId) ?? "묶음"}
         status={first.status} selectedVehicleId={selected?.vehicleTypeId ?? null}
         returnTo={view} allowConfirm={view === "confirm"}
         vehicleName={selected?.vehicleName ?? null} vehicleCount={selected?.vehicleCount ?? 1} vehicles={vehicleOptions} warnings={warnings}
-        totalLabel={unknownPallets || group.some((entry) => entry.boxCount != null && (!boxModes.get(boxLoadingKey(entry.id)) || boxModes.get(boxLoadingKey(entry.id)) === "unknown")) ? `적재 ${formatNumber(totalPallets)} PLT · 확인 필요` : `적재 ${formatNumber(totalPallets)} PLT`}
+        totalLabel={unknownPallets || boxReview ? `적재 ${formatNumber(totalPallets)} PLT · 확인 필요` : `적재 ${formatNumber(totalPallets)} PLT`}
         items={group.map((entry) => {
           const itemVehicle = selectedVehicle(entry);
           const qtyUnit = entry.palletCount != null && entry.boxCount == null ? "plt" as const : "box" as const;
@@ -291,6 +329,12 @@ export default async function HomePage({
             }))}
           />
           <div className="dispatch-export-actions" role="group" aria-label="엑셀 내보내기">
+            <a
+              className="dispatch-secondary-button"
+              href={`/map?date=${encodeURIComponent(date)}`}
+            >
+              경로·지도
+            </a>
             <a className="dispatch-secondary-button" href={`/api/schedule/trip-export?date=${date}`}>납품일정</a>
             <a className="dispatch-secondary-button" href={`/api/schedule/export?date=${date}`}>이 달 내보내기</a>
             <a className="dispatch-secondary-button" href="/api/schedule/export?scope=all">전체 내보내기</a>

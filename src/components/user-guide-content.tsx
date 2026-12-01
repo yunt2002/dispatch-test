@@ -151,14 +151,16 @@ export const USER_GUIDE_SECTIONS = [
             을 누릅니다.
           </li>
           <li>
-            배차 관리의 <strong>계획·일정 → 일일 공급 계획</strong>에 엑셀 시트가 그대로
-            표시됩니다. 시트 칸을 자유롭게 고칠 수 있고(초록 칸은 <strong>공급</strong>), 날짜
-            열도 추가할 수 있습니다.
+            배차 관리의 <strong>계획·일정 → 일일 공급 계획</strong>에 표시됩니다. 기본은
+            읽기 쉬운 <strong>업무형</strong>(품목×날짜)이고, 필요할 때만{" "}
+            <strong>원본 엑셀</strong>로 전환합니다. 날짜 열은 위쪽에서{" "}
+            <strong>끼워 넣기 / 빼기</strong>할 수 있습니다.
           </li>
           <li>
             수량을 맞춘 뒤 <strong>저장하고 납품예상 생성</strong>을 누르면 개정안 양식의{" "}
             <strong>납품예상 일정표</strong>와 신청 일정이 만들어집니다. 박스·PLT는 입수로
-            환산하고, 호차는 고객 마스터·추천으로 채웁니다.
+            환산하고, 호차는 고객 마스터·추천으로 채웁니다. 거래명세·FCL·Lot·성적서처럼
+            값이 없는 열은 화면에서 숨기고, 엑셀 내보내기에는 그대로 둡니다.
           </li>
           <li>
             <strong>납품예상 일정표</strong> · <strong>호차별 납품일정</strong> 탭에서 결과를
@@ -191,9 +193,10 @@ export const USER_GUIDE_SECTIONS = [
           보강·차량 재배정이 실패하면 <strong>실패한 후처리 다시 실행</strong>을 누릅니다.
         </p>
         <p>
-          박스 품목은 추가 0 PLT와 적재 방식 확인 필요로 등록될 수 있습니다. 카드의{" "}
-          <strong>박스 적재</strong>에서 실제 방식을 고르세요. 등록 후 수정은 카드의{" "}
-          <strong>수정</strong>·<strong>품목별 수정</strong>으로 합니다.
+          박스가 있는데 PLT가 이미 계산된 건은 적재 확인 경고를 줄입니다. 낱개 박스는{" "}
+          <strong>별도 박스 적재</strong>, PLT 0인 박스는 <strong>기존 PLT 합적</strong>으로
+          기본 지정됩니다. 애매한 경우만 카드의 <strong>박스 적재</strong>에서 고르세요.
+          등록 후 수정은 카드의 <strong>수정</strong>·<strong>품목별 수정</strong>으로 합니다.
         </p>
         <p>
           일상 등록은 홈의 공급 계획이 주 경로입니다.{" "}
@@ -289,7 +292,8 @@ export const USER_GUIDE_SECTIONS = [
       <>
         <ol>
           <li>
-            <strong>배차 관리</strong> 내역 아래의 <strong>지도 보기</strong>를 누르면 같은 화면의 <strong>경로 · 지도</strong> 영역으로 이동합니다.
+            배차 관리 오른쪽 위 <strong>경로·지도</strong>를 누르면 해당 날짜의{" "}
+            <strong>경로 · 지도</strong> 화면으로 이동합니다.
           </li>
           <li>
             왼쪽은 <strong>납품지 지도</strong>, 오른쪽은 <strong>경로 계산 패널</strong>

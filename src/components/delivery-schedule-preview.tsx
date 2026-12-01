@@ -11,6 +11,9 @@ import { extractNoteCharterFare } from "@/lib/excel-day-register";
 import { formatNumber, formatSheetDate } from "@/lib/format";
 import { matchProductLoading } from "@/lib/product-loading";
 
+/** 공급계획 생성 건에 자주 비는 열 — 값이 없으면 화면에서 숨긴다. */
+const OPTIONAL_BLANK_HEADERS = new Set(["거래명세서", "FCL", "상세 Lot, 수량", "성적서"]);
+
 function cellText(value: string | number | null | undefined) {
   if (value == null || value === "") return "";
   if (typeof value === "number") return formatNumber(value);
@@ -25,6 +28,7 @@ function prepareDayRows(date: string, entries: DeliveryExportRow[]) {
         const family = matchProductLoading(entry.productCode ?? null, entry.productName ?? null);
         return {
           ...entry,
+          productCode: entry.productCode || family?.erpNames[0] || family?.id || null,
           piecesPerBox: entry.piecesPerBox ?? family?.piecesPerBox ?? null,
           charterFare: entry.charterFare ?? extractNoteCharterFare(entry.notes),
         };
@@ -32,11 +36,25 @@ function prepareDayRows(date: string, entries: DeliveryExportRow[]) {
   );
 }
 
+function visibleHeaderIndexes(dayRows: DeliveryExportRow[]): number[] {
+  if (!dayRows.length) return DELIVERY_HEADERS.map((_, index) => index);
+  const valueRows = dayRows.map((row) => deliveryRowValues(row));
+  return DELIVERY_HEADERS.map((header, index) => {
+    if (!OPTIONAL_BLANK_HEADERS.has(header)) return index;
+    const hasValue = valueRows.some((values) => {
+      const value = values[index];
+      return value != null && value !== "";
+    });
+    return hasValue ? index : -1;
+  }).filter((index) => index >= 0);
+}
+
 export function deliveryScheduleMeta(date: string, entries: DeliveryExportRow[]): string {
   const dayRows = prepareDayRows(date, entries);
+  const hidden = DELIVERY_HEADERS.length - visibleHeaderIndexes(dayRows).length;
   return `${formatSheetDate(date)} · ${monthTitle(date)} 양식 · ${dayRows.length}건${
     dayRows.length ? ` · 물류 ${new Set(dayRows.map((row) => logisticsFromEntry(row) || "미배정")).size}종` : ""
-  }`;
+  }${hidden ? ` · 빈 열 ${hidden}개 숨김` : ""}`;
 }
 
 export function DeliverySchedulePreview({
@@ -53,6 +71,7 @@ export function DeliverySchedulePreview({
 }) {
   const dayRows = prepareDayRows(date, entries);
   const mergeSpans = deliveryMergeSpanMap(dayRows);
+  const visibleIndexes = visibleHeaderIndexes(dayRows);
   const otherSupplyDates = supplyDates.filter((item) => item !== date).slice(0, 8);
 
   return (
@@ -92,50 +111,60 @@ export function DeliverySchedulePreview({
           ) : null}
         </div>
       ) : (
-        <div className="delivery-schedule-sheet-wrap">
-          <table className="delivery-schedule-sheet">
-            <thead>
-              <tr>
-                {DELIVERY_HEADERS.map((label) => (
-                  <th key={label}>{label}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {dayRows.map((row, index) => {
-                const values = deliveryRowValues(row);
-                const key = `${row.deliveryDate}-${row.customerName}-${row.productName}-${index}`;
-                return (
-                  <tr key={key}>
-                    {values.map((value, colIndex) => {
-                      const header = DELIVERY_HEADERS[colIndex];
-                      const spans = mergeSpans[header];
-                      const span = spans?.[index] ?? 1;
-                      if (span === 0) return null;
-                      const role =
-                        header === "일자"
-                          ? " is-date"
-                          : header === "PLT" || header === "물류" || header === "용차비용"
-                            ? " is-emphasis"
-                            : spans
-                              ? " is-merged"
-                              : "";
-                      return (
-                        <td
-                          key={header}
-                          className={`delivery-schedule-cell${role}`}
-                          rowSpan={span > 1 ? span : undefined}
-                        >
-                          {cellText(value)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {visibleIndexes.length < DELIVERY_HEADERS.length ? (
+            <p className="delivery-schedule-blank-note">
+              거래명세·FCL·Lot·성적서처럼 값이 없는 열은 화면에서 숨깁니다. 엑셀 내보내기에는 개정안 열
+              순서가 그대로 들어갑니다.
+            </p>
+          ) : null}
+          <div className="delivery-schedule-sheet-wrap">
+            <table className="delivery-schedule-sheet">
+              <thead>
+                <tr>
+                  {visibleIndexes.map((colIndex) => {
+                    const label = DELIVERY_HEADERS[colIndex]!;
+                    return <th key={label}>{label}</th>;
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {dayRows.map((row, index) => {
+                  const values = deliveryRowValues(row);
+                  const key = `${row.deliveryDate}-${row.customerName}-${row.productName}-${index}`;
+                  return (
+                    <tr key={key}>
+                      {visibleIndexes.map((colIndex) => {
+                        const header = DELIVERY_HEADERS[colIndex]!;
+                        const value = values[colIndex];
+                        const spans = mergeSpans[header];
+                        const span = spans?.[index] ?? 1;
+                        if (span === 0) return null;
+                        const role =
+                          header === "일자"
+                            ? " is-date"
+                            : header === "PLT" || header === "물류" || header === "용차비용"
+                              ? " is-emphasis"
+                              : spans
+                                ? " is-merged"
+                                : "";
+                        return (
+                          <td
+                            key={header}
+                            className={`delivery-schedule-cell${role}`}
+                            rowSpan={span > 1 ? span : undefined}
+                          >
+                            {cellText(value)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );

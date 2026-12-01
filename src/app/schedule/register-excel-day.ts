@@ -50,7 +50,11 @@ import { optionalText, text } from "@/lib/form";
 import { listErpProductNames } from "@/lib/product-loading";
 import { prisma } from "@/lib/prisma";
 import { rebalanceDayFleet } from "@/lib/rebalance-day-fleet";
-import { boxLoadingKey, boxLoadingTargetKey } from "@/lib/schedule-box-loading";
+import {
+  boxLoadingKey,
+  boxLoadingTargetKey,
+  inferDefaultBoxLoadingMode,
+} from "@/lib/schedule-box-loading";
 import { getDispatchSettings } from "@/lib/settings";
 import { externalTransport } from "@/lib/external-transport";
 import { confirmedSimulationAddress } from "@/lib/simulation-address";
@@ -370,9 +374,15 @@ async function finalizeExcelDayRegistration(
           .flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
         if (settingKeys.length) await tx.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
         if (toCreate.length) await tx.scheduleEntry.createMany({ data: toCreate.map(({ schedule }) => schedule) });
-        const boxSettings = toCreate
-          .filter(({ schedule }) => schedule.boxCount != null)
-          .map(({ schedule }) => ({ key: boxLoadingKey(schedule.id), value: "unknown" }));
+        const boxSettings = toCreate.flatMap(({ schedule }) => {
+          const mode = inferDefaultBoxLoadingMode({
+            boxCount: schedule.boxCount,
+            palletCount: schedule.palletCount,
+            productCode: schedule.productCode,
+            productName: schedule.productName,
+          });
+          return mode ? [{ key: boxLoadingKey(schedule.id), value: mode }] : [];
+        });
         if (boxSettings.length) await tx.appSetting.createMany({ data: boxSettings });
         return { removedCount: deleted.count, createdRows: toCreate };
       },
@@ -816,9 +826,15 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
           .flatMap(({ id }) => [boxLoadingKey(id), boxLoadingTargetKey(id)]);
         if (settingKeys.length) await tx.appSetting.deleteMany({ where: { key: { in: settingKeys } } });
         if (toCreate.length) await tx.scheduleEntry.createMany({ data: toCreate.map(({ schedule }) => schedule) });
-        const boxSettings = toCreate
-          .filter(({ schedule }) => schedule.boxCount != null)
-          .map(({ schedule }) => ({ key: boxLoadingKey(schedule.id), value: "unknown" }));
+        const boxSettings = toCreate.flatMap(({ schedule }) => {
+          const mode = inferDefaultBoxLoadingMode({
+            boxCount: schedule.boxCount,
+            palletCount: schedule.palletCount,
+            productCode: schedule.productCode,
+            productName: schedule.productName,
+          });
+          return mode ? [{ key: boxLoadingKey(schedule.id), value: mode }] : [];
+        });
         if (boxSettings.length) await tx.appSetting.createMany({ data: boxSettings });
         return { removedCount: deleted.count, createdRows: toCreate };
       },
