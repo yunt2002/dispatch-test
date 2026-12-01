@@ -2945,10 +2945,17 @@ a.dispatch-workflow-step:hover {
 .supply-plan-edit-hint,
 .supply-plan-edit-message {
   margin: 0 0 8px;
-  font-size: 12px;
-  color: #6f6a62;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #5c5852;
 }
-.supply-plan-edit-message { color: #1b5e20; font-weight: 700; }
+.supply-plan-edit-hint code {
+  font-family: inherit;
+  font-weight: 700;
+  color: #3f3b36;
+}
+.supply-plan-edit-message { color: #1b5e20; font-weight: 750; }
+.supply-plan-edit-message.is-error { color: #a34e35; }
 .supply-plan-progress {
   position: relative;
   margin: 0 0 10px;
@@ -2992,12 +2999,12 @@ a.dispatch-workflow-step:hover {
   min-height: 1.2em;
 }
 .supply-plan-cell.is-editable {
-  padding: 2px 4px;
+  padding: 3px 5px;
 }
 .supply-plan-cell.is-editable:focus-within {
-  outline: 2px solid #90caf9;
+  outline: 2px solid #64b5f6;
   outline-offset: -2px;
-  z-index: 1;
+  z-index: 4;
 }
 .delivery-schedule-empty-dates {
   margin-top: 8px;
@@ -3037,11 +3044,12 @@ a.dispatch-workflow-step:hover {
   table-layout: fixed;
   width: max-content;
   min-width: 100%;
-  font-size: 11px;
+  font-size: 12.5px;
+  line-height: 1.3;
 }
 .supply-plan-cell {
   border: 1px solid #cfc9bc;
-  padding: 2px 3px;
+  padding: 5px 6px;
   white-space: pre-line;
   vertical-align: middle;
   text-align: center;
@@ -3050,42 +3058,63 @@ a.dispatch-workflow-step:hover {
 }
 .supply-plan-cell.is-empty { background: #fcfcfa; }
 .supply-plan-cell.is-date {
-  background: #f3f3f3;
-  font-weight: 700;
+  background: #eceff3;
+  font-weight: 750;
   white-space: nowrap;
+  min-width: 4.75em;
+  color: #2f3338;
 }
 .supply-plan-cell.is-metric {
-  background: #faf7f1;
-  font-weight: 700;
+  background: #f7f2ea;
+  font-weight: 750;
   white-space: nowrap;
+  text-align: left;
 }
 .supply-plan-cell.is-supply {
-  background: #eaf6ea;
+  background: #e5f4e5;
   font-weight: 800;
-  color: #1b5e20;
+  color: #145a20;
 }
 .supply-plan-cell.is-title {
   background: #fff;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
   letter-spacing: -0.02em;
+  text-align: left;
+  padding: 8px 10px;
+}
+.supply-plan-row.is-demand-row .supply-plan-cell:not(.is-sticky):not(.is-supply):not(.is-date) {
+  background: #fbfaf7;
+}
+.supply-plan-row.is-other-metric-row .supply-plan-cell:not(.is-sticky):not(.is-supply):not(.is-date) {
+  background: #f8f8f6;
+}
+.supply-plan-row.is-supply-row .supply-plan-cell.is-empty {
+  background: #f3faf3;
 }
 /* 왼쪽 라벨만 고정. 날짜 top sticky는 병합과 겹쳐 깨져서 쓰지 않음 */
 .supply-plan-cell.is-sticky {
   position: sticky;
   z-index: 2;
   background: #fff;
-  box-shadow: 1px 0 0 #cfc9bc;
+  box-shadow: 2px 0 0 #bdb7aa;
 }
-.supply-plan-cell.is-sticky.is-metric { background: #faf7f1; }
-.supply-plan-cell.is-sticky.is-supply { background: #eaf6ea; }
-.supply-plan-cell.is-sticky.is-date { background: #f3f3f3; }
+.supply-plan-cell.is-sticky:not(.is-date):not(.is-supply) {
+  text-align: left;
+}
+.supply-plan-cell.is-sticky .supply-plan-cell-input:not(.is-supply-input) {
+  text-align: left;
+}
+.supply-plan-cell.is-sticky.is-metric { background: #f7f2ea; }
+.supply-plan-cell.is-sticky.is-supply { background: #e5f4e5; }
+.supply-plan-cell.is-sticky.is-date { background: #eceff3; }
 .supply-plan-cell-input.is-multiline {
   resize: none;
-  min-height: 2.2em;
-  line-height: 1.25;
+  min-height: 2.4em;
+  line-height: 1.3;
   white-space: pre-wrap;
   overflow: hidden;
+  text-align: left;
 }
 
 .trip-schedule-preview.is-embedded { margin-top: 8px; margin-bottom: 12px; }

@@ -116,7 +116,15 @@ test("칸 수정 시 역할·날짜 ISO를 유지한다", () => {
   );
   assert.equal(date.role, "date");
   assert.equal(date.isoDate, "2026-12-04");
-  assert.equal(date.text, "12/4");
+  assert.equal(date.text, "12/4(금)");
+  const broken = patchSupplyPlanCell(
+    { text: "12/4(금)", role: "date", isoDate: "2026-12-04" },
+    "12/",
+    2026,
+  );
+  assert.equal(broken.role, "date");
+  assert.equal(broken.isoDate, undefined);
+  assert.equal(broken.text, "12/");
 
   const label = patchSupplyPlanCell({ text: "삼현", role: undefined }, "삼현모터스", 2026);
   assert.equal(label.text, "삼현모터스");

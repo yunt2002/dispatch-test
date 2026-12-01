@@ -187,8 +187,7 @@ function metricInRow(row: ExcelJS.Row, maxCol: number): string {
 }
 
 function shortDateLabel(iso: string): string {
-  const [, mo, da] = iso.split("-");
-  return `${Number(mo)}/${Number(da)}`;
+  return formatSheetDate(iso);
 }
 
 /** 스냅샷 안 날짜 셀에서 기간을 다시 집계한다. */
@@ -281,7 +280,8 @@ function yearHintFromSnapshot(snapshot: SupplyPlanDisplaySnapshot): number {
 }
 
 function mmDdToIso(text: string, year: number): string | null {
-  const m = text.trim().match(/^(\d{1,2})\/(\d{1,2})$/);
+  // `12/3`, `12/3(수)` 모두 허용
+  const m = text.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\([^)]*\))?$/);
   if (!m) return null;
   const iso = `${year}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
   return isPlausibleSupplyPlanDate(iso) ? iso : null;
@@ -294,31 +294,43 @@ export function hydrateSupplyPlanIsoDates(snapshot: SupplyPlanDisplaySnapshot): 
   const sheets = snapshot.sheets.map((sheet) => {
     const rows = sheet.rows.map((row) =>
       row.map((cell) => {
-        if (cell.isoDate && isPlausibleSupplyPlanDate(cell.isoDate)) return cell;
+        if (cell.isoDate && isPlausibleSupplyPlanDate(cell.isoDate)) {
+          const nextText = formatSheetDate(cell.isoDate);
+          if (cell.role === "date" && cell.text === nextText) return cell;
+          changed = true;
+          return { ...cell, role: "date" as const, text: nextText, editable: true };
+        }
         if (cell.isoDate && !isPlausibleSupplyPlanDate(cell.isoDate)) {
           // 수량 오인 날짜 → MM/DD면 파일명 연도로 복구, 아니면 일반 칸
           changed = true;
           const recovered = mmDdToIso(cell.text, year);
           if (recovered) {
-            const [, mo, da] = recovered.split("-");
             return {
-              text: `${Number(mo)}/${Number(da)}`,
+              text: formatSheetDate(recovered),
               role: "date" as const,
               isoDate: recovered,
+              editable: true,
             };
           }
           return { text: cell.text, editable: cell.editable };
         }
-        if (cell.role !== "date" && !/^\d{1,2}\/\d{1,2}$/.test(cell.text.trim())) return cell;
+        if (
+          cell.role !== "date" &&
+          !/^\d{1,2}\/\d{1,2}(?:\([^)]*\))?$/.test(cell.text.trim())
+        ) {
+          return cell;
+        }
         const iso = mmDdToIso(cell.text, year);
         if (!iso) return cell;
+        const nextText = formatSheetDate(iso);
+        if (cell.role === "date" && cell.isoDate === iso && cell.text === nextText) return cell;
         changed = true;
-        const [, mo, da] = iso.split("-");
         return {
           ...cell,
           role: "date" as const,
           isoDate: iso,
-          text: `${Number(mo)}/${Number(da)}`,
+          text: nextText,
+          editable: true,
         };
       }),
     );
@@ -363,16 +375,22 @@ export function patchSupplyPlanCell(
 
   if (cell.role === "date" || cell.isoDate) {
     if (asIso) {
-      const [, mo, da] = asIso.split("-");
       return {
         ...cell,
-        text: `${Number(mo)}/${Number(da)}`,
+        text: formatSheetDate(asIso),
         role: "date",
         isoDate: asIso,
         editable: true,
       };
     }
-    return { ...cell, text: trimmed, editable: true };
+    // 날짜 형식이 깨지면 iso를 비워 잘못된 납품일로 저장되지 않게 한다.
+    return {
+      text: trimmed,
+      role: "date",
+      editable: true,
+      ...(cell.rowSpan && cell.rowSpan > 1 ? { rowSpan: cell.rowSpan } : {}),
+      ...(cell.colSpan && cell.colSpan > 1 ? { colSpan: cell.colSpan } : {}),
+    };
   }
 
   if (cell.role === "supply") {

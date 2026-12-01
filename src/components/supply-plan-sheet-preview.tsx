@@ -34,7 +34,7 @@ export function SupplyPlanSheetPreview({
     return sheets[0]?.name ?? "";
   });
   const [newDate, setNewDate] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   const [progress, setProgress] = useState<{
     index: number;
     total: number;
@@ -83,9 +83,15 @@ export function SupplyPlanSheetPreview({
     try {
       setDraft(addSupplyPlanDateColumn(draft, newDate));
       setNewDate("");
-      setMessage(`${newDate} 열을 추가했습니다. 필요한 칸을 수정한 뒤 저장하세요.`);
+      setMessage({
+        text: `${newDate} 열을 추가했습니다. 필요한 칸을 수정한 뒤 저장하세요.`,
+        tone: "ok",
+      });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "날짜를 추가하지 못했습니다.");
+      setMessage({
+        text: error instanceof Error ? error.message : "날짜를 추가하지 못했습니다.",
+        tone: "error",
+      });
     }
   }
 
@@ -104,12 +110,15 @@ export function SupplyPlanSheetPreview({
 
     const dates = listSupplyPlanDatesWithQty(prepared);
     if (!dates.length) {
-      setMessage("유효한 공급 수량이 없습니다. 초록 칸을 확인하거나 엑셀을 다시 올려 주세요.");
+      setMessage({
+        text: "유효한 공급 수량이 없습니다. 초록 칸을 확인하거나 엑셀을 다시 올려 주세요.",
+        tone: "error",
+      });
       return;
     }
 
     if (fromIndex < 0 || fromIndex >= dates.length) {
-      setMessage("이어서 저장할 위치가 올바르지 않습니다.");
+      setMessage({ text: "이어서 저장할 위치가 올바르지 않습니다.", tone: "error" });
       return;
     }
 
@@ -134,13 +143,14 @@ export function SupplyPlanSheetPreview({
           if (!result.ok) {
             setProgress(null);
             setRetryFrom(result.index ?? index);
-            setMessage(
-              `${result.error}${
+            setMessage({
+              text: `${result.error}${
                 result.completedBefore
                   ? ` · 이미 ${result.completedBefore}일 반영됨. 「이어서 저장」으로 남은 날짜만 다시 넣을 수 있습니다.`
                   : ""
               }`,
-            );
+              tone: "error",
+            });
             return;
           }
           createdTotal += result.created;
@@ -158,13 +168,19 @@ export function SupplyPlanSheetPreview({
           }
         }
         setProgress(null);
-        setMessage(
-          `${dates.length}일 반영 · 생성 ${createdTotal}건${removedTotal ? ` · 덮어씀 ${removedTotal}` : ""}`,
-        );
+        setMessage({
+          text: `${dates.length}일 반영 · 생성 ${createdTotal}건${
+            removedTotal ? ` · 덮어씀 ${removedTotal}` : ""
+          }`,
+          tone: "ok",
+        });
         router.refresh();
       } catch (error) {
         setProgress(null);
-        setMessage(error instanceof Error ? error.message.slice(0, 200) : "저장에 실패했습니다.");
+        setMessage({
+          text: error instanceof Error ? error.message.slice(0, 200) : "저장에 실패했습니다.",
+          tone: "error",
+        });
       }
     });
   }
@@ -266,11 +282,21 @@ export function SupplyPlanSheetPreview({
         </div>
       ) : null}
 
-      {message ? <p className="supply-plan-edit-message">{message}</p> : null}
+      {message ? (
+        <p
+          className={
+            message.tone === "error"
+              ? "supply-plan-edit-message is-error"
+              : "supply-plan-edit-message"
+          }
+        >
+          {message.text}
+        </p>
+      ) : null}
       <p className="supply-plan-edit-hint">
-        원본 엑셀 병합·열 너비·날짜(요일)를 맞춰 보여 줍니다. 칸을 자유롭게 고칠 수 있고, 초록 칸은{" "}
-        <strong>공급</strong>입니다. 저장하면 공급 기준으로 납품예상이 만들어집니다. 레이아웃이 옛것이면 엑셀을 다시
-        올려 주세요.
+        <strong>초록 칸 = 공급 수량</strong>입니다. 왼쪽 라벨은 가로 스크롤해도 고정되고, 날짜는{" "}
+        <code>월/일(요일)</code>로 표시됩니다. 칸을 고친 뒤 <strong>저장하고 납품예상 생성</strong>을
+        누르면 반영됩니다. 표가 깨져 보이면 엑셀을 다시 올려 주세요.
       </p>
 
       {current ? (
@@ -285,24 +311,35 @@ export function SupplyPlanSheetPreview({
               ))}
             </colgroup>
             <tbody>
-              {current.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {row.map((cell, colIndex) => {
-                    if (cell.mergeSlave) return null;
-                    return (
-                      <SupplyPlanCell
-                        key={`${current.name}-${rowIndex}-${colIndex}-${cell.isoDate ?? ""}`}
-                        cell={cell}
-                        colIndex={colIndex}
-                        stickyCols={current.stickyCols ?? 0}
-                        colWidths={current.colWidths}
-                        row={row}
-                        onChange={(text) => updateCell(rowIndex, colIndex, text)}
-                      />
-                    );
-                  })}
-                </tr>
-              ))}
+              {current.rows.map((row, rowIndex) => {
+                const metric = rowMetricLabel(row);
+                const rowClass =
+                  metric === "공급"
+                    ? "supply-plan-row is-supply-row"
+                    : metric === "소요량"
+                      ? "supply-plan-row is-demand-row"
+                      : metric
+                        ? "supply-plan-row is-other-metric-row"
+                        : "supply-plan-row";
+                return (
+                  <tr key={rowIndex} className={rowClass} data-metric={metric || undefined}>
+                    {row.map((cell, colIndex) => {
+                      if (cell.mergeSlave) return null;
+                      return (
+                        <SupplyPlanCell
+                          key={`${current.name}-${rowIndex}-${colIndex}-${cell.isoDate ?? ""}`}
+                          cell={cell}
+                          colIndex={colIndex}
+                          stickyCols={current.stickyCols ?? 0}
+                          colWidths={current.colWidths}
+                          row={row}
+                          onChange={(text) => updateCell(rowIndex, colIndex, text)}
+                        />
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -311,11 +348,20 @@ export function SupplyPlanSheetPreview({
   );
 }
 
+function rowMetricLabel(row: SupplyPlanDisplayCell[]): string {
+  return (
+    row
+      .slice(0, 8)
+      .map((cell) => cell.text.replace(/\s+/g, ""))
+      .find((text) => /^(소요량|공급|업체재고|계획|재고|과부족|날짜)$/.test(text)) ?? ""
+  );
+}
+
 function excelWidthToPx(width: number, colIndex = 0): number {
   const w = Number.isFinite(width) && width > 0 ? width : 8.7;
-  // 왼쪽 라벨 열은 너무 좁으면 글자가 잘리므로 최소폭을 조금 준다.
-  const min = colIndex > 0 && colIndex < 5 ? 52 : 36;
-  return Math.max(min, Math.round(w * 7.5 + 4));
+  // 왼쪽 라벨·품명 열은 잘리지 않게, 날짜 열은 요일까지 보이게 최소폭을 준다.
+  const min = colIndex === 0 ? 44 : colIndex < 5 ? 64 : 48;
+  return Math.max(min, Math.round(w * 8 + 6));
 }
 
 function stickyLeftPx(
