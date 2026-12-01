@@ -39,6 +39,11 @@ import {
 import { EXCEL_LOGISTICS_REASON_PREFIX } from "@/lib/schedule-vehicle-source";
 import { simulationVehicleName } from "@/lib/simulation-vehicles";
 
+/**
+ * 일반 폼 action용: 항상 redirect.
+ * 인라인(fetch) 저장은 `updateDeliveryOpsFields`처럼 `{ ok }`를 반환하는 함수를 쓴다.
+ * `<form action={updateDeliveryOpsFields}>` 로 연결하지 말 것.
+ */
 function go(formData: FormData, params: Record<string, string | undefined>): never {
   const q = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -50,6 +55,10 @@ function go(formData: FormData, params: Record<string, string | undefined>): nev
   revalidatePath("/confirm");
   redirect(qs ? `/?${qs}` : "/");
 }
+
+export type ScheduleActionResult =
+  | { ok: true; message: string }
+  | { ok: false; error: string };
 
 function parsePositive(raw: string | undefined): number | null {
   if (!raw?.trim()) return null;
@@ -859,12 +868,12 @@ async function resolveLogisticsVehicle(
 }
 
 /**
- * 납품예상 일정표의 물류·납품직원·용차비용 인라인 수정.
+ * 납품예상 일정표의 물류·납품직원·용차비용 인라인 수정 (fetch 전용, redirect 없음).
  * 병합 셀이면 ids에 같은 그룹 행을 모두 넣는다.
  */
 export async function updateDeliveryOpsFields(
   formData: FormData,
-): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+): Promise<ScheduleActionResult> {
   const date = optionalText(formData, "date");
   const field = text(formData, "field") as DeliveryOpsField;
   const value = String(formData.get("value") ?? "");

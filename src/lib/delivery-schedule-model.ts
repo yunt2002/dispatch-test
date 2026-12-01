@@ -1,5 +1,5 @@
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
-import { formatSheetDate } from "@/lib/format";
+import { formatSheetDate, parseJson } from "@/lib/format";
 import { extractNoteCharterFare, setNoteCharterFare } from "@/lib/schedule-note-fields";
 
 export { formatSheetDate };
@@ -81,19 +81,22 @@ export function logisticsFromEntry(row: DeliveryExportRow): string {
 }
 
 export function formatVehicleLogistics(pick: {
-  vehicleName: string;
-  vehicleCount: number;
+  vehicleName?: string | null;
+  vehicleCount?: number | null;
   maxWeight?: number | null;
 }): string {
-  let label = pick.vehicleName;
-  const ho = pick.vehicleName.match(/^(\d+)호차$/);
+  const name = pick.vehicleName?.trim();
+  if (!name) return "";
+  let label = name;
+  const ho = name.match(/^(\d+)호차$/);
   if (ho) {
     const tons = pick.maxWeight && pick.maxWeight > 0 ? pick.maxWeight / 1000 : null;
     label = tons
       ? `${ho[1]}호 차량(${trimNum(tons)}t)`
       : `${ho[1]}호 차량`;
   }
-  return pick.vehicleCount > 1 ? `${label} ×${pick.vehicleCount}` : label;
+  const count = pick.vehicleCount ?? 1;
+  return count > 1 ? `${label} ×${count}` : label;
 }
 
 function trimNum(n: number): string {
@@ -101,12 +104,10 @@ function trimNum(n: number): string {
 }
 
 export function parseVehicle(raw?: string | null): VehicleRecommendation | null {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as VehicleRecommendation;
-  } catch {
-    return null;
-  }
+  const parsed = parseJson<VehicleRecommendation | null>(raw, null);
+  if (!parsed || typeof parsed !== "object") return null;
+  if (typeof parsed.vehicleName !== "string" || !parsed.vehicleName.trim()) return null;
+  return parsed;
 }
 
 /**

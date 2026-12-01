@@ -12,6 +12,7 @@ import {
 } from "@/lib/delivery-excel";
 import { buildDispatchGroups } from "@/lib/dispatch-group";
 import { optionalText, text } from "@/lib/form";
+import { parseJson } from "@/lib/format";
 import { replaceExcelSchedule } from "@/lib/import-schedule";
 import { prisma } from "@/lib/prisma";
 import { getDispatchSettings } from "@/lib/settings";
@@ -344,9 +345,10 @@ export async function saveGroupSelection(formData: FormData) {
     });
   }
 
-  const recommended = group.recommendedVehicleJson
-    ? (JSON.parse(group.recommendedVehicleJson) as { vehicleTypeId: string; vehicleCount: number })
-    : null;
+  const recommended = parseJson<{ vehicleTypeId: string; vehicleCount: number } | null>(
+    group.recommendedVehicleJson,
+    null,
+  );
   const selected = {
     vehicleTypeId: vehicle.id,
     vehicleName: vehicle.vehicleName,

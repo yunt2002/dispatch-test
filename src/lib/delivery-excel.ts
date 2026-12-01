@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { calendarDateFromUtcDate, pad2 } from "@/lib/calendar-date";
 
 export type RegionType = "LOCAL" | "METROPOLITAN" | "EMERGENCY" | "UNKNOWN" | "CHARTER" | "COURIER";
 
@@ -79,7 +80,8 @@ export function cellText(value: ExcelJS.CellValue): string {
     return String(value).replace(/\s+/g, " ").trim();
   }
   if (value instanceof Date) {
-    return value.toISOString().slice(0, 10);
+    // Date 칸은 normalizeDate와 같이 UTC 달력일로 맞춘다 (toISOString과 혼용 금지).
+    return calendarDateFromUtcDate(value);
   }
   if (typeof value === "object") {
     if ("text" in value && value.text != null) return String(value.text).replace(/\s+/g, " ").trim();
@@ -123,20 +125,27 @@ export function readCharterFare(value: ExcelJS.CellValue): number | null {
   return amount != null && amount >= 0 ? amount : null;
 }
 
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
 export function normalizeDate(value: ExcelJS.CellValue, yearHint?: number | null): string {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return `${value.getUTCFullYear()}-${pad2(value.getUTCMonth() + 1)}-${pad2(value.getUTCDate())}`;
+    return calendarDateFromUtcDate(value);
   }
   if (typeof value === "number" && value > 20000 && value < 80000) {
     const excelEpoch = Date.UTC(1899, 11, 30) + Math.round(value) * 86400000;
-    const date = new Date(excelEpoch);
-    return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+    return calendarDateFromUtcDate(new Date(excelEpoch));
   }
-  const text = cellText(value);
+  // Date가 아니면 cellText가 다시 normalizeDate를 타지 않도록 문자열만 본다.
+  let text = "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    text = String(value).replace(/\s+/g, " ").trim();
+  } else if (value && typeof value === "object") {
+    if ("text" in value && value.text != null) text = String(value.text).replace(/\s+/g, " ").trim();
+    else if ("result" in value && value.result != null) return normalizeDate(value.result as ExcelJS.CellValue, yearHint);
+    else if ("richText" in value && Array.isArray(value.richText)) {
+      text = value.richText.map((part) => part.text).join("").replace(/\s+/g, " ").trim();
+    } else if ("formula" in value && value.result != null) {
+      return normalizeDate(value.result as ExcelJS.CellValue, yearHint);
+    }
+  }
   if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
   const stripped = text.replace(/\([^)]*\)/g, "").trim();
   const md = stripped.match(/^(\d{1,2})[./-](\d{1,2})$/);

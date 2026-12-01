@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { weekRangeMonSun } from "@/lib/calendar-date";
 
 type Transport = {
   ready: boolean;
@@ -13,18 +14,7 @@ type Transport = {
 type Settings = { recipients: string[]; defaultSubjectPrefix: string };
 
 function weekRangeAround(date: string): { start: string; end: string } {
-  const base = new Date(`${date}T12:00:00`);
-  if (Number.isNaN(base.getTime())) {
-    return { start: date, end: date };
-  }
-  const day = base.getDay(); // 0 Sun
-  const mondayOffset = day === 0 ? -6 : 1 - day;
-  const monday = new Date(base);
-  monday.setDate(base.getDate() + mondayOffset);
-  const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
-  const iso = (value: Date) => value.toISOString().slice(0, 10);
-  return { start: iso(monday), end: iso(sunday) };
+  return weekRangeMonSun(date);
 }
 
 export function PeriodSharePanel({ boardDate }: { boardDate: string }) {

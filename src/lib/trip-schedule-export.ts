@@ -5,7 +5,7 @@ import {
   extractNoteCharterFare,
   logisticsVehicleHint,
 } from "@/lib/excel-day-register";
-import { formatSheetDate } from "@/lib/format";
+import { formatSheetDate, parseJson } from "@/lib/format";
 
 const FONT = { name: "Malgun Gothic", family: 3, charset: 129, size: 11 } as const;
 const THIN = { style: "thin" as const, color: { argb: "FF000000" } };
@@ -44,12 +44,10 @@ export type TripScheduleRow = {
 };
 
 function parseVehicle(raw?: string | null): VehicleRecommendation | null {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as VehicleRecommendation;
-  } catch {
-    return null;
-  }
+  const parsed = parseJson<VehicleRecommendation | null>(raw, null);
+  if (!parsed || typeof parsed !== "object") return null;
+  if (typeof parsed.vehicleName !== "string" || !parsed.vehicleName.trim()) return null;
+  return parsed;
 }
 
 /** 선택·추천·물류 문자열로 1호/2호/용차 버킷을 정한다. 택배 등은 null. */
