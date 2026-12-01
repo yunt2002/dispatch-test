@@ -562,19 +562,21 @@ export async function applyEditedSupplyPlan(formData: FormData) {
     rows = supplyPlanRowsToExcelDayRows(parsed);
   } catch (error) {
     go({
-      date: preferredDate,
+      date: preferredDate ?? undefined,
       error: error instanceof Error ? error.message.slice(0, 160) : "공급 계획을 반영하지 못했습니다.",
     });
   }
 
   if (!rows.length) {
     go({
-      date: preferredDate,
+      date: preferredDate ?? undefined,
       error: "공급 수량이 없습니다. 「공급」 행 날짜 칸에 수량을 입력한 뒤 다시 저장하세요.",
     });
   }
 
-  return finalizeExcelDayRegistration(rows, "공급계획", { preferredDate });
+  return finalizeExcelDayRegistration(rows, "공급계획", {
+    preferredDate: preferredDate ?? undefined,
+  });
 }
 
 export type ExcelDayPreviewResult =

@@ -104,7 +104,7 @@ function isMergeSlave(cell: ExcelJS.Cell, row: number, col: number): boolean {
   if (!cell.isMerged) return false;
   const master = cell.master;
   if (!master) return false;
-  return master.row !== row || master.col !== col;
+  return Number(master.row) !== row || Number(master.col) !== col;
 }
 
 function metricInRow(row: ExcelJS.Row, maxCol: number): string {
