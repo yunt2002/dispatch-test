@@ -67,12 +67,13 @@ export function buildSupplyPlanWorkView(sheet: SupplyPlanDisplaySheet): SupplyPl
   sheet.rows.forEach((row, rowIndex) => {
     const cols = new Map<string, number>();
     row.forEach((cell, colIndex) => {
-      if (cell.isoDate) {
+      // 날짜 헤더 역할만 모은다. 헤더 밖 Date→텍스트가 hydrate로 날짜가 되면 1월이 앞에 붙었다.
+      if (cell.role === "date" && cell.isoDate) {
         cols.set(cell.isoDate, colIndex);
         allDates.add(cell.isoDate);
       }
     });
-    if (cols.size >= 1 && row.some((cell) => cell.role === "date" || cell.isoDate)) {
+    if (cols.size >= 1) {
       dateMaps.push({ row: rowIndex, cols });
     }
   });

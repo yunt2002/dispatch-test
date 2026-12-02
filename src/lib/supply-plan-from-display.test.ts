@@ -187,6 +187,56 @@ test("날짜 열 추가는 sheetName을 주면 그 시트만 바꾼다", () => {
   );
 });
 
+test("요일 있는 1월 날짜는 파일명 연도가 아니라 요일에 맞는 연도로 복구한다", () => {
+  const snapshot = hydrateSupplyPlanIsoDates({
+    fileName: "일일 공급 계획_261130.xlsx",
+    savedAt: new Date().toISOString(),
+    dateFrom: "2026-10-07",
+    dateTo: "2027-01-30",
+    sheets: [
+      {
+        name: "비엠씨",
+        skipped: false,
+        rows: [
+          [
+            { text: "날짜", role: "metric" },
+            { text: "12/31(목)", role: "date", isoDate: "2026-12-31" },
+            { text: "1/8(금)" },
+          ],
+        ],
+      },
+    ],
+  });
+  // 2026-01-08은 목요일, 2027-01-08은 금요일
+  assert.equal(snapshot.sheets[0]!.rows[0]![2]!.isoDate, "2027-01-08");
+  assert.equal(snapshot.sheets[0]!.rows[0]![2]!.role, "date");
+});
+
+test("날짜 헤더가 아닌 행의 MM/DD 텍스트는 날짜로 승격하지 않는다", () => {
+  const snapshot = hydrateSupplyPlanIsoDates({
+    fileName: "일일 공급 계획_261130.xlsx",
+    savedAt: new Date().toISOString(),
+    dateFrom: "2026-10-07",
+    dateTo: "2026-12-31",
+    sheets: [
+      {
+        name: "비엠씨",
+        skipped: false,
+        rows: [
+          [
+            { text: "" },
+            { text: "" },
+            { text: "1/8(금)" },
+            { text: "16,128" },
+          ],
+        ],
+      },
+    ],
+  });
+  assert.equal(snapshot.sheets[0]!.rows[0]![2]!.isoDate, undefined);
+  assert.equal(snapshot.sheets[0]!.rows[0]![2]!.role, undefined);
+});
+
 test("수량으로 오인된 2009년 isoDate는 파일명 연도로 복구한다", () => {
   const snapshot = hydrateSupplyPlanIsoDates({
     fileName: "일일 공급 계획_261130.xlsx",

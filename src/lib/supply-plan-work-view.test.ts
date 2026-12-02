@@ -57,3 +57,24 @@ test("업무형 뷰는 공급수량 제목을 품목으로 두고 거래처와 �
   assert.ok(withQty.some((row) => /씨앤엠|김해/.test(row.customer)));
   void cn7;
 });
+
+test("BMC 시트는 담당자 이름 대신 품목을 쓰고 잘못된 1월 날짜를 앞에 붙이지 않는다", async () => {
+  const wb = await loadWorkbook(await readFile(fixture));
+  const { hydrateSupplyPlanIsoDates } = await import("@/lib/supply-plan-display");
+  const snapshot = hydrateSupplyPlanIsoDates(
+    extractSupplyPlanDisplay(wb, "일일 공급 계획_261130.xlsx"),
+  );
+  const sheet = snapshot.sheets.find((item) => item.name.includes("비엠씨") && !item.skipped);
+  assert.ok(sheet);
+  const view = buildSupplyPlanWorkView(sheet);
+  assert.ok(view.dates[0]! >= "2026-10-01", `unexpected leading date ${view.dates[0]}`);
+  assert.equal(
+    view.dates.some((date) => date.startsWith("2026-01")),
+    false,
+  );
+  const withQty = view.rows.filter((row) => row.hasQty);
+  assert.ok(withQty.length >= 1);
+  assert.ok(withQty.every((row) => row.customer.includes("BMC") || row.customer.includes("광주")));
+  assert.ok(withQty.every((row) => !/^(박지웅|김민석|김자유)$/.test(row.product)));
+  assert.ok(withQty.some((row) => /IDB|GEN|MODEL|DE/i.test(row.product)));
+});

@@ -92,23 +92,55 @@ function blockLabelNearRows(rows: SupplyPlanDisplayCell[][], rowIndex: number): 
   return "";
 }
 
+const PERSON_NAME = /^[가-힣]{2,4}$/;
+const OWNER_PRODUCT_METRIC = /^(날짜|소요량|공급|업체재고)$/;
+
+/**
+ * BMC형: A열 담당자 · B열 품목 · C열 지표(날짜/공급…).
+ * 담당자 이름이 품목으로 올라가는 것을 막는다.
+ */
+export function ownerProductNear(
+  rows: SupplyPlanDisplayCell[][],
+  rowIndex: number,
+): { owner: string; product: string } | null {
+  for (let r = rowIndex; r >= Math.max(0, rowIndex - 3); r--) {
+    const row = rows[r]!;
+    const owner = row[0]?.text.trim() ?? "";
+    const product = (row[1]?.text || "").replace(/\s+/g, " ").trim();
+    const metric = (row[2]?.text || "").replace(/\s+/g, "");
+    if (!OWNER_PRODUCT_METRIC.test(metric)) continue;
+    if (!product || IDENTITY_NOISE.test(product.replace(/\s+/g, ""))) continue;
+    if (PERSON_NAME.test(product)) continue;
+    // 담당자(한글 이름) 또는 비어 있는 A열일 때만 BMC형으로 본다.
+    if (owner && !PERSON_NAME.test(owner)) continue;
+    return { owner, product };
+  }
+  return null;
+}
+
 /** 업무형·지문·파서가 공유하는 공급 행 거래처/품목 키. */
 export function resolveSupplyRowIdentity(
   rows: SupplyPlanDisplayCell[][],
   rowIndex: number,
 ): { customer: string; product: string; code: string } {
-  const lg = lgIdentityNear(rows, rowIndex);
+  const owned = ownerProductNear(rows, rowIndex);
+  const lg = owned ? null : lgIdentityNear(rows, rowIndex);
   const label = blockLabelNearRows(rows, rowIndex);
   const section = nearestSectionHint(rows, rowIndex);
 
   let customer = lg?.customer || "";
-  let product = lg?.product || "";
+  let product = owned?.product || lg?.product || "";
   const code = lg?.code || "";
 
   if (!customer && section?.kind === "customer") customer = section.name;
   if (!product && section?.kind === "product") product = section.name;
-  if (!product) product = label || `row:${rowIndex}`;
-  if (!customer && section?.kind === "product" && label && label !== product) customer = label;
+  if (!product) {
+    // 담당자 이름(2~4글자 한글)은 품목 후보에서 제외
+    product = label && !PERSON_NAME.test(label) ? label : `row:${rowIndex}`;
+  }
+  if (!customer && section?.kind === "product" && label && label !== product && !PERSON_NAME.test(label)) {
+    customer = label;
+  }
   if (customer && product.startsWith(customer)) {
     const stripped = product.slice(customer.length).trim();
     if (stripped) product = stripped;
@@ -470,12 +502,44 @@ function yearHintFromSnapshot(snapshot: SupplyPlanDisplaySnapshot): number {
   return new Date().getFullYear();
 }
 
+const WEEKDAY_KO = ["일", "월", "화", "수", "목", "금", "토"] as const;
+
+function weekdayKoFromIso(iso: string): string | null {
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  return WEEKDAY_KO[new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getDay()] ?? null;
+}
+
 function mmDdToIso(text: string, year: number): string | null {
-  // `12/3`, `12/3(수)` 모두 허용
-  const m = text.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\([^)]*\))?$/);
+  // `12/3`, `12/3(수)` 모두 허용. 요일이 있으면 연도±1로 맞춰 연말→연초 래핑을 복구한다.
+  const m = text.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\(([^)]*)\))?$/);
   if (!m) return null;
-  const iso = `${year}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
-  return isPlausibleSupplyPlanDate(iso) ? iso : null;
+  const month = m[1]!.padStart(2, "0");
+  const day = m[2]!.padStart(2, "0");
+  const markedWeekday = m[3]?.trim() || "";
+  const years = markedWeekday
+    ? [year, year + 1, year - 1]
+    : [year];
+  for (const candidateYear of years) {
+    const iso = `${candidateYear}-${month}-${day}`;
+    if (!isPlausibleSupplyPlanDate(iso)) continue;
+    if (markedWeekday) {
+      const actual = weekdayKoFromIso(iso);
+      if (actual !== markedWeekday) continue;
+    }
+    return iso;
+  }
+  // 요일이 안 맞거나 없으면 힌트 연도 그대로(기존 동작)
+  const fallback = `${year}-${month}-${day}`;
+  return isPlausibleSupplyPlanDate(fallback) ? fallback : null;
+}
+
+function rowLooksLikeDateHeader(row: SupplyPlanDisplayCell[]): boolean {
+  return row.some((cell) => {
+    if (cell.role === "date" || cell.isoDate) return true;
+    const compact = cell.text.replace(/\s+/g, "");
+    return compact === "날짜" || cell.role === "metric" && compact === "날짜";
+  });
 }
 
 /** 예전 스냅샷(isoDate 없음·잘못된 2009 등)을 정리하고 MM/DD를 복원한다. */
@@ -483,13 +547,27 @@ export function hydrateSupplyPlanIsoDates(snapshot: SupplyPlanDisplaySnapshot): 
   const year = yearHintFromSnapshot(snapshot);
   let changed = false;
   const sheets = snapshot.sheets.map((sheet) => {
-    const rows = sheet.rows.map((row) =>
-      row.map((cell) => {
+    const rows = sheet.rows.map((row) => {
+      const allowPromote = rowLooksLikeDateHeader(row);
+      return row.map((cell) => {
         if (cell.isoDate && isPlausibleSupplyPlanDate(cell.isoDate)) {
-          const nextText = formatSheetDate(cell.isoDate);
-          if (cell.role === "date" && cell.text === nextText) return cell;
+          // 요일이 파일명 연도와 어긋나면(연말 달력의 1월) 연도를 보정한다.
+          const corrected =
+            /^\d{1,2}\/\d{1,2}\([^)]+\)$/.test(cell.text.trim())
+              ? mmDdToIso(cell.text, year) ?? cell.isoDate
+              : cell.isoDate;
+          const nextText = formatSheetDate(corrected);
+          if (cell.role === "date" && cell.isoDate === corrected && cell.text === nextText) {
+            return cell;
+          }
           changed = true;
-          return { ...cell, role: "date" as const, text: nextText, editable: true };
+          return {
+            ...cell,
+            role: "date" as const,
+            isoDate: corrected,
+            text: nextText,
+            editable: true,
+          };
         }
         if (cell.isoDate && !isPlausibleSupplyPlanDate(cell.isoDate)) {
           // 수량 오인 날짜 → MM/DD면 파일명 연도로 복구, 아니면 일반 칸
@@ -505,6 +583,9 @@ export function hydrateSupplyPlanIsoDates(snapshot: SupplyPlanDisplaySnapshot): 
           }
           return { text: cell.text, editable: cell.editable };
         }
+        // 날짜 헤더가 아닌 행의 `1/8(금)` 같은 표기는 승격하지 않는다.
+        // (엑셀 Date가 헤더 밖으로 새어 나온 뒤 파일명 연도로 다시 읽히며 1월이 앞에 붙던 원인)
+        if (!allowPromote && cell.role !== "date") return cell;
         if (
           cell.role !== "date" &&
           !/^\d{1,2}\/\d{1,2}(?:\([^)]*\))?$/.test(cell.text.trim())
@@ -523,8 +604,8 @@ export function hydrateSupplyPlanIsoDates(snapshot: SupplyPlanDisplaySnapshot): 
           text: nextText,
           editable: true,
         };
-      }),
-    );
+      });
+    });
     // 공급 행의 날짜 열을 editable로 복원
     const dateCols = new Set<number>();
     rows.forEach((row) => {
