@@ -25,8 +25,8 @@ export const ROUTE_ZONES: RouteZone[] = [
     label: "전라도 권역 (1호)",
     vehiclePolicy: "LOCAL_1HO",
     locations: ["광주", "완주", "전주", "군산", "익산", "여수", "순천", "광산"],
-    customers: ["bmc", "비엠씨", "코아오토모티브"],
-    notes: "1호 · BMC / BMC▶코아오토모티브",
+    customers: ["bmc", "비엠씨", "코아오토모티브", "한온시스템", "한온"],
+    notes: "1호 · BMC / BMC▶코아오토모티브 / 한온시스템",
   },
   {
     code: "GYEONGSANG",

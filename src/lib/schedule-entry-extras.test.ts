@@ -42,6 +42,15 @@ test("notes에서 용차·주소 구조화 줄을 제거한다", () => {
 test("적재 모드·운임 문자열을 안전히 읽는다", () => {
   assert.equal(resolveBoxLoadingMode({ boxLoadingMode: "loose" }), "loose");
   assert.equal(resolveBoxLoadingMode({ boxLoadingMode: "nope" }), null);
+  assert.equal(
+    resolveBoxLoadingMode({
+      boxLoadingMode: null,
+      boxCount: 8,
+      palletCount: null,
+      productName: "알 수 없는 낱개",
+    }),
+    "loose",
+  );
   assert.equal(resolveTransportFee({ transportFee: 200000 }), "200000");
   assert.equal(resolveTransportFee({ transportFee: null }), null);
 });

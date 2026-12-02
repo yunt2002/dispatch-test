@@ -22,12 +22,14 @@ import {
   pickFocusDate,
   readDateRange,
   recommendExcelDayRow,
+  resolveExcelDayLocationName,
   summarizeExcelDayRegisterRows,
   type ExcelDateRange,
   type ExcelDayRegisterRow,
   type ExcelDayRegisterSummary,
   type LogisticsVehicleHint,
 } from "@/lib/excel-day-register";
+import { resolveCustomerAddress } from "@/lib/delivery-customers";
 import {
   parseDailySupplyPlan,
   parseSupplyPlanDateFromFilename,
@@ -51,7 +53,10 @@ import { optionalText, text } from "@/lib/form";
 import { listErpProductNames } from "@/lib/product-loading";
 import { prisma } from "@/lib/prisma";
 import { rebalanceDayFleet } from "@/lib/rebalance-day-fleet";
-import { inferDefaultBoxLoadingMode } from "@/lib/schedule-box-loading";
+import {
+  filterResolvedBoxLoadingWarnings,
+  inferDefaultBoxLoadingMode,
+} from "@/lib/schedule-box-loading";
 import { deleteScheduleEntryAppSettings } from "@/lib/schedule-entry-settings";
 import { getDispatchSettings } from "@/lib/settings";
 import { externalTransport } from "@/lib/external-transport";
@@ -272,7 +277,7 @@ async function finalizeExcelDayRegistration(
     const deliveryDate = row.deliveryDate;
     const visitOrder = visitOrderByDate.get(deliveryDate) ?? 0;
     visitOrderByDate.set(deliveryDate, visitOrder + 1);
-    const locationName = row.locationName || "미확인";
+    const locationName = resolveExcelDayLocationName(row);
     const customProduct = findCustomProduct(refreshedCustoms, row.productName);
     const { quantity, boxCount, palletCount, result } = recommendExcelDayRow(row, {
       customProduct,
@@ -283,7 +288,13 @@ async function finalizeExcelDayRegistration(
     const fromLogistics = vehicleFromHint(row.vehicleHint, row.logistics, vehicles, palletCount);
     const selected = fromLogistics ?? result.recommended;
     const logisticsFallback = Boolean(row.logistics && !fromLogistics);
-    const warnings = [...result.warnings];
+    const boxLoadingMode = inferDefaultBoxLoadingMode({
+      boxCount,
+      palletCount,
+      productCode: row.productCode,
+      productName: row.productName,
+    });
+    const warnings = filterResolvedBoxLoadingWarnings([...result.warnings], boxLoadingMode);
     if (logisticsFallback) {
       warnings.push(
         row.vehicleHint
@@ -295,7 +306,8 @@ async function finalizeExcelDayRegistration(
 
     const address =
       row.address ||
-      confirmedSimulationAddress(row.customerName, row.locationName) ||
+      confirmedSimulationAddress(row.customerName, locationName) ||
+      resolveCustomerAddress(row.customerName) ||
       null;
     const id = randomUUID();
     return {
@@ -331,12 +343,7 @@ async function finalizeExcelDayRegistration(
               ? Math.round(row.charterFare)
               : null
             : null,
-        boxLoadingMode: inferDefaultBoxLoadingMode({
-          boxCount,
-          palletCount,
-          productCode: row.productCode,
-          productName: row.productName,
-        }),
+        boxLoadingMode,
         status: "PLANNED" as const,
         source: "EXCEL" as const,
         visitOrder,
@@ -797,7 +804,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
 
     let visitOrder = 0;
     const entryData = dayRows.map((row) => {
-      const locationName = row.locationName || "미확인";
+      const locationName = resolveExcelDayLocationName(row);
       const customProduct = findCustomProduct(refreshedCustoms, row.productName);
       const { quantity, boxCount, palletCount, result } = recommendExcelDayRow(row, {
         customProduct,
@@ -808,7 +815,13 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
       const fromLogistics = vehicleFromHint(row.vehicleHint, row.logistics, vehicles, palletCount);
       const selected = fromLogistics ?? result.recommended;
       const logisticsFallback = Boolean(row.logistics && !fromLogistics);
-      const warnings = [...result.warnings];
+      const boxLoadingMode = inferDefaultBoxLoadingMode({
+        boxCount,
+        palletCount,
+        productCode: row.productCode,
+        productName: row.productName,
+      });
+      const warnings = filterResolvedBoxLoadingWarnings([...result.warnings], boxLoadingMode);
       if (logisticsFallback) {
         warnings.push(
           row.vehicleHint
@@ -818,7 +831,10 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
       }
       if (!selected) warnings.push("차량을 배정하지 못함 · 홈에서 직접 선택하세요");
       const address =
-        row.address || confirmedSimulationAddress(row.customerName, row.locationName) || null;
+        row.address ||
+        confirmedSimulationAddress(row.customerName, locationName) ||
+        resolveCustomerAddress(row.customerName) ||
+        null;
       const id = randomUUID();
       const order = visitOrder++;
       return {
@@ -854,12 +870,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
                 ? Math.round(row.charterFare)
                 : null
               : null,
-          boxLoadingMode: inferDefaultBoxLoadingMode({
-            boxCount,
-            palletCount,
-            productCode: row.productCode,
-            productName: row.productName,
-          }),
+          boxLoadingMode,
           status: "PLANNED" as const,
           source: "EXCEL" as const,
           visitOrder: order,

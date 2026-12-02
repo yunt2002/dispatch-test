@@ -4,6 +4,7 @@ import {
   findComparisonSheet,
   type ComparisonShipment,
 } from "@/lib/comparison-workbook";
+import { resolveLocationFromCustomer } from "@/lib/delivery-customers";
 import { recommendForQuantity } from "@/lib/dispatch-group";
 import { simulationVehicleName } from "@/lib/simulation-vehicles";
 
@@ -169,9 +170,11 @@ export function parseExcelDayRegisterRows(
     if (!sheet) {
       throw new Error(`${dateOrRange.slice(0, 7)} 월 시트를 일정표에서 찾지 못했습니다.`);
     }
-    return extractComparisonShipments(sheet, dateOrRange)
-      .filter((row) => row.customer.trim() || row.product.trim())
-      .map(fromComparison);
+    return dedupeExcelDayRegisterRows(
+      extractComparisonShipments(sheet, dateOrRange)
+        .filter((row) => row.customer.trim() || row.product.trim())
+        .map(fromComparison),
+    );
   }
 
   const range = dateOrRange;
@@ -194,7 +197,84 @@ export function parseExcelDayRegisterRows(
       rows.push(fromComparison(row));
     }
   }
-  return rows.sort((a, b) => a.deliveryDate.localeCompare(b.deliveryDate) || a.rowNumber - b.rowNumber);
+  return dedupeExcelDayRegisterRows(
+    rows.sort((a, b) => a.deliveryDate.localeCompare(b.deliveryDate) || a.rowNumber - b.rowNumber),
+  );
+}
+
+/** 취소·조정(음수) 행은 적재 합산에 넣지 않는다. */
+export function isExcelDayAdjustmentRow(row: Pick<ExcelDayRegisterRow, "quantity" | "boxCount">) {
+  return (row.quantity != null && row.quantity < 0) || (row.boxCount != null && row.boxCount < 0);
+}
+
+/** 등록용 동일 납품 키. 개정안 시트에 PLT 채운 행·빈 행이 겹칠 때 합친다. */
+function excelDayIdentityKey(row: ExcelDayRegisterRow): string {
+  const product = (row.productCode || row.productName || "").replace(/\s+/g, " ").trim().toLocaleLowerCase("ko-KR");
+  const customer = row.customerName.replace(/\s+/g, " ").trim().toLocaleLowerCase("ko-KR");
+  const location = row.locationName.replace(/\s+/g, " ").trim().toLocaleLowerCase("ko-KR");
+  return `${row.deliveryDate}|${customer}|${location}|${product}`;
+}
+
+function excelDayRowCompleteness(row: ExcelDayRegisterRow): number {
+  let score = 0;
+  if (row.palletCount != null && row.palletCount > 0) score += 100;
+  if (row.palletCount != null) score += 10;
+  if (row.boxCount != null) score += 5;
+  if (row.quantity != null) score += 3;
+  if (row.address) score += 2;
+  if (row.staff) score += 1;
+  if (row.logistics) score += 1;
+  if (row.productCode) score += 1;
+  return score;
+}
+
+function pickPreferredExcelDayRow(a: ExcelDayRegisterRow, b: ExcelDayRegisterRow): ExcelDayRegisterRow {
+  const preferB = excelDayRowCompleteness(b) > excelDayRowCompleteness(a);
+  const primary = preferB ? b : a;
+  const secondary = preferB ? a : b;
+  return {
+    ...primary,
+    rowNumber: Math.min(primary.rowNumber, secondary.rowNumber),
+    locationName: primary.locationName || secondary.locationName,
+    productCode: primary.productCode || secondary.productCode,
+    productName: primary.productName || secondary.productName,
+    quantity: primary.quantity ?? secondary.quantity,
+    boxCount: primary.boxCount ?? secondary.boxCount,
+    palletCount: primary.palletCount ?? secondary.palletCount,
+    charterFare: primary.charterFare ?? secondary.charterFare,
+    logistics: primary.logistics || secondary.logistics,
+    staff: primary.staff || secondary.staff,
+    address: primary.address || secondary.address,
+    vehicleHint: primary.vehicleHint ?? secondary.vehicleHint,
+  };
+}
+
+/**
+ * 같은 날·거래처·위치·품목의 중복 행을 하나로 합친다.
+ * PLT·박스·주소가 더 채워진 행을 우선하고, 음수 조정행은 그대로 둔다.
+ */
+export function dedupeExcelDayRegisterRows(rows: ExcelDayRegisterRow[]): ExcelDayRegisterRow[] {
+  const preferred = new Map<string, ExcelDayRegisterRow>();
+  for (const row of rows) {
+    if (isExcelDayAdjustmentRow(row)) continue;
+    const key = excelDayIdentityKey(row);
+    const prev = preferred.get(key);
+    preferred.set(key, prev ? pickPreferredExcelDayRow(prev, row) : row);
+  }
+
+  const seen = new Set<string>();
+  const out: ExcelDayRegisterRow[] = [];
+  for (const row of rows) {
+    if (isExcelDayAdjustmentRow(row)) {
+      out.push(row);
+      continue;
+    }
+    const key = excelDayIdentityKey(row);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(preferred.get(key)!);
+  }
+  return out;
 }
 
 export function summarizeExcelDayRegisterRows(
@@ -252,9 +332,12 @@ export function isExcelDayReplaceableEntry(row: {
   return row.source === "EXCEL" && row.status === "PLANNED";
 }
 
-/** 취소·조정(음수) 행은 적재 합산에 넣지 않는다. */
-export function isExcelDayAdjustmentRow(row: Pick<ExcelDayRegisterRow, "quantity" | "boxCount">) {
-  return (row.quantity != null && row.quantity < 0) || (row.boxCount != null && row.boxCount < 0);
+export function resolveExcelDayLocationName(row: Pick<ExcelDayRegisterRow, "locationName" | "customerName">) {
+  return (
+    row.locationName.trim() ||
+    resolveLocationFromCustomer(row.customerName) ||
+    "미확인"
+  );
 }
 
 export function recommendExcelDayRow(
@@ -269,7 +352,7 @@ export function recommendExcelDayRow(
     : row.palletCount;
   const result = recommendForQuantity({
     ...options,
-    locationName: row.locationName || "미확인",
+    locationName: resolveExcelDayLocationName(row),
     customerName: row.customerName || null,
     productCode: row.productCode || null,
     productName: row.productName || null,

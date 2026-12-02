@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  filterResolvedBoxLoadingWarnings,
   inferDefaultBoxLoadingMode,
   needsBoxLoadingReview,
 } from "@/lib/schedule-box-loading";
@@ -52,4 +53,13 @@ test("PLT 미확정(null) + 박스/PLT 기준 있어도 shared 가정", () => {
     "shared",
   );
   assert.equal(needsBoxLoadingReview(12, null, "shared"), false);
+});
+
+test("기본 적재 방식이 잡히면 PLT 미확정 경고를 제거한다", () => {
+  const warnings = [
+    "PLT 미확정 — 박스만 있음. 카드「박스 적재」에서 합적·별도 박스·별도 PLT를 지정하세요.",
+    "물류 인식 실패",
+  ];
+  assert.deepEqual(filterResolvedBoxLoadingWarnings(warnings, "shared"), ["물류 인식 실패"]);
+  assert.deepEqual(filterResolvedBoxLoadingWarnings(warnings, null), warnings);
 });

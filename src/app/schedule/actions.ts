@@ -26,6 +26,7 @@ import { confirmDispatchBatch } from "@/lib/dispatch-batches";
 import { externalTransport, parseTransportFee } from "@/lib/external-transport";
 import {
   boxLoadingPallets,
+  filterResolvedBoxLoadingWarnings,
   inferDefaultBoxLoadingMode,
   isBoxLoadingMode,
 } from "@/lib/schedule-box-loading";
@@ -265,6 +266,11 @@ export async function registerSchedule(formData: FormData) {
     const used = capacityUnits(storedPallet, boxCount);
     remainingByVehicleId[selected.vehicleTypeId] = Math.max(0, (remainingByVehicleId[selected.vehicleTypeId] ?? 0) - used);
   }
+  const boxLoadingMode = inferDefaultBoxLoadingMode({
+    boxCount,
+    palletCount: storedPallet,
+    productName: itemName,
+  });
   return { data: {
       id: randomUUID(),
       deliveryDate,
@@ -277,14 +283,10 @@ export async function registerSchedule(formData: FormData) {
       recommendedVehicleJson: recommended ? JSON.stringify(recommended) : null,
       selectedVehicleJson: selected ? JSON.stringify(selected) : null,
       recommendationReason: result.reasonLines.join("\n"),
-      warningsJson: JSON.stringify(result.warnings),
+      warningsJson: JSON.stringify(filterResolvedBoxLoadingWarnings(result.warnings, boxLoadingMode)),
       logistics: selected?.vehicleName ?? null,
       notes,
-      boxLoadingMode: inferDefaultBoxLoadingMode({
-        boxCount,
-        palletCount: storedPallet,
-        productName: itemName,
-      }),
+      boxLoadingMode,
       status: "PLANNED",
       visitOrder: firstVisitOrder + index,
     }, recommended, selected, manualVehicle };

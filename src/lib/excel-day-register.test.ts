@@ -4,12 +4,14 @@ import ExcelJS from "exceljs";
 import {
   EXCEL_DAY_PRESERVED_STATUSES,
   EXCEL_DAY_REPLACE_WHERE,
+  dedupeExcelDayRegisterRows,
   isExcelDayReplaceableEntry,
   logisticsVehicleHint,
   missingLocationNames,
   missingProductNames,
   parseExcelDayRegisterRows,
   recommendExcelDayRow,
+  resolveExcelDayLocationName,
   summarizeExcelDayRegisterRows,
 } from "./excel-day-register";
 import { excelUploadError } from "./excel-upload";
@@ -138,6 +140,36 @@ test("음수 수량·박스 조정행은 PLT를 적재 합산에 넣지 않는�
       [2400, 50, 2],
       [-2400, null, null],
     ],
+  );
+});
+
+test("PLT 채운 행과 빈 행이 같으면 PLT 있는 쪽으로 합친다", () => {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("26년 12월");
+  sheet.addRow(["일자", "업체명", "업체위치", "품번", "품명", "수량 합계", "박스수량", "PLT", "물류"]);
+  sheet.addRow(["12/7", "BMC", "광주", "P1", "품목A", 100, 10, null, "1호 차량"]);
+  sheet.addRow(["12/7", "BMC", "광주", "P1", "품목A", 100, 10, 2, "1호 차량"]);
+  sheet.addRow(["12/7", "BMC", "광주", "P2", "품목B", 50, 5, null, "1호 차량"]);
+  const rows = parseExcelDayRegisterRows(workbook, "2026-12-07");
+  assert.equal(rows.length, 2);
+  assert.deepEqual(
+    rows.map((row) => [row.productCode, row.palletCount, row.boxCount]),
+    [
+      ["P1", 2, 10],
+      ["P2", null, 5],
+    ],
+  );
+  assert.equal(dedupeExcelDayRegisterRows(rows).length, 2);
+});
+
+test("위치가 비어 있으면 거래처 마스터로 채운다", () => {
+  assert.equal(
+    resolveExcelDayLocationName({ locationName: "", customerName: "한온시스템" }),
+    "광주",
+  );
+  assert.equal(
+    resolveExcelDayLocationName({ locationName: "아산", customerName: "한온시스템" }),
+    "아산",
   );
 });
 

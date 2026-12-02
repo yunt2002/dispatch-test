@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
+import { PERIOD_MAIL_IMAGE_CID } from "@/lib/period-mail-body";
 
 export const PERIOD_MAIL_SETTING_KEY = "period_mail:v1";
 
@@ -105,8 +106,10 @@ export type SendPeriodMailInput = {
   to: string[];
   subject: string;
   text: string;
-  filename: string;
-  buffer: Buffer;
+  html: string;
+  imageFilename: string;
+  imageBuffer: Buffer;
+  contentId?: string;
 };
 
 export type SendPeriodMailResult = {
@@ -125,6 +128,10 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
     return { ok: false, error: status.message };
   }
   if (!input.to.length) return { ok: false, error: "수신 메일 주소가 없습니다." };
+  if (!input.imageBuffer.length) return { ok: false, error: "일정표 이미지가 없습니다." };
+
+  const contentId = (input.contentId || PERIOD_MAIL_IMAGE_CID).replace(/[^a-zA-Z0-9._-]/g, "") || PERIOD_MAIL_IMAGE_CID;
+  const filename = input.imageFilename.trim() || "납품일정표.png";
 
   if (status.provider === "resend") {
     const response = await fetch("https://api.resend.com/emails", {
@@ -138,10 +145,13 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
         to: input.to,
         subject: input.subject,
         text: input.text,
+        html: input.html,
         attachments: [
           {
-            filename: input.filename,
-            content: input.buffer.toString("base64"),
+            filename,
+            content: input.imageBuffer.toString("base64"),
+            content_id: contentId,
+            content_type: "image/png",
           },
         ],
       }),
@@ -171,11 +181,14 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
       to: input.to.join(", "),
       subject: input.subject,
       text: input.text,
+      html: input.html,
       attachments: [
         {
-          filename: input.filename,
-          content: input.buffer,
-          contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          filename,
+          content: input.imageBuffer,
+          contentType: "image/png",
+          cid: contentId,
+          contentDisposition: "inline",
         },
       ],
     });

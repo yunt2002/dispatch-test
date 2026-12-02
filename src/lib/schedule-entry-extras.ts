@@ -4,6 +4,7 @@ import type { VehicleRecommendation } from "@/lib/dispatch-group";
 import {
   boxLoadingKey,
   boxLoadingTargetKey,
+  inferDefaultBoxLoadingMode,
   isBoxLoadingMode,
   type BoxLoadingMode,
 } from "@/lib/schedule-box-loading";
@@ -51,8 +52,19 @@ export function resolveDeliveryAddress(entry: {
 
 export function resolveBoxLoadingMode(entry: {
   boxLoadingMode?: string | null;
+  boxCount?: number | null;
+  palletCount?: number | null;
+  productCode?: string | null;
+  productName?: string | null;
 }): BoxLoadingMode | null {
-  return isBoxLoadingMode(entry.boxLoadingMode) ? entry.boxLoadingMode : null;
+  if (isBoxLoadingMode(entry.boxLoadingMode)) return entry.boxLoadingMode;
+  // 레거시 null 모드: 등록 기본값과 동일하게 합적/낱개로 추정해 불필요한「미확인」을 줄인다.
+  return inferDefaultBoxLoadingMode({
+    boxCount: entry.boxCount,
+    palletCount: entry.palletCount,
+    productCode: entry.productCode,
+    productName: entry.productName,
+  });
 }
 
 export function resolveTransportFee(entry: {

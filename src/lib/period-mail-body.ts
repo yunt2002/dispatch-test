@@ -1,5 +1,8 @@
 const WEEKDAY_KO = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
+/** 인라인 일정표 이미지 CID (Resend content_id / nodemailer cid) */
+export const PERIOD_MAIL_IMAGE_CID = "schedule-table";
+
 /** 메일 본문용 `12/02(수)` (일자 0채움) */
 export function formatMailSheetDate(iso: string): string {
   const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -31,4 +34,31 @@ export function buildPeriodMailBody(start: string, end: string, note?: string): 
     lines.push("", trimmedNote);
   }
   return lines.join("\n");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** 문구 + 인라인 일정표 이미지 HTML */
+export function buildPeriodMailHtml(
+  start: string,
+  end: string,
+  note?: string,
+  contentId: string = PERIOD_MAIL_IMAGE_CID,
+): string {
+  const text = buildPeriodMailBody(start, end, note);
+  const blocks = text.split("\n").map((line) => {
+    if (!line) return "<div style=\"height:8px;line-height:8px;\">&nbsp;</div>";
+    return `<p style="margin:0 0 6px;font-size:14px;line-height:1.5;color:#111;">${escapeHtml(line)}</p>`;
+  });
+  const safeCid = contentId.replace(/[^a-zA-Z0-9._-]/g, "") || PERIOD_MAIL_IMAGE_CID;
+  blocks.push(
+    `<p style="margin:12px 0 0;"><img src="cid:${safeCid}" alt="납품 일정표" style="max-width:100%;height:auto;border:0;display:block;" /></p>`,
+  );
+  return blocks.join("");
 }

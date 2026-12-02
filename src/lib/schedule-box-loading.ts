@@ -55,6 +55,20 @@ export function needsBoxLoadingReview(
   if (palletCount != null && palletCount > 0) return false;
   return mode == null || mode === "unknown";
 }
+
+/** 등록 시 shared/loose로 기본값을 잡았으면 PLT 미확정 안내를 중복으로 남기지 않는다. */
+export function filterResolvedBoxLoadingWarnings(
+  warnings: string[],
+  mode: BoxLoadingMode | null | undefined,
+): string[] {
+  if (mode !== "shared" && mode !== "loose" && mode !== "pallet") return warnings;
+  return warnings.filter(
+    (warning) =>
+      !/PLT 미확정\s*—\s*박스만 있음/.test(warning) &&
+      !/카드「박스 적재」에서 합적/.test(warning),
+  );
+}
+
 /** 기존 일정에 저장된 이전 계산 안내를 현재 확인 문구로 표시한다. */
 export function currentLoadingWarning(value: string): string {
   return value

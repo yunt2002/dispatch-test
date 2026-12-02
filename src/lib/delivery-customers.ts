@@ -67,6 +67,15 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
     vehicleHint: "1HO",
   },
   {
+    id: "hanon",
+    name: "한온시스템",
+    // 일정표 `한온` · 사용설명서 전라도 1호 권역.
+    aliases: ["한온시스템", "한온", "hanon"],
+    address: "",
+    locationHint: "광주",
+    vehicleHint: "1HO",
+  },
+  {
     id: "sambo",
     name: "삼보모터스",
     aliases: ["삼보모터스", "삼보", "keffico", "케피코"],

@@ -5,7 +5,7 @@ import { boxLoadingLabel, type BoxLoadingMode } from "@/lib/schedule-box-loading
 
 export function ScheduleBoxLoading({ id, date, mode, pallets, target, returnTo }: { id: string; date: string; mode: BoxLoadingMode | null; pallets: number | null; target: string; returnTo: "request" | "confirm" }) {
   return <details className="dispatch-group-edit"><summary>박스 적재: {boxLoadingLabel(mode)}{mode === "pallet" && pallets != null ? ` · ${pallets} PLT` : ""}</summary>
-    {!mode ? <p>기존 납품입니다. 기존 계산값 {pallets == null ? "미확인" : `${pallets} PLT`}을 유지 중입니다. 실제 적재 방식을 확인하고 저장해 주세요.</p> : null}
+    {!mode ? <p>적재 방식이 아직 없습니다. 현재 PLT는 {pallets == null ? "미입력" : `${pallets} PLT`}입니다. 합적·별도 박스·별도 PLT 중 하나를 고른 뒤 저장하세요.</p> : null}
     <form action={updateBoxLoading} className="dispatch-group-edit-form">
       <input type="hidden" name="id" value={id} /><input type="hidden" name="date" value={date} /><input type="hidden" name="returnTo" value={returnTo} />
       <label>적재 방식<select className="dispatch-select" name="loadingMode" defaultValue={mode ?? "unknown"}>

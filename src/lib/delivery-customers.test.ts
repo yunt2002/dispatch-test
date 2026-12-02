@@ -31,4 +31,16 @@ describe("delivery customers / 납품 root", () => {
     assert.equal(hit?.locationHint, "광주");
     assert.equal(matchDeliveryCustomer("코아오토(Y)")?.name, "코아오토모티브");
   });
+
+  it("maps 한온시스템 to 광주 1호 권역", () => {
+    const hit = matchDeliveryCustomer("한온시스템");
+    assert.equal(hit?.name, "한온시스템");
+    assert.equal(hit?.locationHint, "광주");
+    assert.equal(hit?.vehicleHint, "1HO");
+    assert.equal(matchDeliveryCustomer("한온")?.name, "한온시스템");
+    assert.equal(
+      matchRouteZone({ customerName: "한온시스템", locationName: "" })?.vehiclePolicy,
+      "LOCAL_1HO",
+    );
+  });
 });

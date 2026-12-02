@@ -298,7 +298,7 @@ export default async function HomePage({
           needsBoxLoadingReview(entry.boxCount, entry.palletCount, resolveBoxLoadingMode(entry)),
         )
       ) {
-        warnings.push("박스 적재 방식·공간 확인 필요. 기존 납품의 PLT는 확인 전까지 유지합니다.");
+        warnings.push("박스 적재 방식·공간 확인 필요. 카드「박스 적재」에서 지정하세요.");
       }
       if (new Set(group.map((entry) => selectedVehicle(entry)?.vehicleTypeId ?? "")).size > 1) warnings.push("묶음 내 차량 배정이 서로 다릅니다. 차량을 확인하세요.");
       if (allMembers.some((entry) => entry.status !== first.status)) warnings.push("이 묶음의 일부 품목이 다른 상태에 있습니다. 다른 상태 칸도 확인하세요.");
