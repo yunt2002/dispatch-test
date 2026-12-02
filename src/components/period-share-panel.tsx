@@ -172,12 +172,12 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             />
           </label>
           <label className="period-share-wide">
-            메모 (선택)
+            추가 안내 (선택)
             <input
               type="text"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="확인 부탁합니다"
+              placeholder="본문 아래에 붙습니다"
             />
           </label>
         </div>

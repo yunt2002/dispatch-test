@@ -4,6 +4,7 @@ import {
   dateRangeLabel,
   isIsoDate,
 } from "@/lib/delivery-export";
+import { buildPeriodMailBody } from "@/lib/period-mail-body";
 import {
   mailTransportStatus,
   normalizeRecipients,
@@ -79,16 +80,7 @@ export async function POST(request: NextRequest) {
   const subjectBase = (body?.subject?.trim() || saved.defaultSubjectPrefix).slice(0, 160);
   const subject = (subjectBase.includes(range) ? subjectBase : `${subjectBase} ${range}`).slice(0, 180);
   const note = (body?.note ?? "").trim().slice(0, 2000);
-  const text = [
-    `납품예상 일정표 기간: ${range}`,
-    `건수: ${entries.length}건 (취소 제외)`,
-    note ? `메모: ${note}` : null,
-    "",
-    "첨부 엑셀을 확인해 주세요.",
-    "— 네오마그네틱 배차 시스템",
-  ]
-    .filter((line) => line != null)
-    .join("\n");
+  const text = buildPeriodMailBody(start, end, note || undefined);
 
   const result = await sendPeriodMail({
     to: emails,
