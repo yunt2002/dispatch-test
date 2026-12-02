@@ -172,8 +172,14 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
       }),
     });
     if (!response.ok) {
-      const detail = (await response.text()).slice(0, 240);
-      return { ok: false, error: `Resend 발송 실패 (${response.status}) ${detail}` };
+      // API 원문은 노출하지 않고 상태만 남긴다.
+      return {
+        ok: false,
+        error:
+          response.status === 429
+            ? "메일 발송 한도를 초과했습니다. 잠시 후 다시 시도하세요."
+            : `메일 발송에 실패했습니다. (서버 ${response.status})`,
+      };
     }
     const data = (await response.json()) as { id?: string };
     return { ok: true, provider: "resend", id: data.id };
@@ -206,10 +212,7 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
       })),
     });
     return { ok: true, provider: "smtp", id: typeof info.messageId === "string" ? info.messageId : undefined };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message.slice(0, 240) : "SMTP 발송에 실패했습니다.",
-    };
+  } catch {
+    return { ok: false, error: "메일 발송에 실패했습니다. SMTP 설정을 확인하세요." };
   }
 }

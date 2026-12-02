@@ -162,6 +162,18 @@ test("PLT 채운 행과 빈 행이 같으면 PLT 있는 쪽으로 합친다", ()
   assert.equal(dedupeExcelDayRegisterRows(rows).length, 2);
 });
 
+test("위치 빈칸과 폴백 위치는 같은 키로 합친다", () => {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("26년 12월");
+  sheet.addRow(["일자", "업체명", "업체위치", "품번", "품명", "수량 합계", "박스수량", "PLT", "물류"]);
+  sheet.addRow(["12/7", "한온시스템", null, "H1", "품목H", 100, 10, null, "1호 차량"]);
+  sheet.addRow(["12/7", "한온시스템", "광주", "H1", "품목H", 100, 10, 2, "1호 차량"]);
+  const rows = parseExcelDayRegisterRows(workbook, "2026-12-07");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.locationName, "광주");
+  assert.equal(rows[0]?.palletCount, 2);
+});
+
 test("위치가 비어 있으면 거래처 마스터로 채운다", () => {
   assert.equal(
     resolveExcelDayLocationName({ locationName: "", customerName: "한온시스템" }),

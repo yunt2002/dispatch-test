@@ -58,8 +58,16 @@ test("PLT 미확정(null) + 박스/PLT 기준 있어도 shared 가정", () => {
 test("기본 적재 방식이 잡히면 PLT 미확정 경고를 제거한다", () => {
   const warnings = [
     "PLT 미확정 — 박스만 있음. 카드「박스 적재」에서 합적·별도 박스·별도 PLT를 지정하세요.",
+    "박스 적재 공간·방식 확인 필요",
     "물류 인식 실패",
   ];
   assert.deepEqual(filterResolvedBoxLoadingWarnings(warnings, "shared"), ["물류 인식 실패"]);
   assert.deepEqual(filterResolvedBoxLoadingWarnings(warnings, null), warnings);
+});
+
+test("박스 0·null은 적재 확인 대상이 아니다", () => {
+  assert.equal(needsBoxLoadingReview(0, null, null), false);
+  assert.equal(needsBoxLoadingReview(null, null, null), false);
+  assert.equal(needsBoxLoadingReview(5, null, null), true);
+  assert.equal(needsBoxLoadingReview(5, null, "shared"), false);
 });

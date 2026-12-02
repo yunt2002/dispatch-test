@@ -18,7 +18,7 @@ type Transport = {
 type Settings = { recipients: string[]; defaultSubjectPrefix: string };
 
 /** 브라우저 canvas 한도(~16k)를 넘지 않도록 비율을 낮춘다. */
-const MAX_CAPTURE_PIXELS = 14_000;
+const MAX_CAPTURE_PIXELS = 12_000;
 
 function weekRangeAround(date: string): { start: string; end: string } {
   return weekRangeMonSun(date);
@@ -26,6 +26,20 @@ function weekRangeAround(date: string): { start: string; end: string } {
 
 function waitFrame() {
   return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+function friendlyPeriodMailError(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  if (/canvas|memory|tainted|Invalid string length|QuotaExceeded|size|height|width/i.test(raw)) {
+    return "일정표가 너무 커서 사진으로 만들지 못했습니다. 기간을 줄이거나「기간 엑셀 받기」를 이용해 주세요.";
+  }
+  if (/Failed to fetch|NetworkError|network|ECONN|timeout/i.test(raw)) {
+    return "네트워크 오류로 메일을 보내지 못했습니다. 잠시 후 다시 시도하세요.";
+  }
+  if (/Resend|SMTP|502|503|429/i.test(raw)) {
+    return "메일 서버 발송에 실패했습니다. 잠시 후 다시 시도하거나 송신 설정을 확인하세요.";
+  }
+  return fallback;
 }
 
 async function captureElementPng(source: HTMLElement): Promise<string> {
@@ -46,9 +60,13 @@ async function captureElementPng(source: HTMLElement): Promise<string> {
     const width = Math.max(clone.scrollWidth, clone.offsetWidth, 1);
     const height = Math.max(clone.scrollHeight, clone.offsetHeight, 1);
     const longest = Math.max(width, height);
-    const pixelRatio = longest * 2 > MAX_CAPTURE_PIXELS
-      ? Math.max(1, MAX_CAPTURE_PIXELS / longest)
-      : 2;
+    // 긴 표는 배율을 낮춰 한 장으로 담는다.
+    let pixelRatio = 2;
+    if (height > 2200) pixelRatio = 1.25;
+    if (height > 4000) pixelRatio = 1;
+    if (longest * pixelRatio > MAX_CAPTURE_PIXELS) {
+      pixelRatio = Math.max(0.75, MAX_CAPTURE_PIXELS / longest);
+    }
     return await toPng(clone, {
       cacheBust: true,
       pixelRatio,
@@ -99,14 +117,21 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
     void (async () => {
       try {
         const res = await fetch("/api/schedule/period-mail");
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!cancelled) {
+            setMessage({ tone: "error", text: "메일 설정을 불러오지 못했습니다. 새로고침 후 다시 열어 주세요." });
+          }
+          return;
+        }
         const data = (await res.json()) as { settings: Settings; transport: Transport };
         if (cancelled) return;
         setTransport(data.transport);
         setRecipients(data.settings.recipients.join(", "));
         setSubject((current) => current || data.settings.defaultSubjectPrefix);
       } catch {
-        /* ignore */
+        if (!cancelled) {
+          setMessage({ tone: "error", text: "메일 설정을 불러오지 못했습니다. 네트워크를 확인하세요." });
+        }
       }
     })();
     return () => {
@@ -195,7 +220,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
       } catch (error) {
         setMessage({
           tone: "error",
-          text: error instanceof Error ? `일정표 사진 생성 실패: ${error.message}` : "일정표 사진 생성에 실패했습니다.",
+          text: friendlyPeriodMailError(error, "일정표 사진 생성에 실패했습니다. 기간을 줄이거나 엑셀 받기를 이용해 주세요."),
         });
         return;
       }
@@ -213,7 +238,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           imageBase64,
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         count?: number;
         from?: string | null;
@@ -221,7 +246,10 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         filename?: string;
       };
       if (!res.ok) {
-        setMessage({ tone: "error", text: data.error || "메일 발송에 실패했습니다." });
+        setMessage({
+          tone: "error",
+          text: friendlyPeriodMailError(data.error, data.error || "메일 발송에 실패했습니다."),
+        });
         return;
       }
       setMessage({
@@ -231,7 +259,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
     } catch (error) {
       setMessage({
         tone: "error",
-        text: error instanceof Error ? error.message : "메일 발송에 실패했습니다.",
+        text: friendlyPeriodMailError(error, "메일 발송에 실패했습니다."),
       });
     } finally {
       setBusy(false);

@@ -99,35 +99,50 @@ export const ROUTE_ZONES: RouteZone[] = [
   },
 ];
 
-export function matchRouteZone(input: {
-  locationName?: string | null;
-  customerName?: string | null;
-}): RouteZone | null {
-  const location = (input.locationName ?? "").replace(/\s+/g, "").toLowerCase();
-  const customer = (input.customerName ?? "").replace(/\s+/g, "").toLowerCase();
-
-  // 납품 root 고객사 주소 기준 차량 힌트 우선
-  const delivery = matchDeliveryCustomer(input.customerName);
-  if (delivery) {
-    if (delivery.vehicleHint === "1HO") {
-      const loc = delivery.locationHint;
-      if (/광주|완주|전주/.test(loc)) return ROUTE_ZONES.find((z) => z.code === "JEOLLA") ?? null;
-      return ROUTE_ZONES.find((z) => z.code === "GYEONGSANG") ?? null;
-    }
-    if (delivery.vehicleHint === "2HO") {
-      return ROUTE_ZONES.find((z) => z.code === "METRO") ?? null;
-    }
-    if (delivery.vehicleHint === "FLEX") {
-      return ROUTE_ZONES.find((z) => z.code === "FLEX") ?? null;
-    }
+function zoneFromDeliveryHint(delivery: NonNullable<ReturnType<typeof matchDeliveryCustomer>>): RouteZone | null {
+  if (delivery.vehicleHint === "1HO") {
+    const loc = delivery.locationHint;
+    if (/광주|완주|전주/.test(loc)) return ROUTE_ZONES.find((z) => z.code === "JEOLLA") ?? null;
+    return ROUTE_ZONES.find((z) => z.code === "GYEONGSANG") ?? null;
   }
+  if (delivery.vehicleHint === "2HO") {
+    return ROUTE_ZONES.find((z) => z.code === "METRO") ?? null;
+  }
+  if (delivery.vehicleHint === "FLEX") {
+    return ROUTE_ZONES.find((z) => z.code === "FLEX") ?? null;
+  }
+  return null;
+}
 
+function zoneFromLocationName(location: string): RouteZone | null {
+  if (!location || location === "미확인") return null;
   for (const zone of ROUTE_ZONES) {
     const locHit = zone.locations.some((key) =>
       location.includes(key.replace(/\s+/g, "").toLowerCase()),
     );
     if (locHit) return zone;
   }
+  return null;
+}
+
+export function matchRouteZone(input: {
+  locationName?: string | null;
+  customerName?: string | null;
+}): RouteZone | null {
+  const location = (input.locationName ?? "").replace(/\s+/g, "").toLowerCase();
+  const customer = (input.customerName ?? "").replace(/\s+/g, "").toLowerCase();
+  const locationZone = zoneFromLocationName(location);
+  const delivery = matchDeliveryCustomer(input.customerName);
+  const hintZone = delivery ? zoneFromDeliveryHint(delivery) : null;
+
+  // 엑셀 위치가 권역에 잡히면 위치를 우선한다. (한온+아산 → 수도권 등)
+  // 위치가 없거나 미확인일 때만 거래처 마스터 힌트를 쓴다.
+  if (locationZone) {
+    if (hintZone && locationZone.code === hintZone.code) return hintZone;
+    return locationZone;
+  }
+  if (hintZone) return hintZone;
+
   for (const zone of ROUTE_ZONES) {
     const custHit = zone.customers.some((key) =>
       customer.includes(key.replace(/\s+/g, "").toLowerCase()),

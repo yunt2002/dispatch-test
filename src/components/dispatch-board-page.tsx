@@ -132,8 +132,8 @@ export default async function HomePage({
     status: entry.status,
   }));
 
-  const looseBoxEntries = activeEntries.filter(
-    (entry) => entry.boxCount != null && (entry.palletCount == null || entry.palletCount === 0),
+  const looseBoxEntries = activeEntries.filter((entry) =>
+    needsBoxLoadingReview(entry.boxCount, entry.palletCount, resolveBoxLoadingMode(entry)),
   );
   const looseBoxCount = looseBoxEntries.reduce((sum, entry) => sum + (entry.boxCount ?? 0), 0);
 

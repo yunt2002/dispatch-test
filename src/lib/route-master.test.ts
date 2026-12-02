@@ -17,6 +17,17 @@ describe("matchRouteZone", () => {
     assert.equal(matchRouteZone({ locationName: "창원", customerName: "GMB" })?.code, "GYEONGSANG");
   });
 
+  it("prefers explicit location over customer master hint", () => {
+    assert.equal(
+      matchRouteZone({ locationName: "아산", customerName: "한온시스템" })?.code,
+      "METRO",
+    );
+    assert.equal(
+      matchRouteZone({ locationName: "", customerName: "한온시스템" })?.code,
+      "JEOLLA",
+    );
+  });
+
   it("maps flex zone for Chungcheong/Sejong", () => {
     const zone = matchRouteZone({ locationName: "세종", customerName: "코아비스" });
     assert.equal(zone?.code, "FLEX");

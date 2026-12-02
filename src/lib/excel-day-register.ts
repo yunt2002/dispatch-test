@@ -171,9 +171,11 @@ export function parseExcelDayRegisterRows(
       throw new Error(`${dateOrRange.slice(0, 7)} 월 시트를 일정표에서 찾지 못했습니다.`);
     }
     return dedupeExcelDayRegisterRows(
-      extractComparisonShipments(sheet, dateOrRange)
-        .filter((row) => row.customer.trim() || row.product.trim())
-        .map(fromComparison),
+      hydrateExcelDayLocations(
+        extractComparisonShipments(sheet, dateOrRange)
+          .filter((row) => row.customer.trim() || row.product.trim())
+          .map(fromComparison),
+      ),
     );
   }
 
@@ -198,7 +200,9 @@ export function parseExcelDayRegisterRows(
     }
   }
   return dedupeExcelDayRegisterRows(
-    rows.sort((a, b) => a.deliveryDate.localeCompare(b.deliveryDate) || a.rowNumber - b.rowNumber),
+    hydrateExcelDayLocations(
+      rows.sort((a, b) => a.deliveryDate.localeCompare(b.deliveryDate) || a.rowNumber - b.rowNumber),
+    ),
   );
 }
 
@@ -207,11 +211,11 @@ export function isExcelDayAdjustmentRow(row: Pick<ExcelDayRegisterRow, "quantity
   return (row.quantity != null && row.quantity < 0) || (row.boxCount != null && row.boxCount < 0);
 }
 
-/** 등록용 동일 납품 키. 개정안 시트에 PLT 채운 행·빈 행이 겹칠 때 합친다. */
+/** 등록용 동일 납품 키. 위치는 거래처 폴백 후 키로 잡아 빈칸·광주 중복을 합친다. */
 function excelDayIdentityKey(row: ExcelDayRegisterRow): string {
   const product = (row.productCode || row.productName || "").replace(/\s+/g, " ").trim().toLocaleLowerCase("ko-KR");
   const customer = row.customerName.replace(/\s+/g, " ").trim().toLocaleLowerCase("ko-KR");
-  const location = row.locationName.replace(/\s+/g, " ").trim().toLocaleLowerCase("ko-KR");
+  const location = resolveExcelDayLocationName(row).replace(/\s+/g, " ").trim().toLocaleLowerCase("ko-KR");
   return `${row.deliveryDate}|${customer}|${location}|${product}`;
 }
 
@@ -340,6 +344,14 @@ export function resolveExcelDayLocationName(row: Pick<ExcelDayRegisterRow, "loca
   );
 }
 
+/** dedupe 전에 빈 위치를 거래처 마스터로 채운다. */
+export function hydrateExcelDayLocations(rows: ExcelDayRegisterRow[]): ExcelDayRegisterRow[] {
+  return rows.map((row) => {
+    const locationName = resolveExcelDayLocationName(row);
+    return locationName === row.locationName ? row : { ...row, locationName };
+  });
+}
+
 export function recommendExcelDayRow(
   row: ExcelDayRegisterRow,
   options: Pick<Parameters<typeof recommendForQuantity>[0], "customProduct" | "vehicles" | "regions" | "kgPerPallet">,
@@ -385,7 +397,7 @@ export function missingProductNames(
   return [...missing].sort((a, b) => a.localeCompare(b, "ko"));
 }
 
-/** 목록에 없는 지역명. */
+/** 목록에 없는 지역명. 거래처 폴백 위치도 포함한다. */
 export function missingLocationNames(
   rows: ExcelDayRegisterRow[],
   knownLocations: string[],
@@ -393,8 +405,9 @@ export function missingLocationNames(
   const known = new Set(knownLocations.map((name) => name.trim()).filter(Boolean));
   const missing = new Set<string>();
   for (const row of rows) {
-    if (!row.locationName) continue;
-    if (!known.has(row.locationName)) missing.add(row.locationName);
+    const locationName = resolveExcelDayLocationName(row);
+    if (!locationName || locationName === "미확인") continue;
+    if (!known.has(locationName)) missing.add(locationName);
   }
   return [...missing].sort((a, b) => a.localeCompare(b, "ko"));
 }

@@ -51,12 +51,12 @@ export function needsBoxLoadingReview(
   palletCount: number | null | undefined,
   mode: BoxLoadingMode | null | undefined,
 ): boolean {
-  if (boxCount == null) return false;
+  if (boxCount == null || boxCount <= 0) return false;
   if (palletCount != null && palletCount > 0) return false;
   return mode == null || mode === "unknown";
 }
 
-/** 등록 시 shared/loose로 기본값을 잡았으면 PLT 미확정 안내를 중복으로 남기지 않는다. */
+/** 등록·저장 시 shared/loose/pallet이면 PLT 미확정·확인 안내를 남기지 않는다. */
 export function filterResolvedBoxLoadingWarnings(
   warnings: string[],
   mode: BoxLoadingMode | null | undefined,
@@ -65,7 +65,12 @@ export function filterResolvedBoxLoadingWarnings(
   return warnings.filter(
     (warning) =>
       !/PLT 미확정\s*—\s*박스만 있음/.test(warning) &&
-      !/카드「박스 적재」에서 합적/.test(warning),
+      !/카드「박스 적재」에서 합적/.test(warning) &&
+      !/박스 적재 방식과 실제 공간 확인 필요/.test(warning) &&
+      !/박스 적재 공간·방식 확인 필요/.test(warning) &&
+      !/낱개 적재 — PLT 환산 없음/.test(warning) &&
+      !/낱개 박스 — PLT 환산 없음/.test(warning) &&
+      !/추가 PLT 미확정/.test(warning),
   );
 }
 

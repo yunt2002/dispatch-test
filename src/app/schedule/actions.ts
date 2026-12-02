@@ -106,7 +106,8 @@ export async function updateBoxLoading(formData: FormData) {
   const count = selected ? vehicleCountForPallets(total, selected.maxPallet) : 1;
   const updated = selected ? { ...selected, vehicleCount: count, loadingRate: loadingRateForPallets(total, selected.maxPallet, count) } : null;
   const previousWarnings = parseJson<string[]>(entry.warningsJson, []);
-  const warnings = mode === "unknown" ? previousWarnings : previousWarnings.filter((warning) => !/박스 적재 방식과 실제 공간 확인 필요 · 추가 PLT 미확정|낱개 적재 — PLT 환산 없음 · 자리 1칸으로 배정|낱개 박스 — PLT 환산 없음 · 별도 보관 · 자리 1칸/.test(warning));
+  const warnings =
+    mode === "unknown" ? previousWarnings : filterResolvedBoxLoadingWarnings(previousWarnings, mode);
   await prisma.$transaction([
     prisma.scheduleEntry.update({
       where: { id },
