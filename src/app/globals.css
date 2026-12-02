@@ -2834,21 +2834,31 @@ a.dispatch-workflow-step:hover {
   margin-bottom: 10px;
 }
 .supply-plan-tabs {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 0;
   max-width: 100%;
-  padding: 4px;
+  padding: 0;
   border: 1px solid var(--dispatch-line);
-  border-radius: 14px;
+  border-radius: 4px;
   background: #f3f1eb;
+  overflow: hidden;
 }
 .supply-plan-toolbar-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.supply-plan-toolbar-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+}
+.supply-plan-toolbar-row.is-dates {
+  justify-content: flex-start;
 }
 .supply-plan-edit-actions,
 .supply-plan-apply-actions {
@@ -2904,6 +2914,7 @@ a.dispatch-workflow-step:hover {
 }
 .supply-plan-date-add {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12px;
@@ -3061,15 +3072,20 @@ a.dispatch-workflow-step:hover {
 .supply-plan-tab {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
-  padding: 0 12px;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 10px;
+  border-right: 1px solid var(--dispatch-line);
+  border-radius: 0;
   background: transparent;
   color: #5f5d57;
   font-size: 12.5px;
   font-weight: 750;
   cursor: pointer;
+}
+.supply-plan-tab:last-child {
+  border-right: 0;
 }
 .supply-plan-tab:hover {
   background: rgba(255, 255, 255, 0.55);
@@ -3078,7 +3094,7 @@ a.dispatch-workflow-step:hover {
 .supply-plan-tab.is-active {
   background: #fff;
   color: #9a3e20;
-  box-shadow: 0 1px 0 rgba(40, 35, 28, 0.06);
+  box-shadow: inset 0 -2px 0 #9a3e20;
 }
 .supply-plan-work-wrap {
   overflow: auto;
@@ -3400,6 +3416,19 @@ a.dispatch-workflow-step:hover {
   padding: 10px 12px;
   border: 1px solid #e8e2d6;
   background: #fff;
+}
+a.dispatch-request-load {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+a.dispatch-request-load:hover {
+  border-color: #c9b9a0;
+  background: #fffcf7;
+}
+a.dispatch-request-load:focus-visible {
+  outline: 2px solid #9a3e20;
+  outline-offset: 2px;
 }
 .dispatch-request-load.is-alert {
   border-color: #d4a373;

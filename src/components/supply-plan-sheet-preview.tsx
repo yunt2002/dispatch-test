@@ -121,12 +121,12 @@ export function SupplyPlanSheetPreview({
   }
 
   function handleAddDate() {
-    if (!draft || !newDate) return;
+    if (!draft || !newDate || !current) return;
     try {
-      commitDraft(addSupplyPlanDateColumn(draft, newDate));
+      commitDraft(addSupplyPlanDateColumn(draft, newDate, current.name));
       setNewDate("");
       setMessage({
-        text: `${newDate} 열을 날짜 순으로 끼워 넣었습니다. 초록 칸에 수량을 넣으면 납품예상에 반영할 수 있습니다.`,
+        text: `${current.name}에 ${newDate} 열을 날짜 순으로 끼워 넣었습니다. 초록 칸에 수량을 넣으면 납품예상에 반영할 수 있습니다.`,
         tone: "ok",
       });
     } catch (error) {
@@ -138,19 +138,19 @@ export function SupplyPlanSheetPreview({
   }
 
   function handleRemoveDate() {
-    if (!draft || !newDate) return;
+    if (!draft || !newDate || !current) return;
     if (
       !confirm(
-        `${formatSheetDate(newDate)} 날짜 열을 모든 시트에서 뺄까요? 그 날짜 공급 수량도 함께 사라집니다.`,
+        `${current.name}에서 ${formatSheetDate(newDate)} 날짜 열을 뺄까요? 그 날짜 공급 수량도 함께 사라집니다.`,
       )
     ) {
       return;
     }
     try {
-      commitDraft(removeSupplyPlanDateColumn(draft, newDate));
+      commitDraft(removeSupplyPlanDateColumn(draft, newDate, current.name));
       setNewDate("");
       setMessage({
-        text: `${newDate} 열을 뺐습니다. 반영하면 해당 날짜 신청 일정도 정리됩니다.`,
+        text: `${current.name}에서 ${newDate} 열을 뺐습니다. 반영하면 해당 날짜 신청 일정도 정리됩니다.`,
         tone: "ok",
       });
     } catch (error) {
@@ -338,7 +338,15 @@ export function SupplyPlanSheetPreview({
 
   const progressPercent =
     progress && progress.total > 0 ? Math.round((progress.index / progress.total) * 100) : 0;
-  const existingDates = listSupplyPlanDates(draft);
+  const existingDates = current
+    ? [
+        ...new Set(
+          current.rows.flatMap((row) =>
+            row.flatMap((cell) => (cell.isoDate ? [cell.isoDate] : [])),
+          ),
+        ),
+      ].sort()
+    : listSupplyPlanDates(draft);
 
   return (
     <div className={panel ? "supply-plan-preview is-panel" : "supply-plan-preview"}>
@@ -370,7 +378,7 @@ export function SupplyPlanSheetPreview({
           })}
         </div>
         <div className="supply-plan-toolbar-controls">
-          <div className="supply-plan-edit-actions">
+          <div className="supply-plan-toolbar-row">
             <div className="supply-plan-view-toggle" role="group" aria-label="보기 방식">
               <button
                 type="button"
@@ -387,14 +395,42 @@ export function SupplyPlanSheetPreview({
                 원본 엑셀
               </button>
             </div>
+            <div className="supply-plan-apply-actions">
+              {retryFrom != null ? (
+                <button
+                  type="button"
+                  className="dispatch-secondary-button"
+                  onClick={() => void runSave({ fromIndex: retryFrom, openDelivery: true })}
+                  disabled={pending}
+                >
+                  {pending ? "이어서 반영 중…" : `이어서 반영 (${retryFrom + 1}일부터)`}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="dispatch-primary-button"
+                onClick={() => void runSave({ openDelivery: true })}
+                disabled={pending}
+              >
+                {pending && progress
+                  ? `${progress.index}/${progress.total}일 반영 중`
+                  : pending
+                    ? "반영 중…"
+                    : dirty
+                      ? "변경을 납품예상에 반영"
+                      : "납품예상과 다시 맞추기"}
+              </button>
+            </div>
+          </div>
+          <div className="supply-plan-toolbar-row is-dates">
             <label className="supply-plan-date-add">
-              <span>날짜 열</span>
+              <span>날짜 열 · {current?.name ?? "현재 시트"}</span>
               <input
                 type="date"
                 value={newDate}
                 onChange={(event) => setNewDate(event.target.value)}
                 list="supply-plan-existing-dates"
-                aria-label="추가하거나 뺄 공급 날짜"
+                aria-label="현재 시트에 추가하거나 뺄 공급 날짜"
               />
               <datalist id="supply-plan-existing-dates">
                 {existingDates.map((date) => (
@@ -415,32 +451,6 @@ export function SupplyPlanSheetPreview({
                 빼기
               </button>
             </label>
-          </div>
-          <div className="supply-plan-apply-actions">
-            {retryFrom != null ? (
-              <button
-                type="button"
-                className="dispatch-secondary-button"
-                onClick={() => void runSave({ fromIndex: retryFrom, openDelivery: true })}
-                disabled={pending}
-              >
-                {pending ? "이어서 반영 중…" : `이어서 반영 (${retryFrom + 1}일부터)`}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="dispatch-primary-button"
-              onClick={() => void runSave({ openDelivery: true })}
-              disabled={pending}
-            >
-              {pending && progress
-                ? `${progress.index}/${progress.total}일 반영 중`
-                : pending
-                  ? "반영 중…"
-                  : dirty
-                    ? "변경을 납품예상에 반영"
-                    : "납품예상과 다시 맞추기"}
-            </button>
           </div>
         </div>
       </div>

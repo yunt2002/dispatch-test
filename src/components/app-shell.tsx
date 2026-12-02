@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState, type MouseEvent } from "react";
 import { logoutAccess } from "@/app/login/actions";
+import { ensureSupplyPlanSaved } from "@/components/supply-plan-sync";
 
 const DAILY = [
   { href: "/help", label: "사용설명서", match: (p: string, _q?: URLSearchParams) => p.startsWith("/help") },
@@ -34,11 +35,26 @@ const SETTINGS = [
   { href: "/regions", label: "지역", match: (p: string) => p.startsWith("/regions") },
 ];
 
+async function navigateWithSupplyFlush(
+  event: MouseEvent<HTMLAnchorElement>,
+  href: string,
+  router: ReturnType<typeof useRouter>,
+) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+    return;
+  }
+  event.preventDefault();
+  const ok = await ensureSupplyPlanSaved();
+  if (!ok) return;
+  router.push(href);
+}
+
 function NavLinks({
   items,
   pathname,
   searchParams,
   date,
+  router,
 }: {
   items: {
     href: string;
@@ -49,6 +65,7 @@ function NavLinks({
   pathname: string;
   searchParams: URLSearchParams;
   date?: string;
+  router: ReturnType<typeof useRouter>;
 }) {
   return (
     <>
@@ -72,6 +89,7 @@ function NavLinks({
             href={href}
             className={`nav-link ${active ? "nav-link-active" : ""}`}
             aria-current={active ? "page" : undefined}
+            onClick={(event) => void navigateWithSupplyFlush(event, href, router)}
           >
             {item.label}
           </Link>
@@ -90,11 +108,13 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const selectedDate = searchParams.get("date") ?? "";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) ? selectedDate : undefined;
   const settingsActive = SETTINGS.some((item) => item.match(pathname));
   const [settingsOpen, setSettingsOpen] = useState(settingsActive);
   const isLogin = pathname === "/login";
+  const homeHref = date ? `/?date=${encodeURIComponent(date)}` : "/";
 
   if (isLogin) {
     return <div className="app-shell app-shell-login"><main className="app-main">{children}</main></div>;
@@ -103,7 +123,11 @@ export function AppShell({
   return (
     <div className="app-shell">
       <header className="app-topbar">
-        <Link className="app-brand" href="/">
+        <Link
+          className="app-brand"
+          href={homeHref}
+          onClick={(event) => void navigateWithSupplyFlush(event, homeHref, router)}
+        >
           <span className="app-brand-mark" aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img alt="" src="/brand/neo-logo.png?v=4" width={42} height={42} />
@@ -114,7 +138,13 @@ export function AppShell({
           </span>
         </Link>
         <nav className="app-nav" aria-label="주 메뉴">
-          <NavLinks items={DAILY} pathname={pathname} searchParams={searchParams} date={date} />
+          <NavLinks
+            items={DAILY}
+            pathname={pathname}
+            searchParams={searchParams}
+            date={date}
+            router={router}
+          />
           <details className="nav-settings" open={settingsOpen || settingsActive}>
             <summary
               className={`nav-settings-summary${settingsActive ? " nav-link-active" : ""}`}
@@ -126,7 +156,13 @@ export function AppShell({
               설정
             </summary>
             <div className="nav-settings-menu">
-              <NavLinks items={SETTINGS} pathname={pathname} searchParams={searchParams} date={date} />
+              <NavLinks
+                items={SETTINGS}
+                pathname={pathname}
+                searchParams={searchParams}
+                date={date}
+                router={router}
+              />
             </div>
           </details>
           {accessGateEnabled ? (

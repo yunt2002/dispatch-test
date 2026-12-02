@@ -86,7 +86,7 @@ test("새 날짜 열은 기존 날짜 사이에 날짜 순으로 끼워 넣는�
   assert.equal(removed.sheets[0]!.colWidths?.length, 4);
 });
 
-test("날짜 열 추가는 가장 긴 달력 헤더를 따르고 짧은 헤더 라벨 영역은 건드리지 않는다", () => {
+test("날짜 열 추가는 해당 달력 블록만 바꾸고 짧은 헤더 블록은 그대로 둔다", () => {
   const snapshot = addSupplyPlanDateColumn(
     {
       fileName: "test.xlsx",
@@ -129,9 +129,62 @@ test("날짜 열 추가는 가장 긴 달력 헤더를 따르고 짧은 헤더 �
   const rows = snapshot.sheets[0]!.rows;
   assert.equal(rows[0]![2]?.isoDate, "2026-10-15");
   assert.equal(rows[0]![2]?.role, "date");
-  // 시작 열이 더 늦은 헤더에는 날짜 라벨을 심지 않는다.
-  assert.equal(rows[2]![2]?.role === "date", false);
-  assert.equal(rows[2]![2]?.isoDate ?? null, null);
+  // 범위가 다른(짧은) 헤더 블록은 열을 밀지 않는다.
+  assert.equal(rows[2]!.length, 4);
+  assert.equal(rows[2]![3]?.isoDate, "2026-10-20");
+  assert.equal(rows[3]![3]?.role, "supply");
+});
+
+test("날짜 열 추가는 sheetName을 주면 그 시트만 바꾼다", () => {
+  const snapshot = addSupplyPlanDateColumn(
+    {
+      fileName: "test.xlsx",
+      savedAt: new Date().toISOString(),
+      dateFrom: "2026-12-01",
+      dateTo: "2026-12-03",
+      sheets: [
+        {
+          name: "A",
+          skipped: false,
+          rows: [
+            [
+              { text: "날짜", role: "metric" },
+              { text: "12/1", role: "date", isoDate: "2026-12-01" },
+              { text: "12/3", role: "date", isoDate: "2026-12-03" },
+            ],
+            [
+              { text: "공급", role: "metric" },
+              { text: "1", role: "supply", editable: true },
+              { text: "2", role: "supply", editable: true },
+            ],
+          ],
+        },
+        {
+          name: "B",
+          skipped: false,
+          rows: [
+            [
+              { text: "날짜", role: "metric" },
+              { text: "12/1", role: "date", isoDate: "2026-12-01" },
+              { text: "12/3", role: "date", isoDate: "2026-12-03" },
+            ],
+            [
+              { text: "공급", role: "metric" },
+              { text: "3", role: "supply", editable: true },
+              { text: "4", role: "supply", editable: true },
+            ],
+          ],
+        },
+      ],
+    },
+    "2026-12-02",
+    "A",
+  );
+  assert.ok(snapshot.sheets[0]!.rows[0]!.some((cell) => cell.isoDate === "2026-12-02"));
+  assert.equal(
+    snapshot.sheets[1]!.rows[0]!.some((cell) => cell.isoDate === "2026-12-02"),
+    false,
+  );
 });
 
 test("수량으로 오인된 2009년 isoDate는 파일명 연도로 복구한다", () => {

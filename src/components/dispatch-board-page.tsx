@@ -544,11 +544,12 @@ export default async function HomePage({
                     </article>
                   );
                 })}
-                <article
+                <a
+                  href={boardHref}
                   className={`dispatch-request-load dispatch-request-load-charter${
                     charterSummary.count > 0 && charterSummary.missingFareCount > 0 ? " is-alert" : ""
                   }`}
-                  aria-label="용차 요약"
+                  aria-label="용차 요약 · 확정·완료에서 용차비 입력"
                 >
                   <strong>용차</strong>
                   <span>
@@ -568,10 +569,12 @@ export default async function HomePage({
                       ? `운행 ${formatNumber(charterSummary.tripCount)}`
                       : "운행 0"}
                     {charterSummary.missingFareCount > 0
-                      ? ` · 미입력 ${formatNumber(charterSummary.missingFareCount)}`
-                      : ""}
+                      ? ` · 미입력 ${formatNumber(charterSummary.missingFareCount)} · 입력하러 가기`
+                      : charterSummary.count > 0
+                        ? " · 확정·완료에서 확인"
+                        : ""}
                   </small>
-                </article>
+                </a>
               </div>
 
               <div className="dispatch-request-notices" aria-label="확인 사항">

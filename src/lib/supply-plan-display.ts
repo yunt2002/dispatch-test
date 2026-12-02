@@ -625,74 +625,124 @@ function dateHeaderBounds(headerRow: SupplyPlanDisplayCell[]): {
   return { firstCol: cols[0]!, lastCol: cols[cols.length - 1]!, count: cols.length };
 }
 
-/** 모든 활성 시트 날짜 헤더에 열을 날짜 순으로 끼워 넣는다. 이미 있으면 그대로. */
+type DateHeaderBlock = {
+  headerIndex: number;
+  rowStart: number;
+  rowEnd: number;
+  bounds: { firstCol: number; lastCol: number; count: number };
+  firstDate: string;
+  lastDate: string;
+};
+
+/** 시트 안 날짜 헤더마다 한 블록(다음 헤더 직전까지)으로 나눈다. */
+function dateHeaderBlocks(rows: SupplyPlanDisplayCell[][]): DateHeaderBlock[] {
+  const headerIndexes = rows
+    .map((row, index) => (row.some((cell) => cell.role === "date" || cell.isoDate) ? index : -1))
+    .filter((index) => index >= 0);
+  return headerIndexes.flatMap((headerIndex, position) => {
+    const header = rows[headerIndex]!;
+    const bounds = dateHeaderBounds(header);
+    if (!bounds) return [];
+    const dates = header
+      .map((cell) => cell.isoDate)
+      .filter((value): value is string => Boolean(value))
+      .sort();
+    if (!dates.length) return [];
+    return [
+      {
+        headerIndex,
+        rowStart: headerIndex,
+        rowEnd: position + 1 < headerIndexes.length ? headerIndexes[position + 1]! : rows.length,
+        bounds,
+        firstDate: dates[0]!,
+        lastDate: dates[dates.length - 1]!,
+      },
+    ];
+  });
+}
+
+function insertDateColumnIntoRow(
+  row: SupplyPlanDisplayCell[],
+  insertCol: number,
+  makeCell: (insideMerge: boolean) => SupplyPlanDisplayCell,
+): SupplyPlanDisplayCell[] {
+  const next = [...row];
+  while (next.length < insertCol) next.push({ text: "", editable: true });
+
+  let insideMerge = false;
+  for (let c = 0; c < insertCol; c++) {
+    const cell = next[c];
+    if (!cell || cell.mergeSlave) continue;
+    const span = cell.colSpan ?? 1;
+    if (c + span > insertCol) {
+      next[c] = { ...cell, colSpan: span + 1 };
+      insideMerge = true;
+    }
+  }
+
+  next.splice(insertCol, 0, makeCell(insideMerge));
+  return next;
+}
+
+/**
+ * 날짜 헤더에 열을 날짜 순으로 끼워 넣는다. 이미 있으면 그대로.
+ * sheetName을 주면 그 시트만 바꾼다(업무형 화면 범위와 맞춤).
+ * 중간 블록 달력은 각 헤더 기준으로 따로 끼워 열이 어긋나지 않게 한다.
+ */
 export function addSupplyPlanDateColumn(
   snapshot: SupplyPlanDisplaySnapshot,
   isoDate: string,
+  sheetName?: string,
 ): SupplyPlanDisplaySnapshot {
   if (!isIsoDate(isoDate)) throw new Error("날짜 형식을 확인하세요. (YYYY-MM-DD)");
   const label = shortDateLabel(isoDate);
   const sheets = snapshot.sheets.map((sheet) => {
+    if (sheetName && sheet.name !== sheetName) return sheet;
     if (sheet.skipped || !sheet.rows.length) return sheet;
     if (sheet.rows.some((row) => row.some((cell) => cell.isoDate === isoDate))) return sheet;
 
-    const dateHeaderRows = sheet.rows
-      .map((row, index) => (row.some((cell) => cell.role === "date" || cell.isoDate) ? index : -1))
-      .filter((index) => index >= 0);
-    if (!dateHeaderRows.length) return sheet;
+    const allBlocks = dateHeaderBlocks(sheet.rows);
+    if (!allBlocks.length) return sheet;
 
-    // 날짜 칸이 가장 많은 헤더를 기준으로 끼운다(첫 헤더가 짧은 달력인 경우 방지).
-    const primaryIndex = dateHeaderRows
-      .map((index) => ({ index, bounds: dateHeaderBounds(sheet.rows[index]!) }))
-      .filter((item) => item.bounds)
-      .sort((a, b) => (b.bounds!.count - a.bounds!.count) || a.index - b.index)[0]?.index
-      ?? dateHeaderRows[0]!;
-    const insertCol = dateColumnInsertIndex(sheet.rows[primaryIndex]!, isoDate);
-    const headerBounds = new Map(
-      dateHeaderRows.map((index) => [index, dateHeaderBounds(sheet.rows[index]!)]),
+    // 같은 달력 구간에 들어가는 블록만 고른다. 없으면 가장 긴 헤더만 확장.
+    let targets = allBlocks.filter(
+      (block) => isoDate >= block.firstDate && isoDate <= block.lastDate,
     );
+    if (!targets.length) {
+      const fallback = [...allBlocks].sort(
+        (a, b) => b.bounds.count - a.bounds.count || a.headerIndex - b.headerIndex,
+      )[0];
+      if (!fallback) return sheet;
+      targets = [fallback];
+    }
 
-    const rows = sheet.rows.map((row, rowIndex) => {
-      const next = [...row];
-      while (next.length < insertCol) next.push({ text: "", editable: true });
+    const planned = targets.map((block) => ({
+      ...block,
+      insertCol: dateColumnInsertIndex(sheet.rows[block.headerIndex]!, isoDate),
+    }));
 
-      let insideMerge = false;
-      for (let c = 0; c < insertCol; c++) {
-        const cell = next[c];
-        if (!cell || cell.mergeSlave) continue;
-        const span = cell.colSpan ?? 1;
-        if (c + span > insertCol) {
-          next[c] = { ...cell, colSpan: span + 1 };
-          insideMerge = true;
-        }
+    let rows = sheet.rows.map((row) => [...row]);
+    // 아래쪽 블록부터 끼워 위쪽 splice가 아래 rowIndex를 밀지 않게 한다.
+    for (const block of [...planned].sort((a, b) => b.rowStart - a.rowStart)) {
+      const { insertCol, headerIndex, rowStart, rowEnd } = block;
+      for (let rowIndex = rowStart; rowIndex < rowEnd; rowIndex++) {
+        const row = rows[rowIndex]!;
+        const isDateHeader = rowIndex === headerIndex;
+        rows[rowIndex] = insertDateColumnIntoRow(row, insertCol, (insideMerge) => {
+          if (insideMerge && !isDateHeader) return { text: "", mergeSlave: true };
+          if (isDateHeader) return { text: label, role: "date", isoDate, editable: true };
+          if (isSupplyMetricRow(row)) return { text: "", role: "supply", editable: true };
+          return { text: "", editable: true };
+        });
       }
-
-      const isDateHeader = dateHeaderRows.includes(rowIndex);
-      const bounds = headerBounds.get(rowIndex);
-      // 달력 시작 열이 다른 블록 헤더에는 날짜 라벨을 심지 않는다(라벨 영역 오염 방지).
-      const headerAcceptsDate =
-        Boolean(bounds) && insertCol >= bounds!.firstCol && insertCol <= bounds!.lastCol + 1;
-      let newCell: SupplyPlanDisplayCell;
-      if (insideMerge && !isDateHeader) {
-        newCell = { text: "", mergeSlave: true };
-      } else if (isDateHeader) {
-        newCell = headerAcceptsDate
-          ? { text: label, role: "date", isoDate, editable: true }
-          : { text: "", editable: true };
-      } else if (isSupplyMetricRow(row)) {
-        newCell = { text: "", role: "supply", editable: true };
-      } else {
-        newCell = { text: "", editable: true };
-      }
-
-      next.splice(insertCol, 0, newCell);
-      return next;
-    });
+    }
 
     const colWidths = sheet.colWidths ? [...sheet.colWidths] : undefined;
     if (colWidths) {
-      while (colWidths.length < insertCol) colWidths.push(8.7);
-      colWidths.splice(insertCol, 0, 8.7);
+      // 동일 열 구조면 insertCol이 같고, 다르면 가장 넓은 쪽 기준으로 한 칸만 확보.
+      const widthAt = Math.max(...planned.map((block) => block.insertCol));
+      while (colWidths.length < widthAt) colWidths.push(8.7);
+      colWidths.splice(widthAt, 0, 8.7);
     }
     return { ...sheet, rows, colWidths };
   });
@@ -704,15 +754,17 @@ export function addSupplyPlanDateColumn(
   });
 }
 
-/** 모든 활성 시트에서 해당 날짜 열을 제거한다. */
+/** 해당 날짜 열을 제거한다. sheetName을 주면 그 시트만. */
 export function removeSupplyPlanDateColumn(
   snapshot: SupplyPlanDisplaySnapshot,
   isoDate: string,
+  sheetName?: string,
 ): SupplyPlanDisplaySnapshot {
   if (!isIsoDate(isoDate)) throw new Error("날짜 형식을 확인하세요. (YYYY-MM-DD)");
 
   let found = false;
   const sheets = snapshot.sheets.map((sheet) => {
+    if (sheetName && sheet.name !== sheetName) return sheet;
     if (sheet.skipped || !sheet.rows.length) return sheet;
 
     let removeCol = -1;
