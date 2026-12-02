@@ -211,7 +211,7 @@ export function DaySchedulesDeleteForm({
   dayDeletableCount,
 }: {
   date: string;
-  returnTo?: "request" | "confirm";
+  returnTo?: "main" | "request" | "confirm";
   dayDeletableCount: number;
 }) {
   return (

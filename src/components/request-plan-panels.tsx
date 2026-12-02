@@ -4,35 +4,31 @@ import { useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { SupplyPlanSyncProvider, useSupplyPlanSync } from "@/components/supply-plan-sync";
 
-export type RequestPlanTab = "supply" | "delivery" | "trip";
+export type RequestPlanTab = "supply" | "delivery";
 
 const TABS: { id: RequestPlanTab; label: string }[] = [
   { id: "supply", label: "일일 공급 계획" },
   { id: "delivery", label: "납품예상 일정표" },
-  { id: "trip", label: "호차별 납품일정" },
 ];
 
 function initialTab(defaultTab: RequestPlanTab, plan: string | null): RequestPlanTab {
-  if (plan === "delivery" || plan === "trip" || plan === "supply") return plan;
-  return defaultTab;
+  if (plan === "delivery" || plan === "supply") return plan;
+  // 예전 ?plan=trip 북마크는 납품예상으로 보낸다(호차 일정은 아래 독립 섹션).
+  return defaultTab === "delivery" ? "delivery" : "supply";
 }
 
 export function RequestPlanPanels({
   defaultTab = "supply",
   supply,
   delivery,
-  trip,
   supplyMeta,
   deliveryMeta,
-  tripMeta,
 }: {
   defaultTab?: RequestPlanTab;
   supply: ReactNode;
   delivery: ReactNode;
-  trip: ReactNode;
   supplyMeta?: string;
   deliveryMeta?: string;
-  tripMeta?: string;
 }) {
   return (
     <SupplyPlanSyncProvider>
@@ -40,10 +36,8 @@ export function RequestPlanPanels({
         defaultTab={defaultTab}
         supply={supply}
         delivery={delivery}
-        trip={trip}
         supplyMeta={supplyMeta}
         deliveryMeta={deliveryMeta}
-        tripMeta={tripMeta}
       />
     </SupplyPlanSyncProvider>
   );
@@ -53,18 +47,14 @@ function RequestPlanPanelsInner({
   defaultTab = "supply",
   supply,
   delivery,
-  trip,
   supplyMeta,
   deliveryMeta,
-  tripMeta,
 }: {
   defaultTab?: RequestPlanTab;
   supply: ReactNode;
   delivery: ReactNode;
-  trip: ReactNode;
   supplyMeta?: string;
   deliveryMeta?: string;
-  tripMeta?: string;
 }) {
   const searchParams = useSearchParams();
   const sync = useSupplyPlanSync();
@@ -73,12 +63,11 @@ function RequestPlanPanelsInner({
   );
   const [switching, setSwitching] = useState(false);
 
-  const meta =
-    tab === "supply" ? supplyMeta : tab === "delivery" ? deliveryMeta : tripMeta;
+  const meta = tab === "supply" ? supplyMeta : deliveryMeta;
 
   async function selectTab(next: RequestPlanTab) {
     if (next === tab || switching) return;
-    if ((next === "delivery" || next === "trip") && sync?.dirty) {
+    if (next === "delivery" && sync?.dirty) {
       setSwitching(true);
       try {
         const ok = await sync.flush();
@@ -91,14 +80,14 @@ function RequestPlanPanelsInner({
   }
 
   return (
-    <section className="request-plan-panels" aria-label="계획·일정">
+    <section className="request-plan-panels" aria-label="공급·납품예상">
       <div className="request-plan-panels-head">
         <div>
-          <h2>계획·일정</h2>
+          <h2>공급·납품예상</h2>
           {meta ? <p>{meta}</p> : null}
           {sync?.dirty ? (
             <p className="request-plan-sync-hint">
-              공급 계획 미반영 · 납품예상/호차 탭으로 이동하면 자동 반영됩니다
+              공급 계획 미반영 · 납품예상 탭으로 이동하면 자동 반영됩니다
             </p>
           ) : null}
         </div>
@@ -115,9 +104,7 @@ function RequestPlanPanelsInner({
                 onClick={() => void selectTab(item.id)}
                 disabled={switching || sync?.pending}
               >
-                {switching && (item.id === "delivery" || item.id === "trip")
-                  ? "반영 중…"
-                  : item.label}
+                {switching && item.id === "delivery" ? "반영 중…" : item.label}
                 {item.id === "delivery" && sync?.dirty ? " · 미반영" : ""}
               </button>
             );
@@ -138,13 +125,6 @@ function RequestPlanPanelsInner({
         hidden={tab !== "delivery"}
       >
         {delivery}
-      </div>
-      <div
-        className={tab === "trip" ? "request-plan-panel is-active" : "request-plan-panel"}
-        role="tabpanel"
-        hidden={tab !== "trip"}
-      >
-        {trip}
       </div>
     </section>
   );

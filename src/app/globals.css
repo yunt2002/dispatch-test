@@ -810,11 +810,19 @@ body {
   align-items: center;
   min-height: 36px;
   padding: 0 14px;
+  border: 0;
   border-radius: 10px;
+  background: transparent;
   color: #5f5d57;
+  font: inherit;
   font-size: 14px;
   font-weight: 750;
   text-decoration: none;
+  cursor: pointer;
+}
+.dispatch-section-tab:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .dispatch-section-tab.is-active {
@@ -3267,10 +3275,21 @@ a.dispatch-workflow-step:hover {
 
 .dispatch-request-summary {
   margin-top: 4px;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
   padding: 16px 18px;
   border: 1px solid #e4dfd4;
   background: linear-gradient(180deg, #fffcf7 0%, #f7f3eb 100%);
+  scroll-margin-top: 88px;
+}
+.dispatch-trip-section {
+  margin: 0 0 24px;
+  padding: 16px 18px;
+  border: 1px solid #e4dfd4;
+  background: #fff;
+  scroll-margin-top: 88px;
+}
+.dispatch-trip-section .trip-schedule-preview {
+  margin-top: 0;
 }
 .dispatch-request-summary-head {
   display: flex;

@@ -6,6 +6,13 @@ export default async function Page({
   searchParams: Promise<DispatchBoardSearchParams>;
 }) {
   const params = await searchParams;
-  const view = params.section === "board" ? "confirm" : "request";
+  const view =
+    params.section === "board"
+      ? "confirm"
+      : params.section === "supply"
+        ? "supply"
+        : params.section === "delivery"
+          ? "delivery"
+          : "main";
   return <DispatchBoardPage searchParams={searchParams} view={view} />;
 }

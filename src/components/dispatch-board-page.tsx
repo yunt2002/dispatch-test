@@ -20,11 +20,12 @@ import { matchRouteZone } from "@/lib/route-master";
 import { summarizeVehicleWeight } from "@/lib/vehicle-weight-summary";
 import { groupScheduleCards } from "@/lib/schedule-card-groups";
 import { EXTERNAL_TRANSPORTS, externalTransport } from "@/lib/external-transport";
-import { TripSchedulePreview, tripScheduleMeta } from "@/components/trip-schedule-preview";
+import { TripSchedulePreview } from "@/components/trip-schedule-preview";
 import { DeliverySchedulePreview } from "@/components/delivery-schedule-preview";
 import { deliveryScheduleMeta } from "@/lib/delivery-schedule-meta";
 import { SupplyPlanSheetPreview } from "@/components/supply-plan-sheet-preview";
-import { RequestPlanPanels } from "@/components/request-plan-panels";
+import { DispatchSectionTabs } from "@/components/dispatch-section-tabs";
+import { SupplyPlanSyncProvider } from "@/components/supply-plan-sync";
 import { PeriodSharePanel } from "@/components/period-share-panel";
 import { ExportMenu } from "@/components/export-menu";
 import { listSupplyPlanDates, supplyPlanMeta } from "@/lib/supply-plan-display";
@@ -57,7 +58,7 @@ export type DispatchBoardSearchParams = {
   batch?: string;
   notice?: string;
   excelRetry?: string;
-  /** plans=계획·일정(기본), board=확정·완료 */
+  /** (없음|main)=메인, supply=일일 공급, delivery=납품예상, board=확정·완료 */
   section?: string;
   /** period = 기간 공유 패널 열기 */
   share?: string;
@@ -83,7 +84,7 @@ export default async function HomePage({
   view,
 }: {
   searchParams: Promise<DispatchBoardSearchParams>;
-  view: "request" | "confirm";
+  view: "main" | "supply" | "delivery" | "confirm";
 }) {
   const params = await searchParams;
 
@@ -91,6 +92,7 @@ export default async function HomePage({
   await migrateScheduleEntryExtrasIfNeeded(prisma);
   await migrateScheduleEntryAddressIfNeeded(prisma);
 
+  const loadSupply = view === "supply" || view === "delivery";
   const [regions, scheduleDates, vehicles, settings, customProducts, hiddenProducts, supplyPlanSnapshot] = await Promise.all([
     prisma.regionMaster.findMany({ orderBy: { locationName: "asc" } }),
     prisma.scheduleEntry.findMany({
@@ -105,7 +107,7 @@ export default async function HomePage({
     getDispatchSettings(),
     prisma.product.findMany({ where: { productCode: { startsWith: "USER-" } }, select: { productName: true, specialLoadingCondition: true, isActive: true }, orderBy: { productName: "asc" } }),
     prisma.appSetting.findMany({ where: { key: { startsWith: HIDDEN_PRODUCT_PREFIX } }, select: { value: true } }),
-    view === "request" ? readSupplyPlanDisplay() : Promise.resolve(null),
+    loadSupply ? readSupplyPlanDisplay() : Promise.resolve(null),
   ]);
 
   const knownDates = [...new Set(scheduleDates.map((item) => item.deliveryDate))].sort((a, b) =>
@@ -207,6 +209,8 @@ export default async function HomePage({
     return parts.join(" · ") || "PLT·박스 미확인";
   }
 
+  const actionReturnTo = view === "confirm" ? "confirm" : "request";
+
   function card(entry: ScheduleEntry) {
     const recommended = parseJson<VehicleRecommendation | null>(entry.recommendedVehicleJson, null);
     const selected = selectedVehicle(entry);
@@ -256,7 +260,7 @@ export default async function HomePage({
             ? ["박스 적재 공간·방식 확인 필요"]
             : []),
         ])]}
-        returnTo={view}
+        returnTo={actionReturnTo}
         allowConfirm={view === "confirm"}
       />
     );
@@ -289,7 +293,7 @@ export default async function HomePage({
         key={`${first.consolidateGroupId}-${first.status}`}
         date={date} groupId={first.consolidateGroupId} label={consolidateLabel(first.consolidateGroupId) ?? "합차"}
         status={first.status} selectedVehicleId={selected?.vehicleTypeId ?? null}
-        returnTo={view} allowConfirm={view === "confirm"}
+        returnTo={actionReturnTo} allowConfirm={view === "confirm"}
         canMoveUp={moveFlags.canMoveUp} canMoveDown={moveFlags.canMoveDown}
         visitOrderRank={visitRank}
         vehicleName={selected?.vehicleName ?? null} vehicleCount={selected?.vehicleCount ?? 1} vehicles={vehicleOptions} warnings={warnings}
@@ -310,10 +314,69 @@ export default async function HomePage({
     });
   }
 
-  const plansHref = `/?date=${encodeURIComponent(date)}`;
+  const mainHref = `/?date=${encodeURIComponent(date)}`;
+  const deliveryHref = `/?section=delivery&date=${encodeURIComponent(date)}`;
   const boardHref = `/?section=board&date=${encodeURIComponent(date)}`;
   const reviewHref =
-    view === "request" ? "#review-consolidate" : `${boardHref}#review-consolidate`;
+    view === "delivery" ? "#review-consolidate" : `${deliveryHref}#review-consolidate`;
+  const sectionTab =
+    view === "confirm"
+      ? "board"
+      : view === "supply"
+        ? "supply"
+        : view === "delivery"
+          ? "delivery"
+          : "main";
+
+  const deliveryEntries = entries.map((entry) => ({
+    id: entry.id,
+    deliveryDate: entry.deliveryDate,
+    customerName: entry.customerName,
+    locationName: entry.locationName,
+    productCode: entry.productCode,
+    productName: entry.productName,
+    quantity: entry.quantity,
+    boxCount: entry.boxCount,
+    piecesPerBox: entry.piecesPerBox,
+    palletCount: entry.palletCount,
+    logistics: entry.logistics,
+    recommendedVehicleJson: entry.recommendedVehicleJson,
+    selectedVehicleJson: entry.selectedVehicleJson,
+    staff: entry.staff,
+    notes: entry.notes,
+    charterFare: resolveCharterFare(entry),
+    charterCompany: resolveCharterCompany(entry),
+    deliveryAddress: resolveDeliveryAddress(entry),
+    status: entry.status,
+  }));
+  const logisticsOptions = [
+    ...vehicles.map((vehicle) => vehicle.vehicleName),
+    "용차",
+    "경동택배",
+  ];
+  const tripEntries = entries.map((entry) => ({
+    deliveryDate: entry.deliveryDate,
+    customerName: entry.customerName,
+    locationName: entry.locationName,
+    productName: entry.productName,
+    boxCount: entry.boxCount,
+    palletCount: entry.palletCount,
+    logistics: entry.logistics,
+    recommendedVehicleJson: entry.recommendedVehicleJson,
+    selectedVehicleJson: entry.selectedVehicleJson,
+    notes: entry.notes,
+    charterFare: resolveCharterFare(entry),
+    charterCompany: resolveCharterCompany(entry),
+  }));
+
+  const headCopy =
+    view === "main"
+      ? "당일 호차 요약과 호차별 납품일정을 한눈에 확인합니다."
+      : view === "supply"
+        ? "일일 공급 계획 수량을 확인하고 납품예상으로 반영합니다."
+        : view === "delivery"
+          ? "납품예상 표를 확인하고 합차한 뒤 확정으로 이어갑니다."
+          : "신청·확정·완료 내역을 한 화면에서 관리합니다.";
 
   return (
     <div className="dispatch-page">
@@ -321,11 +384,7 @@ export default async function HomePage({
         <div>
           <p className="dispatch-eyebrow">DAILY DELIVERY BOARD</p>
           <h1>배차 관리</h1>
-          <p>
-            {view === "request"
-              ? "일일 공급 계획·납품예상·호차별 일정을 확인하고 배차로 이어갑니다."
-              : "신청·확정·완료 내역을 한 화면에서 관리합니다."}
-          </p>
+          <p>{headCopy}</p>
         </div>
         <div className="dispatch-head-actions">
           <ScheduleRegisterDialog date={date} />
@@ -356,7 +415,13 @@ export default async function HomePage({
           dates={knownDates}
           value={date}
           extraParams={{
-            ...(view === "confirm" ? { section: "board" } : {}),
+            ...(view === "confirm"
+              ? { section: "board" }
+              : view === "supply"
+                ? { section: "supply" }
+                : view === "delivery"
+                  ? { section: "delivery" }
+                  : {}),
             ...(params.share === "period" ? { share: "period" } : {}),
           }}
         />
@@ -367,33 +432,23 @@ export default async function HomePage({
         </div>
       </div>
 
-      <div className="dispatch-section-tabs" role="tablist" aria-label="배차 관리 화면">
-        <a
-          href={plansHref}
-          role="tab"
-          aria-selected={view === "request"}
-          className={view === "request" ? "dispatch-section-tab is-active" : "dispatch-section-tab"}
-        >
-          계획·일정
-        </a>
-        <a
-          href={boardHref}
-          role="tab"
-          aria-selected={view === "confirm"}
-          className={view === "confirm" ? "dispatch-section-tab is-active" : "dispatch-section-tab"}
-        >
-          확정·완료
-        </a>
-      </div>
+      <SupplyPlanSyncProvider>
+        <DispatchSectionTabs
+          date={date}
+          section={sectionTab}
+          share={params.share === "period" ? "period" : undefined}
+        />
 
       <section className="dispatch-workflow" aria-label="업무 흐름">
         <b>업무 흐름</b>
-        <span className="dispatch-workflow-step"><i>1</i> 납품 등록</span>
+        <a href={mainHref} className="dispatch-workflow-step">
+          <i>1</i> 요약·호차
+        </a>
         <a
           href={reviewHref}
           className={`dispatch-workflow-step ${reviewEntries.length ? "dispatch-workflow-step-active" : ""}`}
         >
-          <i>2</i> 신청 확인 · {reviewEntries.length}건
+          <i>2</i> 신청 합차 · {reviewEntries.length}건
         </a>
         <a
           href={boardHref}
@@ -413,89 +468,30 @@ export default async function HomePage({
         {regions.map((region) => <option key={region.id} value={region.locationName} />)}
       </datalist>
 
-      {view === "request" ? (
+      {view === "main" ? (
         <>
-          {(() => {
-            const deliveryEntries = entries.map((entry) => ({
-              id: entry.id,
-              deliveryDate: entry.deliveryDate,
-              customerName: entry.customerName,
-              locationName: entry.locationName,
-              productCode: entry.productCode,
-              productName: entry.productName,
-              quantity: entry.quantity,
-              boxCount: entry.boxCount,
-              piecesPerBox: entry.piecesPerBox,
-              palletCount: entry.palletCount,
-              logistics: entry.logistics,
-              recommendedVehicleJson: entry.recommendedVehicleJson,
-              selectedVehicleJson: entry.selectedVehicleJson,
-              staff: entry.staff,
-              notes: entry.notes,
-              charterFare: resolveCharterFare(entry),
-              charterCompany: resolveCharterCompany(entry),
-              deliveryAddress: resolveDeliveryAddress(entry),
-              status: entry.status,
-            }));
-            const logisticsOptions = [
-              ...vehicles.map((vehicle) => vehicle.vehicleName),
-              "용차",
-              "경동택배",
-            ];
-            const tripEntries = entries.map((entry) => ({
-              deliveryDate: entry.deliveryDate,
-              customerName: entry.customerName,
-              locationName: entry.locationName,
-              productName: entry.productName,
-              boxCount: entry.boxCount,
-              palletCount: entry.palletCount,
-              logistics: entry.logistics,
-              recommendedVehicleJson: entry.recommendedVehicleJson,
-              selectedVehicleJson: entry.selectedVehicleJson,
-              notes: entry.notes,
-              charterFare: resolveCharterFare(entry),
-              charterCompany: resolveCharterCompany(entry),
-            }));
-            const hasSupply = Boolean(supplyPlanSnapshot?.sheets.some((sheet) => !sheet.skipped));
-            return (
-              <RequestPlanPanels
-                defaultTab={hasSupply ? "supply" : entries.length ? "delivery" : "supply"}
-                supplyMeta={supplyPlanMeta(supplyPlanSnapshot)}
-                deliveryMeta={deliveryScheduleMeta(date, deliveryEntries)}
-                tripMeta={tripScheduleMeta(date, tripEntries)}
-                supply={<SupplyPlanSheetPreview panel snapshot={supplyPlanSnapshot} boardDate={date} />}
-                delivery={
-                  <DeliverySchedulePreview
-                    panel
-                    date={date}
-                    entries={deliveryEntries}
-                    supplyDates={listSupplyPlanDates(supplyPlanSnapshot)}
-                    logisticsOptions={logisticsOptions}
-                  />
-                }
-                trip={<TripSchedulePreview panel embedded date={date} entries={tripEntries} />}
-              />
-            );
-          })()}
-
           <section className="dispatch-request-summary" aria-label={`${formatSheetDate(date)} 배차 요약`}>
             <div className="dispatch-request-summary-head">
               <div>
                 <h2>{formatSheetDate(date)} 요약</h2>
                 <p>
-                  호차별 적재·확인 사항입니다. 아래에서 합차한 뒤{" "}
-                  <a href={boardHref}>확정·완료</a>에서 배차 확정하세요.
+                  호차별 적재·확인 사항입니다. 아래 호차별 납품일정을 본 뒤{" "}
+                  <a href={deliveryHref}>납품예상</a>에서 합차하거나{" "}
+                  <a href={boardHref}>확정·완료</a>로 이어가세요.
                 </p>
               </div>
               <div className="dispatch-request-summary-actions">
                 {reviewEntries.length ? (
-                  <a className="dispatch-secondary-button" href="#review-consolidate">
+                  <a className="dispatch-secondary-button" href={reviewHref}>
                     신청 {reviewEntries.length}건 합차
                   </a>
                 ) : null}
+                <a className="dispatch-secondary-button" href="#trip-schedule">
+                  호차별 납품일정
+                </a>
                 <DaySchedulesDeleteForm
                   date={date}
-                  returnTo="request"
+                  returnTo="main"
                   dayDeletableCount={reviewEntries.length + confirmedEntries.length}
                 />
               </div>
@@ -553,6 +549,44 @@ export default async function HomePage({
             </div>
           </section>
 
+          <section className="dispatch-trip-section" aria-label={`${formatSheetDate(date)} 호차별 납품일정`}>
+            <TripSchedulePreview date={date} entries={tripEntries} embedded />
+          </section>
+        </>
+      ) : view === "supply" ? (
+        <section className="request-plan-panels" aria-label="일일 공급 계획">
+          <div className="request-plan-panels-head">
+            <div>
+              <h2>일일 공급 계획</h2>
+              <p>{supplyPlanMeta(supplyPlanSnapshot)}</p>
+            </div>
+            <a className="dispatch-secondary-button" href={deliveryHref}>
+              납품예상으로
+            </a>
+          </div>
+          <SupplyPlanSheetPreview panel snapshot={supplyPlanSnapshot} boardDate={date} />
+        </section>
+      ) : view === "delivery" ? (
+        <>
+          <section className="request-plan-panels" aria-label="납품예상 일정표">
+            <div className="request-plan-panels-head">
+              <div>
+                <h2>납품예상 일정표</h2>
+                <p>{deliveryScheduleMeta(date, deliveryEntries)}</p>
+              </div>
+              <a className="dispatch-secondary-button" href={mainHref}>
+                메인 요약
+              </a>
+            </div>
+            <DeliverySchedulePreview
+              panel
+              date={date}
+              entries={deliveryEntries}
+              supplyDates={listSupplyPlanDates(supplyPlanSnapshot)}
+              logisticsOptions={logisticsOptions}
+            />
+          </section>
+
           <section
             className="dispatch-request-review"
             id="review-consolidate"
@@ -598,7 +632,7 @@ export default async function HomePage({
         <div className="dispatch-workspace dispatch-workspace-confirm">
           <ScheduleSelectionRoot
             date={date}
-            returnTo={view}
+            returnTo="confirm"
             allowConfirm
             entryIds={activeEntries.map((entry) => entry.id)}
             confirmableEntryIds={reviewEntries.map((entry) => entry.id)}
@@ -646,6 +680,7 @@ export default async function HomePage({
           </ScheduleSelectionRoot>
         </div>
       )}
+      </SupplyPlanSyncProvider>
     </div>
   );
 }

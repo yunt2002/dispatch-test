@@ -10,12 +10,12 @@ export const USER_GUIDE_SECTIONS = [
         </p>
         <ol>
           <li>
-            <strong>배차 관리</strong>의 <strong>계획·일정</strong>에서{" "}
-            <strong>일일 공급 계획</strong> 엑셀을 올리고 공급·납품예상·호차 일정을 확인합니다.
-            가까운 건은 <strong>합차</strong>로 한 대에 묶을 수 있습니다.
+            <strong>배차 관리</strong>에서 <strong>일일 공급 계획</strong> 엑셀을 올리고,{" "}
+            <strong>메인</strong>에서 요약·호차별 납품일정을 확인합니다.
           </li>
           <li>
-            같은 화면의 <strong>확정·완료</strong> 탭에서 신청을 검토하고 배차를 확정합니다.
+            <strong>납품예상 일정표</strong>에서 표를 보고 가까운 건은 <strong>합차</strong>로
+            묶은 뒤, <strong>확정·완료</strong> 탭에서 배차를 확정합니다.
           </li>
           <li>
             납품이 끝나면 보드에서 <strong>완료</strong>로 옮깁니다.
@@ -39,10 +39,16 @@ export const USER_GUIDE_SECTIONS = [
             <strong>사용설명서</strong> — 지금 보고 있는 이 안내
           </li>
           <li>
-            <strong>배차 관리</strong> — 계획·일정과 확정·완료를 한 곳에서 처리
+            <strong>배차 관리</strong> — 메인·공급·납품예상·확정을 탭으로 나눔
             <ul>
               <li>
-                <strong>계획·일정</strong> — 공급 계획·납품예상 등록, 호차별 일정과 요약
+                <strong>메인</strong> — 당일 요약·호차별 납품일정
+              </li>
+              <li>
+                <strong>일일 공급 계획</strong> — 공급 수량 확인·수정
+              </li>
+              <li>
+                <strong>납품예상 일정표</strong> — 납품예상 표·신청 합차
               </li>
               <li>
                 <strong>확정·완료</strong> — 왼쪽 신청과 오른쪽 확정·완료 내역
@@ -79,14 +85,15 @@ export const USER_GUIDE_SECTIONS = [
   },
   {
     id: "board",
-    title: "3. 배차 관리 (계획·일정 / 확정·완료)",
+    title: "3. 배차 관리 (메인 / 공급 / 납품예상 / 확정·완료)",
     body: (
       <>
         <p>
-          <strong>배차 관리</strong>의 <strong>계획·일정</strong>에서{" "}
-          <strong>일일 공급 계획 / 납품예상 일정표 / 호차별 납품일정</strong>을 버튼으로 전환해
-          보고, 아래 요약을 확인한 뒤 <strong>확정·완료</strong> 탭으로 이동합니다.
-          확정·완료에서는 왼쪽의 신청과 오른쪽의 확정·완료 내역을 확인합니다.
+          <strong>배차 관리</strong> 상단에서{" "}
+          <strong>메인 / 일일 공급 계획 / 납품예상 일정표 / 확정·완료</strong>를 고릅니다.
+          <strong>메인</strong>은 당일 요약과 호차별 납품일정,{" "}
+          <strong>납품예상</strong>은 납품예상 표와 신청 합차입니다. 확인이 끝나면{" "}
+          <strong>확정·완료</strong>로 이동합니다.
         </p>
         <ul>
           <li>
@@ -111,7 +118,7 @@ export const USER_GUIDE_SECTIONS = [
         </p>
         <p>차량별 중량은 배정된 일정의 합계와 차량 1대 기준 최대 중량으로 표시합니다. 합계가 기준을 넘으면 운행별 분할을 확인하세요. 미확인이나 추정 건수가 표시되면 실제 중량을 확인해야 합니다.</p>
         <p>
-          <strong>계획·일정</strong>의 신청 확인이 끝나면 아래{" "}
+          <strong>납품예상</strong>의 신청 합차가 끝나면 아래{" "}
           <strong>확정·완료에서 신청 N건 확정하기</strong>로 확정 탭으로 이동할 수 있습니다.
           <strong>확정·완료</strong>에서는 <strong>선택 배차 확정</strong> 또는 각 카드의
           배차 확정을 누릅니다. 배차가 자동 확정되지는 않습니다.
@@ -157,7 +164,7 @@ export const USER_GUIDE_SECTIONS = [
             미리보기에서 건수·납품직원을 확인한 뒤 등록을 누릅니다.
           </li>
           <li>
-            배차 관리의 <strong>계획·일정 → 일일 공급 계획</strong>에 표시됩니다. 기본은
+            배차 관리의 <strong>일일 공급 계획</strong> 탭에 표시됩니다. 기본은
             읽기 쉬운 <strong>업무형</strong>(품목×날짜)이고, 필요할 때만{" "}
             <strong>원본 엑셀</strong>로 전환합니다. 날짜 열은 위쪽에서{" "}
             <strong>끼워 넣기 / 빼기</strong>할 수 있습니다.
@@ -170,8 +177,9 @@ export const USER_GUIDE_SECTIONS = [
             값이 없는 열은 화면에서 숨기고, 엑셀 내보내기에는 그대로 둡니다.
           </li>
           <li>
-            <strong>납품예상 일정표</strong> · <strong>호차별 납품일정</strong> 탭에서 결과를
-            확인합니다. 날짜가 이상하면 공급 계획 엑셀을 <strong>다시 올려</strong> 주세요.
+            <strong>메인</strong>의 호차별 납품일정과 <strong>납품예상 일정표</strong> 탭에서
+            결과를 확인합니다. 날짜가 이상하면 공급 계획 엑셀을 <strong>다시 올려</strong>{" "}
+            주세요.
           </li>
         </ol>
         <p><strong>납품예상 일정표 엑셀</strong></p>
@@ -398,7 +406,7 @@ export const USER_GUIDE_SECTIONS = [
           </li>
         </ul>
         <p>
-          일상 업무는 <strong>배차 관리</strong>의 계획·일정에서 납품을 확인하고,{" "}
+          일상 업무는 <strong>배차 관리</strong> 메인·납품예상에서 일정을 확인하고,{" "}
           <strong>확정·완료</strong> 탭에서 확정·완료 처리합니다.
         </p>
       </>

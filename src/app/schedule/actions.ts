@@ -54,7 +54,11 @@ function go(formData: FormData, params: Record<string, string | undefined>): nev
   for (const [key, value] of Object.entries(params)) {
     if (value) q.set(key, value);
   }
-  if (formData.get("returnTo") === "confirm") q.set("section", "board");
+  const returnTo = String(formData.get("returnTo") ?? "");
+  if (returnTo === "confirm") q.set("section", "board");
+  else if (returnTo === "request") q.set("section", "delivery");
+  else if (returnTo === "supply") q.set("section", "supply");
+  // returnTo 없음·main → 메인(기본, section 없음)
   const qs = q.toString();
   revalidatePath("/");
   revalidatePath("/confirm");
