@@ -267,6 +267,10 @@ export function ScheduleEntryCard({
       <div className="dispatch-job-client">{customerName || "거래처 미입력"}</div>
       {deliveryAddress ? (
         <p className="dispatch-job-address" title="납품 주소">{deliveryAddress}</p>
+      ) : !done ? (
+        <p className="dispatch-job-address is-empty" title="납품 주소 미입력">
+          주소 미입력 · 수정에서 입력
+        </p>
       ) : null}
       <div className="dispatch-job-item"><span className="dispatch-job-product">{productName || "품명 미입력"}</span><b>{qtyLabel}</b></div>
       {charterFare != null || charterCompany ? (

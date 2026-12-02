@@ -69,9 +69,9 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
   {
     id: "hanon",
     name: "한온시스템",
-    // 일정표 `한온` · 사용설명서 전라도 1호 권역. 주소는 본사(대전); 엑셀 위치가 있으면 그걸 우선.
+    // 일정표 `한온` · 사용설명서 전라도 1호 권역. 납품 주소는 카드에서 수정.
     aliases: ["한온시스템", "한온", "hanon"],
-    address: "대전광역시 대덕구 신일서로 95",
+    address: "",
     locationHint: "광주",
     vehicleHint: "1HO",
   },

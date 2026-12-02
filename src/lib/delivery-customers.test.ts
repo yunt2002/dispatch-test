@@ -37,7 +37,7 @@ describe("delivery customers / 납품 root", () => {
     assert.equal(hit?.name, "한온시스템");
     assert.equal(hit?.locationHint, "광주");
     assert.equal(hit?.vehicleHint, "1HO");
-    assert.match(hit?.address ?? "", /신일서로/);
+    assert.equal(hit?.address ?? "", "");
     assert.equal(matchDeliveryCustomer("한온")?.name, "한온시스템");
     assert.equal(
       matchRouteZone({ customerName: "한온시스템", locationName: "" })?.vehiclePolicy,

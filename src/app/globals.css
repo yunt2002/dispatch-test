@@ -1385,6 +1385,10 @@ a.dispatch-workflow-step:hover {
   line-height: 1.4;
   word-break: keep-all;
 }
+.dispatch-job-address.is-empty {
+  color: #9a6b3c;
+  font-weight: 600;
+}
 .dispatch-job-client {
   margin-top: 10px;
   color: #55544f;
