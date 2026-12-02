@@ -179,7 +179,8 @@ describe("delivery excel export", () => {
         boxCount: 27,
         palletCount: 1,
         logistics: "용차",
-        notes: "주소: 김해시 상동로 504\n용차비: 200000",
+        charterFare: 200000,
+        deliveryAddress: "김해시 상동로 504",
       },
       {
         deliveryDate: date,
@@ -190,7 +191,7 @@ describe("delivery excel export", () => {
         boxCount: 30,
         palletCount: 1,
         logistics: "용차",
-        notes: "용차비: 200000",
+        charterFare: 200000,
       },
       {
         deliveryDate: date,

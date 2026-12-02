@@ -34,10 +34,12 @@ import {
   needsBoxLoadingReview,
 } from "@/lib/schedule-box-loading";
 import {
+  migrateScheduleEntryAddressIfNeeded,
   migrateScheduleEntryExtrasIfNeeded,
   resolveBoxLoadingMode,
   resolveCharterCompany,
   resolveCharterFare,
+  resolveDeliveryAddress,
   resolveTransportFee,
 } from "@/lib/schedule-entry-extras";
 import { visitOrderMoveFlags, type VisitOrderEntry } from "@/lib/visit-order-move";
@@ -83,6 +85,7 @@ export default async function HomePage({
 
   await applyProductLoadingIfNeeded();
   await migrateScheduleEntryExtrasIfNeeded(prisma);
+  await migrateScheduleEntryAddressIfNeeded(prisma);
 
   const [regions, scheduleDates, vehicles, settings, customProducts, hiddenProducts, supplyPlanSnapshot] = await Promise.all([
     prisma.regionMaster.findMany({ orderBy: { locationName: "asc" } }),
@@ -237,6 +240,7 @@ export default async function HomePage({
         transportFee={selected ? resolveTransportFee(entry) : null}
         charterFare={resolveCharterFare(entry)}
         charterCompany={resolveCharterCompany(entry)}
+        deliveryAddress={resolveDeliveryAddress(entry)}
         vehicles={vehicleOptions}
         canMoveUp={moveFlags.canMoveUp}
         canMoveDown={moveFlags.canMoveDown}
@@ -420,6 +424,7 @@ export default async function HomePage({
               notes: entry.notes,
               charterFare: resolveCharterFare(entry),
               charterCompany: resolveCharterCompany(entry),
+              deliveryAddress: resolveDeliveryAddress(entry),
               status: entry.status,
             }));
             const logisticsOptions = [

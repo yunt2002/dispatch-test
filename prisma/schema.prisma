@@ -260,6 +260,8 @@ model ScheduleEntry {
   charterFare            Int?
   /// 용차업체명
   charterCompany         String?
+  /// 납품지 주소 (엑셀 비고·시뮬 주소). notes의 `주소:` 이관
+  deliveryAddress        String?
   /// 같은 날·같은 차량 안 방문 순서 (수동 조정). null이면 createdAt 순
   visitOrder             Int?
   /// 합차 그룹 id. 같은 값이면 한 대·한 운행으로 묶인 납품

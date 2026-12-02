@@ -15,25 +15,38 @@ import {
   setNoteCharterFare,
 } from "@/lib/schedule-note-fields";
 
+/** 이관용: notes의 `주소:` 줄만 읽는다(엑셀 파서 경로를 끌어오지 않음). */
+function extractTaggedNoteAddress(notes: string | null | undefined): string | null {
+  if (!notes?.trim()) return null;
+  const tagged = notes.match(/주소\s*:\s*([^\n\r]+)/);
+  const value = tagged?.[1]?.trim();
+  return value && value.length >= 5 ? value : null;
+}
+
 export const SCHEDULE_ENTRY_EXTRAS_VERSION_KEY = "schedule_entry_extras_v1";
+export const SCHEDULE_ENTRY_ADDRESS_VERSION_KEY = "schedule_entry_address_v1";
 
 export function resolveCharterFare(entry: {
   charterFare?: number | null;
-  notes?: string | null;
 }): number | null {
   if (entry.charterFare != null && Number.isFinite(entry.charterFare) && entry.charterFare >= 0) {
     return Math.round(entry.charterFare);
   }
-  return extractNoteCharterFare(entry.notes);
+  return null;
 }
 
 export function resolveCharterCompany(entry: {
   charterCompany?: string | null;
-  notes?: string | null;
 }): string | null {
   const direct = entry.charterCompany?.trim();
-  if (direct) return direct;
-  return extractNoteCharterCompany(entry.notes);
+  return direct || null;
+}
+
+export function resolveDeliveryAddress(entry: {
+  deliveryAddress?: string | null;
+}): string | null {
+  const value = entry.deliveryAddress?.trim();
+  return value || null;
 }
 
 export function resolveBoxLoadingMode(entry: {
@@ -50,10 +63,38 @@ export function resolveTransportFee(entry: {
   return String(Math.round(entry.transportFee));
 }
 
-/** notes에 남은 용차비·용차업체 줄을 제거하고 주소 등만 남긴다. */
+/** notes에 남은 용차비·용차업체 줄을 제거한다. */
 export function stripCharterLinesFromNotes(notes: string | null | undefined): string | null {
   const cleaned = setNoteCharterCompany(setNoteCharterFare(notes, null), null);
   return cleaned?.trim() ? cleaned : null;
+}
+
+/** notes에 남은 `주소:` 줄을 제거한다. */
+export function stripAddressLineFromNotes(notes: string | null | undefined): string | null {
+  const cleaned = (notes ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^주소\s*:/.test(line))
+    .join("\n");
+  return cleaned.trim() ? cleaned : null;
+}
+
+/** 용차·주소 구조화 줄을 빼고 자유 메모만 남긴다. */
+export function stripStructuredScheduleNotes(notes: string | null | undefined): string | null {
+  return stripCharterLinesFromNotes(stripAddressLineFromNotes(notes));
+}
+
+/** 납품예상 비고 열: 주소 컬럼 + 남은 자유 메모. */
+export function deliveryRemarkText(entry: {
+  deliveryAddress?: string | null;
+  notes?: string | null;
+}): string | null {
+  const address = resolveDeliveryAddress(entry);
+  const free = stripStructuredScheduleNotes(entry.notes);
+  if (address && free) {
+    return free.includes(address) ? free : `${free}\n${address}`;
+  }
+  return address || free;
 }
 
 function parseFeeValue(raw: string): number | null {
@@ -180,6 +221,60 @@ export async function migrateScheduleEntryExtrasIfNeeded(
   await prisma.appSetting.upsert({
     where: { key: SCHEDULE_ENTRY_EXTRAS_VERSION_KEY },
     create: { key: SCHEDULE_ENTRY_EXTRAS_VERSION_KEY, value: "done" },
+    update: { value: "done" },
+  });
+}
+
+/**
+ * notes의 `주소:`·잔여 용차 줄을 deliveryAddress/charter 컬럼으로 이관한다.
+ */
+export async function migrateScheduleEntryAddressIfNeeded(
+  prisma: PrismaClient,
+): Promise<void> {
+  const flag = await prisma.appSetting.findUnique({
+    where: { key: SCHEDULE_ENTRY_ADDRESS_VERSION_KEY },
+  });
+  if (flag?.value === "done") return;
+
+  const entries = await prisma.scheduleEntry.findMany({
+    select: {
+      id: true,
+      notes: true,
+      deliveryAddress: true,
+      charterFare: true,
+      charterCompany: true,
+    },
+  });
+
+  for (const entry of entries) {
+    const data: {
+      deliveryAddress?: string | null;
+      charterFare?: number | null;
+      charterCompany?: string | null;
+      notes?: string | null;
+    } = {};
+
+    const noteAddress = extractTaggedNoteAddress(entry.notes);
+    if (!entry.deliveryAddress?.trim() && noteAddress) {
+      data.deliveryAddress = noteAddress;
+    }
+
+    const noteFare = extractNoteCharterFare(entry.notes);
+    const noteCompany = extractNoteCharterCompany(entry.notes);
+    if (entry.charterFare == null && noteFare != null) data.charterFare = noteFare;
+    if (!entry.charterCompany?.trim() && noteCompany) data.charterCompany = noteCompany;
+
+    const cleaned = stripStructuredScheduleNotes(entry.notes);
+    if (cleaned !== entry.notes) data.notes = cleaned;
+
+    if (Object.keys(data).length) {
+      await prisma.scheduleEntry.update({ where: { id: entry.id }, data });
+    }
+  }
+
+  await prisma.appSetting.upsert({
+    where: { key: SCHEDULE_ENTRY_ADDRESS_VERSION_KEY },
+    create: { key: SCHEDULE_ENTRY_ADDRESS_VERSION_KEY, value: "done" },
     update: { value: "done" },
   });
 }

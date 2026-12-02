@@ -34,13 +34,12 @@ import { transitionScheduleStatus } from "@/lib/schedule-status-transition";
 import { findCustomProduct } from "@/lib/custom-product";
 import { loadCustomProducts } from "@/lib/custom-product-server";
 import { explicitScheduleVehicleReason } from "@/lib/schedule-vehicle-source";
+import { logisticsVehicleHint } from "@/lib/excel-day-register";
 import {
-  extractNoteCharterCompany,
-  extractNoteCharterFare,
-  logisticsVehicleHint,
-  setNoteCharterCompany,
-  setNoteCharterFare,
-} from "@/lib/excel-day-register";
+  resolveCharterCompany,
+  resolveCharterFare,
+  stripStructuredScheduleNotes,
+} from "@/lib/schedule-entry-extras";
 import { EXCEL_LOGISTICS_REASON_PREFIX } from "@/lib/schedule-vehicle-source";
 import { simulationVehicleName } from "@/lib/simulation-vehicles";
 import { planVisitOrderMove } from "@/lib/visit-order-move";
@@ -441,6 +440,7 @@ export async function updateSchedule(formData: FormData) {
   const quantity = parsePositive(optionalText(formData, "quantity") ?? undefined);
   const editingCharterFare = formData.has("charterFare");
   const editingCharterCompany = formData.has("charterCompany");
+  const editingAddress = formData.has("deliveryAddress");
   let nextCharterFare: number | null | undefined;
   if (editingCharterFare) {
     const raw = text(formData, "charterFare");
@@ -455,6 +455,9 @@ export async function updateSchedule(formData: FormData) {
   }
   const nextCharterCompany = editingCharterCompany
     ? optionalText(formData, "charterCompany")
+    : undefined;
+  const nextDeliveryAddress = editingAddress
+    ? optionalText(formData, "deliveryAddress")
     : undefined;
 
   if (!locationName) {
@@ -472,7 +475,7 @@ export async function updateSchedule(formData: FormData) {
     go(formData, { date, error: "완료된 일정은 완료 취소 후 수정하세요." });
   }
 
-  // 박스·PLT가 같이 있는 용차 등은 수정 단위만 바꾸고 다른 쪽 수량은 유지한다.
+  // 박스·PLT가 같이 있는 용차 등은 수정 단위만 바꾸고 다른 쪽 수량을 유지한다.
   const boxCount = qtyUnit === "box" ? quantity : entry.boxCount;
   const palletCount = qtyUnit === "plt" ? quantity : entry.palletCount;
   const locationChanged = locationName.trim() !== entry.locationName;
@@ -480,18 +483,22 @@ export async function updateSchedule(formData: FormData) {
     qtyUnit === "plt" ? !sameQty(entry.palletCount, palletCount) : !sameQty(entry.boxCount, boxCount);
   const customerChanged = (customerName ?? null) !== (entry.customerName ?? null);
   const productChanged = (productName ?? null) !== (entry.productName ?? null);
-  const currentFare = entry.charterFare ?? extractNoteCharterFare(entry.notes);
-  const currentCompany = entry.charterCompany ?? extractNoteCharterCompany(entry.notes);
+  const currentFare = resolveCharterFare(entry);
+  const currentCompany = resolveCharterCompany(entry);
+  const currentAddress = entry.deliveryAddress?.trim() || null;
   const fareChanged = editingCharterFare && nextCharterFare !== currentFare;
   const companyChanged =
     editingCharterCompany && (nextCharterCompany ?? null) !== (currentCompany ?? null);
+  const addressChanged =
+    editingAddress && (nextDeliveryAddress ?? null) !== currentAddress;
   const charterChanged = fareChanged || companyChanged;
+  const metaChanged = charterChanged || addressChanged;
+  const cleanedNotes = metaChanged ? stripStructuredScheduleNotes(entry.notes) : undefined;
   const charterPatch = {
     ...(fareChanged ? { charterFare: nextCharterFare ?? null } : {}),
     ...(companyChanged ? { charterCompany: nextCharterCompany ?? null } : {}),
-    ...(charterChanged
-      ? { notes: setNoteCharterCompany(setNoteCharterFare(entry.notes, null), null) }
-      : {}),
+    ...(addressChanged ? { deliveryAddress: nextDeliveryAddress ?? null } : {}),
+    ...(metaChanged && cleanedNotes !== entry.notes ? { notes: cleanedNotes } : {}),
   };
   const boxLoadingPatch =
     (entry.boxCount == null) !== (boxCount == null)
@@ -506,7 +513,14 @@ export async function updateSchedule(formData: FormData) {
         }
       : {};
 
-  if (!locationChanged && !qtyChanged && !customerChanged && !productChanged && !charterChanged) {
+  if (
+    !locationChanged &&
+    !qtyChanged &&
+    !customerChanged &&
+    !productChanged &&
+    !charterChanged &&
+    !addressChanged
+  ) {
     go(formData, { date, ok: "변경된 내용이 없습니다." });
   }
 
@@ -520,20 +534,24 @@ export async function updateSchedule(formData: FormData) {
       data: {
         userAction: "schedule_update",
         routeCode: date,
-        selectedResult: charterChanged
-          ? `용차 ${fareChanged ? `비 ${nextCharterFare ?? "삭제"}` : ""}${companyChanged ? ` 업체 ${nextCharterCompany ?? "삭제"}` : ""}`.trim()
-          : customerName,
+        selectedResult: addressChanged
+          ? `주소 ${nextDeliveryAddress ?? "삭제"}`
+          : charterChanged
+            ? `용차 ${fareChanged ? `비 ${nextCharterFare ?? "삭제"}` : ""}${companyChanged ? ` 업체 ${nextCharterCompany ?? "삭제"}` : ""}`.trim()
+            : customerName,
       },
     });
     revalidatePath("/");
     go(formData, {
       date,
       ok:
-        charterChanged && !customerChanged
-          ? companyChanged && !fareChanged
-            ? "용차업체를 수정했습니다."
-            : "용차 정보를 수정했습니다."
-          : "거래처를 수정했습니다.",
+        addressChanged && !customerChanged && !charterChanged
+          ? "납품 주소를 수정했습니다."
+          : charterChanged && !customerChanged
+            ? companyChanged && !fareChanged
+              ? "용차업체를 수정했습니다."
+              : "용차 정보를 수정했습니다."
+            : "거래처를 수정했습니다.",
     });
   }
 
@@ -1002,7 +1020,7 @@ export async function updateDeliveryOpsFields(
       data: { charterFare: fare },
     });
     for (const entry of editable) {
-      const cleaned = setNoteCharterFare(entry.notes, null);
+      const cleaned = stripStructuredScheduleNotes(entry.notes);
       if (cleaned !== entry.notes) {
         await prisma.scheduleEntry.update({
           where: { id: entry.id },

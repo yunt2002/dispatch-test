@@ -323,16 +323,20 @@ export function notesWithCharterCompany(company: string | null | undefined, exis
   return base ? `${base}\n${line}` : line;
 }
 
-/** 주소 등 일반 메모만 notes에 남긴다. 용차비·업체는 ScheduleEntry 컬럼으로 저장. */
+/**
+ * 자유 메모만 notes에 남긴다.
+ * 주소·용차비·업체는 ScheduleEntry 컬럼(`deliveryAddress`/`charterFare`/`charterCompany`)으로 저장.
+ */
 export function notesWithExcelDayMeta(input: {
   address?: string | null;
   charterFare?: number | null;
   charterCompany?: string | null;
   existingNotes?: string | null;
 }) {
+  void input.address;
   void input.charterFare;
   void input.charterCompany;
-  return notesWithWorkbookAddress(input.address ?? null, input.existingNotes);
+  return input.existingNotes?.trim() || null;
 }
 
 /** 메모(비고)에 `주소: ...` 또는 도로명 주소가 있으면 추출한다. */

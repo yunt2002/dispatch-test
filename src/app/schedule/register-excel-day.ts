@@ -223,11 +223,19 @@ export async function retryExcelDayFollowUp(formData: FormData) {
   }
   const loadAddresses = retry === "fleet" ? null : async () => {
     const entries = await prisma.scheduleEntry.findMany({
-      where: { deliveryDate: date, source: "EXCEL", status: { not: "CANCELLED" }, notes: { not: null } },
-      select: { customerName: true, notes: true },
+      where: {
+        deliveryDate: date,
+        source: "EXCEL",
+        status: { not: "CANCELLED" },
+        OR: [{ deliveryAddress: { not: null } }, { notes: { not: null } }],
+      },
+      select: { customerName: true, notes: true, deliveryAddress: true },
       orderBy: [{ visitOrder: "asc" }, { id: "asc" }],
     });
-    return entries.map(({ customerName, notes }) => ({ customerName, address: extractNoteAddress(notes) }));
+    return entries.map(({ customerName, notes, deliveryAddress }) => ({
+      customerName,
+      address: deliveryAddress?.trim() || extractNoteAddress(notes),
+    }));
   };
   const response = await finishExcelDay(date, loadAddresses, retry !== "addresses");
   go({ date, ok: response.excelRetry ? undefined : "엑셀 등록 후처리를 완료했습니다.", ...response });
@@ -364,6 +372,7 @@ async function finalizeExcelDayRegistration(
         logistics: selected?.vehicleName || row.logistics || null,
         staff: resolveStaff(row, previousStaffByDate.get(deliveryDate) ?? new Map()),
         notes: notesWithExcelDayMeta({ address }),
+        deliveryAddress: address,
         charterFare:
           row.vehicleHint === "용차" || /용차/.test(row.logistics)
             ? row.charterFare != null
@@ -869,6 +878,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
           logistics: selected?.vehicleName || row.logistics || null,
           staff: resolveStaff(row, previousStaff),
           notes: notesWithExcelDayMeta({ address }),
+          deliveryAddress: address,
           charterFare:
             row.vehicleHint === "용차" || /용차/.test(row.logistics)
               ? row.charterFare != null

@@ -13,7 +13,7 @@ import {
 } from "@/lib/delivery-schedule-model";
 import { formatNumber, formatSheetDate } from "@/lib/format";
 import { matchProductLoading } from "@/lib/product-loading";
-import { extractNoteCharterFare } from "@/lib/schedule-note-fields";
+import { resolveCharterFare } from "@/lib/schedule-entry-extras";
 
 /** 공급계획 생성 건에 자주 비는 열 — 값이 없으면 화면에서 숨긴다. */
 const OPTIONAL_BLANK_HEADERS = new Set(["거래명세서", "FCL", "상세 Lot, 수량", "성적서"]);
@@ -35,7 +35,7 @@ function prepareDayRows(date: string, entries: DeliveryExportRow[]) {
           ...entry,
           productCode: entry.productCode || family?.erpNames[0] || family?.id || null,
           piecesPerBox: entry.piecesPerBox ?? family?.piecesPerBox ?? null,
-          charterFare: entry.charterFare ?? extractNoteCharterFare(entry.notes),
+          charterFare: resolveCharterFare(entry),
         };
       }),
   );

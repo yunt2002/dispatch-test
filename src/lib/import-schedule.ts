@@ -4,6 +4,7 @@ import { recommendForQuantity } from "@/lib/dispatch-group";
 import { prisma } from "@/lib/prisma";
 import { getDispatchSettings } from "@/lib/settings";
 import { randomUUID } from "node:crypto";
+import { extractNoteAddress } from "@/lib/excel-day-register";
 import { inferDefaultBoxLoadingMode } from "@/lib/schedule-box-loading";
 import { deleteScheduleEntryAppSettings } from "@/lib/schedule-entry-settings";
 import { excludePreservedImportRows, scheduleImportMatchSelect } from "@/lib/schedule-import-rows";
@@ -61,6 +62,7 @@ export async function replaceExcelSchedule(rows: NormalizedShipment[]): Promise<
       logistics: rec.recommended?.vehicleName || row.logistics || null,
       staff: row.staff || null,
       notes: row.notes || null,
+      deliveryAddress: extractNoteAddress(row.notes),
       boxLoadingMode: inferDefaultBoxLoadingMode({
         boxCount: row.boxCount,
         palletCount: row.palletCount === null ? null : rec.palletCount,

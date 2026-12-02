@@ -1,6 +1,9 @@
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
 import { formatSheetDate, parseJson } from "@/lib/format";
-import { extractNoteCharterFare, setNoteCharterFare } from "@/lib/schedule-note-fields";
+import {
+  deliveryRemarkText,
+  resolveCharterFare,
+} from "@/lib/schedule-entry-extras";
 
 export { formatSheetDate };
 
@@ -37,8 +40,10 @@ export type DeliveryExportRow = {
   boxCount?: number | null;
   piecesPerBox?: number | null;
   palletCount?: number | null;
-  /** 있으면 우선. 없으면 notes의 용차비 메모를 쓴다. */
+  /** ScheduleEntry.charterFare 컬럼 */
   charterFare?: number | null;
+  /** ScheduleEntry.deliveryAddress 컬럼 */
+  deliveryAddress?: string | null;
   logistics?: string | null;
   recommendedVehicleJson?: string | null;
   selectedVehicleJson?: string | null;
@@ -160,7 +165,7 @@ export function deliveryMergeSpanMap(rows: DeliveryExportRow[]): Partial<
       (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.staff ?? ""}`,
     ),
     용차비용: deliveryMergeRowSpans(rows, (row) => {
-      const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
+      const fare = resolveCharterFare(row);
       return fare == null ? "" : `${logisticsMergeKey(row)}|${Math.round(fare)}`;
     }),
   };
@@ -185,7 +190,7 @@ export function deliveryRowValues(
 ): Array<string | number | null> {
   const qty = opts?.qty ?? row.quantity ?? null;
   const perBox = opts?.perBox ?? row.piecesPerBox ?? null;
-  const fare = opts?.fare ?? row.charterFare ?? extractNoteCharterFare(row.notes);
+  const fare = opts?.fare ?? resolveCharterFare(row);
   return [
     formatSheetDate(row.deliveryDate),
     row.customerName || null,
@@ -202,8 +207,8 @@ export function deliveryRowValues(
     logisticsFromEntry(row) || null,
     row.staff || null,
     fare,
-    // 용차비용 열에 넣었으므로 비고의 용차비 줄은 빼서 중복 표기를 피한다.
-    setNoteCharterFare(row.notes, null),
+    // 용차비는 전용 열, 주소는 컬럼·남은 자유 메모만 비고에.
+    deliveryRemarkText(row),
     null,
   ];
 }

@@ -75,7 +75,8 @@ test("PLT/낱개 표기와 가로 그룹핑", () => {
       productName: "PURGE",
       boxCount: 50,
       palletCount: 1,
-      notes: "용차비: 500000\n용차업체: 금수레",
+      charterFare: 500000,
+      charterCompany: "금수레",
       selectedVehicleJson: JSON.stringify({
         vehicleName: "용차",
         vehicleTypeId: "external:charter",

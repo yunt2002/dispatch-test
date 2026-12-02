@@ -124,7 +124,7 @@ test("개정안 PLT·용차비용 헤더에서 PLT만 읽고 수량합계는 PLT
   assert.equal(rows[0]?.charterFare, 500000);
   assert.equal(
     notesWithExcelDayMeta({ address: "창원시 진해구 신항10로 12", charterFare: rows[0].charterFare }),
-    "주소: 창원시 진해구 신항10로 12",
+    null,
   );
 });
 
@@ -222,6 +222,10 @@ test("용차업체 메모를 붙이고 수정한다", () => {
   assert.equal(setNoteCharterCompany("용차업체: A", null), null);
   assert.equal(
     notesWithExcelDayMeta({ address: "서울", charterFare: 1000, charterCompany: "금수레" }),
-    "주소: 서울",
+    null,
+  );
+  assert.equal(
+    notesWithExcelDayMeta({ address: "서울", existingNotes: "긴급" }),
+    "긴급",
   );
 });

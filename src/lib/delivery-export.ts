@@ -10,7 +10,7 @@ import {
   sortDeliveryRows,
   type DeliveryExportRow,
 } from "@/lib/delivery-schedule-model";
-import { extractNoteCharterFare } from "@/lib/schedule-note-fields";
+import { resolveCharterFare } from "@/lib/schedule-entry-extras";
 
 export * from "@/lib/delivery-schedule-model";
 
@@ -114,7 +114,7 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     const r = index + 3;
     const qty = row.quantity ?? null;
     const perBox = row.piecesPerBox ?? null;
-    const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
+    const fare = resolveCharterFare(row);
     const values = deliveryRowValues(row, { qty, perBox, fare });
 
     values.forEach((value, colIndex) => {
@@ -160,7 +160,7 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
     (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.staff ?? ""}`,
   );
   mergeRuns(sheet, 3, sorted, FARE_COL + 1, (row) => {
-    const fare = row.charterFare ?? extractNoteCharterFare(row.notes);
+    const fare = resolveCharterFare(row);
     return fare == null ? "" : `${logisticsMergeKey(row)}|${Math.round(fare)}`;
   });
 }

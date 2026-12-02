@@ -1,11 +1,8 @@
 import ExcelJS from "exceljs";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
-import {
-  extractNoteCharterCompany,
-  extractNoteCharterFare,
-  logisticsVehicleHint,
-} from "@/lib/excel-day-register";
+import { logisticsVehicleHint } from "@/lib/excel-day-register";
 import { formatSheetDate, parseJson } from "@/lib/format";
+import { resolveCharterCompany, resolveCharterFare } from "@/lib/schedule-entry-extras";
 
 const FONT = { name: "Malgun Gothic", family: 3, charset: 129, size: 11 } as const;
 const THIN = { style: "thin" as const, color: { argb: "FF000000" } };
@@ -83,8 +80,8 @@ export function toTripScheduleRow(entry: TripScheduleEntry): TripScheduleRow {
     product: entry.productName?.trim() || "",
     boxes: entry.boxCount ?? null,
     pltLabel: formatPltOrLoose(entry),
-    fare: entry.charterFare ?? extractNoteCharterFare(entry.notes),
-    charterCompany: entry.charterCompany ?? extractNoteCharterCompany(entry.notes),
+    fare: resolveCharterFare(entry),
+    charterCompany: resolveCharterCompany(entry),
   };
 }
 
