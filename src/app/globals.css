@@ -1239,6 +1239,51 @@ a.dispatch-workflow-step:hover {
   font-weight: 750;
 }
 
+.dispatch-request-handoff {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--dispatch-line);
+  border-radius: 10px;
+  background: #f7f8f6;
+}
+
+.dispatch-request-handoff .dispatch-primary-button {
+  justify-self: start;
+}
+
+.dispatch-request-handoff p {
+  margin: 0;
+  color: #5c5852;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.dispatch-card-more {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.dispatch-card-more > summary {
+  cursor: pointer;
+  list-style: none;
+  color: #65635d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dispatch-card-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.dispatch-card-more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
 .dispatch-consolidate-badge {
   display: inline-block;
   margin-left: 6px;

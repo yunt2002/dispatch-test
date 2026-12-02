@@ -17,7 +17,7 @@ import type { ScheduleVehicleOption } from "@/components/schedule-entry-row";
 import { ScheduleSelectCheckbox } from "@/components/schedule-selection";
 import { ScheduleTransportFee } from "@/components/schedule-transport-fee";
 import { ScheduleBoxLoading } from "@/components/schedule-box-loading";
-import type { BoxLoadingMode } from "@/lib/schedule-box-loading";
+import { needsBoxLoadingReview, type BoxLoadingMode } from "@/lib/schedule-box-loading";
 import {
   DELIVERY_CUSTOMERS,
   resolveLocationFromCustomer,
@@ -102,6 +102,10 @@ export function ScheduleEntryCard({
   );
   const done = status === "DONE";
   const confirmed = status === "CONFIRMED";
+  const showBoxLoading =
+    qtyUnit === "box" &&
+    !done &&
+    needsBoxLoadingReview(quantity, boxPallets, boxLoadingMode);
   const changed = Boolean(
     selectedVehicleTypeId &&
       recommendedVehicleTypeId &&
@@ -316,8 +320,15 @@ export function ScheduleEntryCard({
         </details>
       ) : null}
 
-      {returnTo === "confirm" && selectedVehicleTypeId ? <ScheduleTransportFee id={id} date={date} vehicleId={selectedVehicleTypeId} value={transportFee} /> : null}
-      {qtyUnit === "box" && !done ? <ScheduleBoxLoading id={id} date={date} mode={boxLoadingMode} pallets={boxPallets} target={boxLoadingTarget} returnTo={returnTo} /> : null}
+      {returnTo === "confirm" && selectedVehicleTypeId ? (
+        <details className="dispatch-group-edit">
+          <summary>운송 금액{transportFee ? ` · ${transportFee}원` : " · 미입력"}</summary>
+          <ScheduleTransportFee id={id} date={date} vehicleId={selectedVehicleTypeId} value={transportFee} />
+        </details>
+      ) : null}
+      {showBoxLoading ? (
+        <ScheduleBoxLoading id={id} date={date} mode={boxLoadingMode} pallets={boxPallets} target={boxLoadingTarget} returnTo={returnTo} />
+      ) : null}
 
       <div className="dispatch-card-actions">
         {!done && (canMoveUp || canMoveDown) ? (
@@ -352,19 +363,6 @@ export function ScheduleEntryCard({
             </form>
           </div>
         ) : null}
-        {!done ? (
-          <button
-            className="dispatch-secondary-button dispatch-card-action"
-            onClick={() => {
-              setEditCustomer(customerName ?? "");
-              setEditLocation(locationName);
-              setEditing(true);
-            }}
-            type="button"
-          >
-            수정
-          </button>
-        ) : null}
         {done ? (
           <form action={reopenSchedule}>
             <input type="hidden" name="returnTo" value={returnTo} />
@@ -387,30 +385,48 @@ export function ScheduleEntryCard({
             <button className="dispatch-flow-button" type="submit">배차 확정</button>
           </form>
         ) : null}
-        {consolidateGroupId ? (
-          <form
-            action={splitConsolidateSchedules}
-            onSubmit={(event) => {
-              if (!confirm("이 합차 그룹을 해제할까요? 차량은 그대로 둡니다.")) {
-                event.preventDefault();
-              }
-            }}
-          >
-            <input type="hidden" name="date" value={date} />
-            <input type="hidden" name="returnTo" value={returnTo} />
-            <input type="hidden" name="groupId" value={consolidateGroupId} />
-            <button className="dispatch-secondary-button dispatch-card-action" type="submit">
-              합차 해제
-            </button>
-          </form>
+        {!done ? (
+          <details className="dispatch-card-more">
+            <summary>더보기</summary>
+            <div className="dispatch-card-more-actions">
+              <button
+                className="dispatch-secondary-button dispatch-card-action"
+                onClick={() => {
+                  setEditCustomer(customerName ?? "");
+                  setEditLocation(locationName);
+                  setEditing(true);
+                }}
+                type="button"
+              >
+                수정
+              </button>
+              {consolidateGroupId ? (
+                <form
+                  action={splitConsolidateSchedules}
+                  onSubmit={(event) => {
+                    if (!confirm("이 합차 그룹을 해제할까요? 차량은 그대로 둡니다.")) {
+                      event.preventDefault();
+                    }
+                  }}
+                >
+                  <input type="hidden" name="date" value={date} />
+                  <input type="hidden" name="returnTo" value={returnTo} />
+                  <input type="hidden" name="groupId" value={consolidateGroupId} />
+                  <button className="dispatch-secondary-button dispatch-card-action" type="submit">
+                    합차 해제
+                  </button>
+                </form>
+              ) : null}
+              <ConfirmSubmit
+                action={deleteSchedule}
+                buttonClassName="dispatch-delete-button dispatch-card-action"
+                extraFields={{ date, returnTo }}
+                id={id}
+                message="이 일정을 삭제할까요?"
+              />
+            </div>
+          </details>
         ) : null}
-        {!done ? <ConfirmSubmit
-          action={deleteSchedule}
-          buttonClassName="dispatch-delete-button dispatch-card-action"
-          extraFields={{ date, returnTo }}
-          id={id}
-          message="이 일정을 삭제할까요?"
-        /> : null}
       </div>
     </article>
   );

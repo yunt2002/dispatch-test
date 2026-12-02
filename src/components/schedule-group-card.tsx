@@ -10,7 +10,7 @@ import { ScheduleSelectCheckbox } from "@/components/schedule-selection";
 import type { ScheduleVehicleOption } from "@/components/schedule-entry-row";
 import { ScheduleTransportFee } from "@/components/schedule-transport-fee";
 import { ScheduleBoxLoading } from "@/components/schedule-box-loading";
-import type { BoxLoadingMode } from "@/lib/schedule-box-loading";
+import { needsBoxLoadingReview, type BoxLoadingMode } from "@/lib/schedule-box-loading";
 
 export type GroupCardItem = {
   id: string; locationName: string; customerName: string | null; productName: string | null;
@@ -34,6 +34,9 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
   const actionLabel = done ? "완료 취소" : status === "CONFIRMED" ? "완료 처리" : "배차 확정";
   const locations = [...new Set(items.map((item) => item.locationName))];
   const customers = [...new Set(items.map((item) => item.customerName || "거래처 미입력"))];
+  const boxReviewItems = items.filter(
+    (item) => item.qtyUnit === "box" && !done && needsBoxLoadingReview(item.quantity, item.boxPallets, item.boxLoadingMode),
+  );
   return (
     <article className={`dispatch-job${done ? " dispatch-job-done" : ""}`}>
       <div className="dispatch-job-top">
@@ -73,19 +76,42 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
         )}{vehicleCount > 1 ? <span>{vehicleCount}대 필요 · 배차 확인</span> : null}</div>
       </div>
       {warnings.length ? <details className="dispatch-warning"><summary>확인 사항 {warnings.length}개</summary><ul>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details> : null}
-      {returnTo === "confirm" && items.some((item) => item.vehicleId) ? <details className="dispatch-group-edit"><summary>품목별 운송 금액</summary><p>운임을 한 번에 청구받은 묶음은 한 품목에만 금액을 입력하세요.</p>{items.map((item) => item.vehicleId ? <ScheduleTransportFee key={item.id} id={item.id} date={date} vehicleId={item.vehicleId} productName={item.productName} value={item.transportFee} /> : null)}</details> : null}
-      {!done && items.some((item) => item.qtyUnit === "box") ? <details className="dispatch-group-edit"><summary>품목별 박스 적재</summary>{items.filter((item) => item.qtyUnit === "box").map((item) => <div className="dispatch-group-box-item" key={item.id}><span>{item.productName || "품명 미입력"}</span><ScheduleBoxLoading id={item.id} date={date} mode={item.boxLoadingMode} pallets={item.boxPallets} target={item.boxLoadingTarget} returnTo={returnTo} /></div>)}</details> : null}
-      {!done ? <details className="dispatch-group-edit"><summary>품목별 수정</summary>
-        {items.map((item) => <form action={updateSchedule} key={item.id} className="dispatch-group-edit-form">
-          <input type="hidden" name="returnTo" value={returnTo} />
-          <input type="hidden" name="id" value={item.id} /><input type="hidden" name="date" value={date} />
-          <label>거래처<input className="dispatch-input" name="customerName" defaultValue={item.customerName ?? ""} /></label>
-          <label>지역<input className="dispatch-input" name="locationName" defaultValue={item.locationName} required /></label>
-          <label>품명<input className="dispatch-input" name="productName" defaultValue={item.productName ?? ""} /></label>
-          <label>수량<div className="dispatch-quantity-row"><input className="dispatch-input" name="quantity" defaultValue={item.quantity} inputMode="decimal" required /><select className="dispatch-select" name="qtyUnit" defaultValue={item.qtyUnit}><option value="box">박스</option><option value="plt">PLT</option></select></div></label>
-          <button className="dispatch-secondary-button dispatch-card-action" type="submit">이 품목 저장</button>
-        </form>)}
-      </details> : null}
+      {returnTo === "confirm" && items.some((item) => item.vehicleId) ? (
+        <details className="dispatch-group-edit">
+          <summary>품목별 운송 금액</summary>
+          <p>운임을 한 번에 청구받은 합차는 한 품목에만 금액을 입력하세요.</p>
+          {items.map((item) =>
+            item.vehicleId ? (
+              <ScheduleTransportFee
+                key={item.id}
+                id={item.id}
+                date={date}
+                vehicleId={item.vehicleId}
+                productName={item.productName}
+                value={item.transportFee}
+              />
+            ) : null,
+          )}
+        </details>
+      ) : null}
+      {boxReviewItems.length ? (
+        <details className="dispatch-group-edit" open>
+          <summary>품목별 박스 적재 · 확인 {boxReviewItems.length}건</summary>
+          {boxReviewItems.map((item) => (
+            <div className="dispatch-group-box-item" key={item.id}>
+              <span>{item.productName || "품명 미입력"}</span>
+              <ScheduleBoxLoading
+                id={item.id}
+                date={date}
+                mode={item.boxLoadingMode}
+                pallets={item.boxPallets}
+                target={item.boxLoadingTarget}
+                returnTo={returnTo}
+              />
+            </div>
+          ))}
+        </details>
+      ) : null}
       <div className="dispatch-card-actions">
         {!done && (canMoveUp || canMoveDown) ? (
           <div className="dispatch-order-actions">
@@ -94,14 +120,14 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
               <input type="hidden" name="id" value={first.id} />
               <input type="hidden" name="date" value={date} />
               <input type="hidden" name="direction" value="up" />
-              <button aria-label="묶음 방문 순서 위로" className="dispatch-secondary-button dispatch-card-action" disabled={!canMoveUp} type="submit">↑</button>
+              <button aria-label="합차 방문 순서 위로" className="dispatch-secondary-button dispatch-card-action" disabled={!canMoveUp} type="submit">↑</button>
             </form>
             <form action={moveScheduleVisitOrder}>
               <input type="hidden" name="returnTo" value={returnTo} />
               <input type="hidden" name="id" value={first.id} />
               <input type="hidden" name="date" value={date} />
               <input type="hidden" name="direction" value="down" />
-              <button aria-label="묶음 방문 순서 아래로" className="dispatch-secondary-button dispatch-card-action" disabled={!canMoveDown} type="submit">↓</button>
+              <button aria-label="합차 방문 순서 아래로" className="dispatch-secondary-button dispatch-card-action" disabled={!canMoveDown} type="submit">↓</button>
             </form>
           </div>
         ) : null}
@@ -110,12 +136,43 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
           <input type="hidden" name="id" value={first.id} /><input type="hidden" name="date" value={date} /><input type="hidden" name="operation" value={operation} />
           <button className="dispatch-flow-button dispatch-card-action" type="submit">{actionLabel} · {items.length}건</button>
         </form> : null}
-        {!done ? <form action={splitConsolidateSchedules} onSubmit={(event) => { if (!confirm("이 합차 그룹을 해제할까요? 차량은 그대로 둡니다.")) event.preventDefault(); }}>
-          <input type="hidden" name="date" value={date} /><input type="hidden" name="groupId" value={groupId} />
-          <input type="hidden" name="returnTo" value={returnTo} />
-          <button className="dispatch-secondary-button dispatch-card-action" type="submit">합차 해제</button>
-        </form> : null}
-        {!done ? <ConfirmSubmit action={deleteScheduleGroup} buttonClassName="dispatch-delete-button dispatch-card-action" extraFields={{ date, returnTo }} id={first.id} message={`이 합차의 신청·확정 일정 ${items.length}건을 삭제할까요?`} /> : null}
+        {!done ? (
+          <details className="dispatch-card-more">
+            <summary>더보기</summary>
+            <div className="dispatch-card-more-actions">
+              <details className="dispatch-group-edit">
+                <summary>품목별 수정</summary>
+                {items.map((item) => (
+                  <form action={updateSchedule} key={item.id} className="dispatch-group-edit-form">
+                    <input type="hidden" name="returnTo" value={returnTo} />
+                    <input type="hidden" name="id" value={item.id} />
+                    <input type="hidden" name="date" value={date} />
+                    <label>거래처<input className="dispatch-input" name="customerName" defaultValue={item.customerName ?? ""} /></label>
+                    <label>지역<input className="dispatch-input" name="locationName" defaultValue={item.locationName} required /></label>
+                    <label>품명<input className="dispatch-input" name="productName" defaultValue={item.productName ?? ""} /></label>
+                    <label>
+                      수량
+                      <div className="dispatch-quantity-row">
+                        <input className="dispatch-input" name="quantity" defaultValue={item.quantity} inputMode="decimal" required />
+                        <select className="dispatch-select" name="qtyUnit" defaultValue={item.qtyUnit}>
+                          <option value="box">박스</option>
+                          <option value="plt">PLT</option>
+                        </select>
+                      </div>
+                    </label>
+                    <button className="dispatch-secondary-button dispatch-card-action" type="submit">이 품목 저장</button>
+                  </form>
+                ))}
+              </details>
+              <form action={splitConsolidateSchedules} onSubmit={(event) => { if (!confirm("이 합차 그룹을 해제할까요? 차량은 그대로 둡니다.")) event.preventDefault(); }}>
+                <input type="hidden" name="date" value={date} /><input type="hidden" name="groupId" value={groupId} />
+                <input type="hidden" name="returnTo" value={returnTo} />
+                <button className="dispatch-secondary-button dispatch-card-action" type="submit">합차 해제</button>
+              </form>
+              <ConfirmSubmit action={deleteScheduleGroup} buttonClassName="dispatch-delete-button dispatch-card-action" extraFields={{ date, returnTo }} id={first.id} message={`이 합차의 신청·확정 일정 ${items.length}건을 삭제할까요?`} />
+            </div>
+          </details>
+        ) : null}
       </div>
     </article>
   );

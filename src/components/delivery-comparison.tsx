@@ -156,6 +156,7 @@ export function DeliveryComparison({ initialDate }: { initialDate: string }) {
   const [result, setResult] = useState<SimulationResult | null>(null); const [error, setError] = useState(""); const [loading, setLoading] = useState(false);
   const [applyBusy, setApplyBusy] = useState(false);
   const [applyMessage, setApplyMessage] = useState("");
+  const [boardHref, setBoardHref] = useState("/");
   const [lastAction, setLastAction] = useState("");
   const [historyReview, setHistoryReview] = useState<HistoryReview>("확인 필요");
   const [historyMemo, setHistoryMemo] = useState("");
@@ -353,7 +354,23 @@ export function DeliveryComparison({ initialDate }: { initialDate: string }) {
         },
         allowOverLimit: over,
       });
-      setApplyMessage("error" in outcome ? outcome.error : outcome.ok);
+      if ("error" in outcome) {
+        setApplyMessage(outcome.error);
+        return;
+      }
+      setApplyMessage(outcome.ok);
+      const query = new URLSearchParams({
+        date,
+        section: "board",
+        ok: outcome.ok,
+      });
+      const noticeParts = [
+        outcome.unmatchedAssignments ? `AI ${outcome.unmatchedAssignments}건 미매칭` : null,
+        outcome.unmatchedEntries ? `일정 ${outcome.unmatchedEntries}건 미반영` : null,
+        outcome.skippedStatus ? `확정·완료·취소 ${outcome.skippedStatus}건 유지` : null,
+      ].filter(Boolean);
+      if (noticeParts.length) query.set("notice", noticeParts.join(" · "));
+      setBoardHref(`/?${query.toString()}`);
     } catch (err) {
       setApplyMessage(err instanceof Error ? err.message : "배차 신청 등록에 실패했습니다.");
     } finally {
@@ -618,11 +635,19 @@ export function DeliveryComparison({ initialDate }: { initialDate: string }) {
           >
             {applyBusy ? "등록 중…" : "AI안을 배차 신청에 등록"}
           </button>
-          <Link href="/" className="dispatch-secondary-button">배차 관리로</Link>
+          <Link href={boardHref} className="dispatch-secondary-button">
+            {boardHref === "/" ? "배차 관리로" : "배차 관리에서 확인"}
+          </Link>
         </div>
         {packingDirty ? <p className="dispatch-route-note-warn">적재 설정을 다시 반영한 뒤 등록하세요.</p> : null}
         {planHasOverLimit(result.proposed) ? <p className="dispatch-route-note-warn">적재 한도 초과안입니다. 등록 시 한 번 더 확인합니다.</p> : null}
         {applyMessage ? <p role="status">{applyMessage}</p> : null}
+        {boardHref !== "/" ? (
+          <p className="comparison-note">
+            반영 결과를 홈 배차 관리에서 바로 보려면{" "}
+            <Link href={boardHref}>여기</Link>를 누르세요.
+          </p>
+        ) : null}
       </section>
       <section className="simulation-run-info" aria-label="분석 기록 저장"><h3>분석 결과 저장</h3><p className="comparison-note">현재 분석과 용차·택배 조정값을 별도 기록으로 저장합니다. 같은 날짜도 여러 번 저장할 수 있습니다.</p><div className="comparison-controls"><label>검토 상태 <select value={historyReview} onChange={(event) => setHistoryReview(event.target.value as HistoryReview)}><option>확인 필요</option><option>검토 완료</option><option>실행 곤란</option></select></label><label>검토 메모 <input type="text" maxLength={2000} value={historyMemo} onChange={(event) => setHistoryMemo(event.target.value)} placeholder="확인한 사항이나 미확인 사항" /></label><button type="button" className="dispatch-secondary-button" disabled={historySaving || loading || packingDirty} onClick={() => void saveHistory()}>{historySaving ? "저장 중…" : "분석 결과 저장"}</button><a href="/simulation/history" className="dispatch-secondary-button">분석 기록 보기</a></div>{packingDirty ? <p className="dispatch-route-note-warn">변경한 적재 설정을 적용한 뒤 저장하세요.</p> : null}{historyMessage ? <p role="status">{historyMessage}</p> : null}</section>
       <details className="simulation-details"><summary><span className="simulation-closed-label">분석 리포트 보기</span><span className="simulation-open-label">분석 리포트 접기</span></summary>

@@ -346,6 +346,8 @@ export default async function HomePage({
             <button type="submit" className="dispatch-secondary-button">실패한 후처리 다시 실행</button>
           </form>
         </Alert>
+      ) : params.notice ? (
+        <Alert variant="warn" title="확인">{params.notice}</Alert>
       ) : null}
 
       <div className="dispatch-control-row">
@@ -560,8 +562,8 @@ export default async function HomePage({
               <div>
                 <h2>신청 확인 · 합차</h2>
                 <p>
-                  같은 차량·가까운 납품을 선택해 합차하세요. 배차 확정은{" "}
-                  <a href={boardHref}>확정·완료</a> 탭에서 합니다.
+                  같은 차량·가까운 납품을 선택해 합차하세요. 합차가 끝나면 아래 버튼으로
+                  확정·완료 탭에서 배차 확정하세요.
                 </p>
               </div>
               <b>{reviewEntries.length}</b>
@@ -582,6 +584,14 @@ export default async function HomePage({
             ) : (
               <p className="dispatch-column-empty">확인할 신청이 없습니다. 납품을 등록하면 여기에 나타납니다.</p>
             )}
+            {reviewEntries.length ? (
+              <div className="dispatch-request-handoff">
+                <a className="dispatch-primary-button" href={`${boardHref}#review-consolidate`}>
+                  확정·완료에서 신청 {reviewEntries.length}건 확정하기
+                </a>
+                <p>차량·합차를 확인한 뒤 확정 탭 왼쪽 「신청」 칸에서 배차 확정합니다.</p>
+              </div>
+            ) : null}
           </section>
         </>
       ) : (
