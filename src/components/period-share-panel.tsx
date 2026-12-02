@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toPng } from "html-to-image";
 import { weekRangeMonSun } from "@/lib/calendar-date";
-import { periodMailRangeLabel } from "@/lib/period-mail-body";
+import { formatMailSheetDate, periodMailRangeLabel } from "@/lib/period-mail-body";
 import type { DeliveryExportRow } from "@/lib/delivery-schedule-model";
 import { PeriodMailTable } from "@/components/period-mail-table";
 
@@ -17,23 +17,55 @@ type Transport = {
 };
 type Settings = { recipients: string[]; defaultSubjectPrefix: string };
 
+/** 브라우저 canvas 한도(~16k)를 넘지 않도록 비율을 낮춘다. */
+const MAX_CAPTURE_PIXELS = 14_000;
+
 function weekRangeAround(date: string): { start: string; end: string } {
   return weekRangeMonSun(date);
 }
 
-async function captureTablePng(node: HTMLElement): Promise<string> {
-  // 레이아웃이 잡힌 뒤 캡처 (폰트·병합 셀)
-  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  return toPng(node, {
-    cacheBust: true,
-    pixelRatio: 2,
-    backgroundColor: "#ffffff",
-    // 화면 밖 캡처 호스트도 그리도록
-    filter: (element) => {
-      if (!(element instanceof HTMLElement)) return true;
-      return element.dataset.periodMailSkip !== "1";
-    },
-  });
+function waitFrame() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+async function captureElementPng(source: HTMLElement): Promise<string> {
+  // 화면 밖 fixed 노드는 높이 측정이 잘려 일자별 클론을 body에 붙여 전체 캡처한다.
+  const clone = source.cloneNode(true) as HTMLElement;
+  clone.style.position = "fixed";
+  clone.style.left = "0";
+  clone.style.top = "0";
+  clone.style.zIndex = "-1";
+  clone.style.opacity = "1";
+  clone.style.pointerEvents = "none";
+  clone.style.transform = "translate(-12000px, 0)";
+  clone.style.background = "#ffffff";
+  document.body.appendChild(clone);
+  try {
+    await waitFrame();
+    await waitFrame();
+    const width = Math.max(clone.scrollWidth, clone.offsetWidth, 1);
+    const height = Math.max(clone.scrollHeight, clone.offsetHeight, 1);
+    const longest = Math.max(width, height);
+    const pixelRatio = longest * 2 > MAX_CAPTURE_PIXELS
+      ? Math.max(1, MAX_CAPTURE_PIXELS / longest)
+      : 2;
+    return await toPng(clone, {
+      cacheBust: true,
+      pixelRatio,
+      backgroundColor: "#ffffff",
+      width,
+      height,
+      style: {
+        transform: "none",
+        left: "0",
+        top: "0",
+        position: "static",
+        opacity: "1",
+      },
+    });
+  } finally {
+    clone.remove();
+  }
 }
 
 export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
@@ -53,7 +85,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
   const [entriesLoading, setEntriesLoading] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const captureRef = useRef<HTMLDivElement>(null);
+  const captureHostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const next = weekRangeAround(boardDate);
@@ -120,6 +152,16 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
 
   const downloadHref = `/api/schedule/export?from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}`;
   const rangeLabel = useMemo(() => periodMailRangeLabel(start, end), [start, end]);
+  const datesWithEntries = useMemo(
+    () => [...new Set(entries.map((entry) => entry.deliveryDate).filter(Boolean))].sort(),
+    [entries],
+  );
+  const previewMeta = useMemo(() => {
+    if (entriesLoading) return "일정표 불러오는 중…";
+    if (!entries.length) return `메일 사진 미리보기 · 0건 (선택 기간 ${rangeLabel}에 등록된 일정이 없습니다)`;
+    const dateLabel = datesWithEntries.map((date) => formatMailSheetDate(date)).join(", ");
+    return `메일 사진 미리보기 · ${entries.length}건 · 일정 있는 날 ${datesWithEntries.length}일 (${dateLabel})`;
+  }, [entriesLoading, entries.length, datesWithEntries, rangeLabel]);
 
   function closeHref() {
     const params = new URLSearchParams(searchParams.toString());
@@ -133,19 +175,26 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
     setBusy(true);
     setMessage(null);
     try {
-      const node = captureRef.current;
-      if (!node) {
-        setMessage({ tone: "error", text: "일정표 미리보기를 준비하지 못했습니다." });
-        return;
-      }
       if (entriesLoading) {
         setMessage({ tone: "error", text: "일정표를 불러오는 중입니다. 잠시 후 다시 시도하세요." });
         return;
       }
+      const host = captureHostRef.current;
+      if (!host) {
+        setMessage({ tone: "error", text: "일정표 미리보기를 준비하지 못했습니다." });
+        return;
+      }
+      const nodes = [...host.querySelectorAll<HTMLElement>("[data-period-mail-capture='1']")];
+      if (!nodes.length) {
+        setMessage({ tone: "error", text: "보낼 일정표가 없습니다. 기간에 등록된 납품이 있는지 확인하세요." });
+        return;
+      }
 
-      let imageBase64: string;
+      const imageBase64List: string[] = [];
       try {
-        imageBase64 = await captureTablePng(node);
+        for (const node of nodes) {
+          imageBase64List.push(await captureElementPng(node));
+        }
       } catch (error) {
         setMessage({
           tone: "error",
@@ -164,7 +213,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           subject: subject.trim() || undefined,
           note,
           saveRecipients,
-          imageBase64,
+          imageBase64List,
         }),
       });
       const data = (await res.json()) as {
@@ -173,6 +222,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         from?: string | null;
         to?: string[];
         filename?: string;
+        imageCount?: number;
       };
       if (!res.ok) {
         setMessage({ tone: "error", text: data.error || "메일 발송에 실패했습니다." });
@@ -180,7 +230,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
       }
       setMessage({
         tone: "ok",
-        text: `${data.count ?? 0}건 · 표 사진(${data.filename ?? "PNG"})을 ${data.from ? `${data.from} → ` : ""}${(data.to ?? []).join(", ")} 로 보냈습니다.`,
+        text: `${data.count ?? 0}건 · 표 사진 ${data.imageCount ?? imageBase64List.length}장을 ${data.from ? `${data.from} → ` : ""}${(data.to ?? []).join(", ")} 로 보냈습니다.`,
       });
     } catch (error) {
       setMessage({
@@ -201,7 +251,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           <div>
             <h2>기간 공유 · 메일</h2>
             <p className="period-share-lead">
-              선택한 기간 납품표를 <strong>사진</strong>으로 메일 본문에 넣습니다. 엑셀 파일은 메일에 붙지 않으며, 필요하면 아래「기간 엑셀 받기」로 따로 받으세요. 기본 기간은 이번 주(월~일)입니다.
+              선택한 기간 납품표를 <strong>일자별 사진</strong>으로 메일 본문에 넣습니다. 엑셀은 메일에 붙지 않으며「기간 엑셀 받기」로 따로 받을 수 있습니다. 기본 기간은 이번 주(월~일)입니다.
             </p>
           </div>
           <Link
@@ -277,17 +327,28 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
               : transport.message}
           </p>
         ) : null}
-        <div className="period-share-preview-meta">
-          {entriesLoading
-            ? "일정표 불러오는 중…"
-            : `메일 사진 미리보기 · ${entries.length}건`}
-        </div>
+        <div className="period-share-preview-meta">{previewMeta}</div>
         <div className="period-share-preview-scroll" aria-label="메일용 일정표 미리보기">
-          <PeriodMailTable entries={entries} rangeLabel={rangeLabel} />
+          {datesWithEntries.length ? (
+            datesWithEntries.map((date) => (
+              <PeriodMailTable
+                key={date}
+                entries={entries.filter((entry) => entry.deliveryDate === date)}
+                rangeLabel={formatMailSheetDate(date)}
+              />
+            ))
+          ) : (
+            <PeriodMailTable entries={[]} rangeLabel={rangeLabel} />
+          )}
         </div>
-        {/* 스크롤 미리보기와 별도로 전체 표를 캡처한다 */}
-        <div className="period-mail-capture-host" aria-hidden="true">
-          <PeriodMailTable ref={captureRef} entries={entries} rangeLabel={rangeLabel} />
+        <div className="period-mail-capture-host" aria-hidden="true" ref={captureHostRef}>
+          {datesWithEntries.map((date) => (
+            <PeriodMailTable
+              key={`capture-${date}`}
+              entries={entries.filter((entry) => entry.deliveryDate === date)}
+              rangeLabel={formatMailSheetDate(date)}
+            />
+          ))}
         </div>
         <div className="period-share-actions">
           <a className="dispatch-secondary-button" href={downloadHref}>
@@ -296,7 +357,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           <button
             type="button"
             className="dispatch-primary-button"
-            disabled={busy || entriesLoading || !transport?.ready}
+            disabled={busy || entriesLoading || !transport?.ready || !datesWithEntries.length}
             onClick={() => void sendMail()}
           >
             {busy ? "보내는 중…" : "메일로 보내기"}

@@ -42,6 +42,17 @@ describe("period mail body", () => {
     assert.match(html, new RegExp(`src="cid:${PERIOD_MAIL_IMAGE_CID}"`));
     assert.doesNotMatch(html, /<확인>/);
   });
+
+  it("embeds multiple day images with numbered cids", () => {
+    const html = buildPeriodMailHtml("2026-11-30", "2026-12-06", undefined, [
+      PERIOD_MAIL_IMAGE_CID,
+      `${PERIOD_MAIL_IMAGE_CID}-2`,
+      `${PERIOD_MAIL_IMAGE_CID}-3`,
+    ]);
+    assert.match(html, new RegExp(`cid:${PERIOD_MAIL_IMAGE_CID}"`));
+    assert.match(html, new RegExp(`cid:${PERIOD_MAIL_IMAGE_CID}-2"`));
+    assert.match(html, new RegExp(`cid:${PERIOD_MAIL_IMAGE_CID}-3"`));
+  });
 });
 
 describe("period mail png", () => {

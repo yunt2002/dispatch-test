@@ -44,21 +44,31 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** 문구 + 인라인 일정표 이미지 HTML */
+export function periodMailImageContentId(index: number): string {
+  if (index <= 0) return PERIOD_MAIL_IMAGE_CID;
+  return `${PERIOD_MAIL_IMAGE_CID}-${index + 1}`;
+}
+
+/** 문구 + 인라인 일정표 이미지(들) HTML — 긴 기간은 일자별 여러 장 */
 export function buildPeriodMailHtml(
   start: string,
   end: string,
   note?: string,
-  contentId: string = PERIOD_MAIL_IMAGE_CID,
+  contentIds: string[] | string = PERIOD_MAIL_IMAGE_CID,
 ): string {
   const text = buildPeriodMailBody(start, end, note);
   const blocks = text.split("\n").map((line) => {
     if (!line) return "<div style=\"height:8px;line-height:8px;\">&nbsp;</div>";
     return `<p style="margin:0 0 6px;font-size:14px;line-height:1.5;color:#111;">${escapeHtml(line)}</p>`;
   });
-  const safeCid = contentId.replace(/[^a-zA-Z0-9._-]/g, "") || PERIOD_MAIL_IMAGE_CID;
-  blocks.push(
-    `<p style="margin:12px 0 0;"><img src="cid:${safeCid}" alt="납품 일정표" style="max-width:100%;height:auto;border:0;display:block;" /></p>`,
-  );
+  const ids = (Array.isArray(contentIds) ? contentIds : [contentIds])
+    .map((id) => id.replace(/[^a-zA-Z0-9._-]/g, ""))
+    .filter(Boolean);
+  const safeIds = ids.length ? ids : [PERIOD_MAIL_IMAGE_CID];
+  for (const [index, safeCid] of safeIds.entries()) {
+    blocks.push(
+      `<p style="margin:${index === 0 ? 12 : 8}px 0 0;"><img src="cid:${safeCid}" alt="납품 일정표 ${index + 1}" style="max-width:100%;height:auto;border:0;display:block;" /></p>`,
+    );
+  }
   return blocks.join("");
 }

@@ -102,14 +102,18 @@ export function mailTransportStatus(): MailTransportStatus {
   };
 }
 
+export type PeriodMailImageAttachment = {
+  filename: string;
+  buffer: Buffer;
+  contentId: string;
+};
+
 export type SendPeriodMailInput = {
   to: string[];
   subject: string;
   text: string;
   html: string;
-  imageFilename: string;
-  imageBuffer: Buffer;
-  contentId?: string;
+  images: PeriodMailImageAttachment[];
 };
 
 export type SendPeriodMailResult = {
@@ -128,10 +132,23 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
     return { ok: false, error: status.message };
   }
   if (!input.to.length) return { ok: false, error: "수신 메일 주소가 없습니다." };
-  if (!input.imageBuffer.length) return { ok: false, error: "일정표 이미지가 없습니다." };
+  if (!input.images.length) return { ok: false, error: "일정표 이미지가 없습니다." };
+  if (input.images.some((image) => !image.buffer.length)) {
+    return { ok: false, error: "일정표 이미지가 비어 있습니다." };
+  }
 
-  const contentId = (input.contentId || PERIOD_MAIL_IMAGE_CID).replace(/[^a-zA-Z0-9._-]/g, "") || PERIOD_MAIL_IMAGE_CID;
-  const filename = input.imageFilename.trim() || "납품일정표.png";
+  const attachments = input.images.map((image, index) => {
+    const contentId =
+      (image.contentId || (index === 0 ? PERIOD_MAIL_IMAGE_CID : `${PERIOD_MAIL_IMAGE_CID}-${index + 1}`)).replace(
+        /[^a-zA-Z0-9._-]/g,
+        "",
+      ) || PERIOD_MAIL_IMAGE_CID;
+    return {
+      filename: image.filename.trim() || `납품일정표-${index + 1}.png`,
+      buffer: image.buffer,
+      contentId,
+    };
+  });
 
   if (status.provider === "resend") {
     const response = await fetch("https://api.resend.com/emails", {
@@ -146,14 +163,12 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
         subject: input.subject,
         text: input.text,
         html: input.html,
-        attachments: [
-          {
-            filename,
-            content: input.imageBuffer.toString("base64"),
-            content_id: contentId,
-            content_type: "image/png",
-          },
-        ],
+        attachments: attachments.map((image) => ({
+          filename: image.filename,
+          content: image.buffer.toString("base64"),
+          content_id: image.contentId,
+          content_type: "image/png",
+        })),
       }),
     });
     if (!response.ok) {
@@ -182,15 +197,13 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
       subject: input.subject,
       text: input.text,
       html: input.html,
-      attachments: [
-        {
-          filename,
-          content: input.imageBuffer,
-          contentType: "image/png",
-          cid: contentId,
-          contentDisposition: "inline",
-        },
-      ],
+      attachments: attachments.map((image) => ({
+        filename: image.filename,
+        content: image.buffer,
+        contentType: "image/png",
+        cid: image.contentId,
+        contentDisposition: "inline" as const,
+      })),
     });
     return { ok: true, provider: "smtp", id: typeof info.messageId === "string" ? info.messageId : undefined };
   } catch (error) {

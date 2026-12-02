@@ -3,7 +3,7 @@ import { dateRangeLabel, isIsoDate } from "@/lib/delivery-export";
 import {
   buildPeriodMailBody,
   buildPeriodMailHtml,
-  PERIOD_MAIL_IMAGE_CID,
+  periodMailImageContentId,
 } from "@/lib/period-mail-body";
 import { parsePeriodMailPngBase64 } from "@/lib/period-mail-image";
 import {
@@ -17,6 +17,8 @@ import {
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
+
+const MAX_MAIL_IMAGES = 21;
 
 function mapEntry(entry: {
   id: string;
@@ -56,6 +58,19 @@ function mapEntry(entry: {
     notes: entry.notes,
     status: entry.status,
   };
+}
+
+function collectImagePayloads(body: {
+  imageBase64?: string;
+  imageBase64List?: unknown;
+}): string[] {
+  if (Array.isArray(body.imageBase64List)) {
+    return body.imageBase64List.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  }
+  if (typeof body.imageBase64 === "string" && body.imageBase64.trim()) {
+    return [body.imageBase64];
+  }
+  return [];
 }
 
 export async function GET(request: NextRequest) {
@@ -102,25 +117,43 @@ export async function POST(request: NextRequest) {
     subject?: string;
     note?: string;
     saveRecipients?: boolean;
-    /** data:image/png;base64,... 또는 raw base64 */
+    /** data:image/png;base64,... 또는 raw base64 (단일) */
     imageBase64?: string;
+    /** 일자별로 나눈 PNG 목록 */
+    imageBase64List?: string[];
   } | null;
 
-  const startRaw = (body?.start ?? body?.from)?.trim() ?? "";
-  const endRaw = (body?.end ?? body?.to)?.trim() ?? "";
+  if (!body) {
+    return Response.json({ error: "요청 본문이 없습니다." }, { status: 400 });
+  }
+
+  const startRaw = (body.start ?? body.from)?.trim() ?? "";
+  const endRaw = (body.end ?? body.to)?.trim() ?? "";
   if (!isIsoDate(startRaw) || !isIsoDate(endRaw)) {
     return Response.json({ error: "기간(start·end)을 YYYY-MM-DD로 입력하세요." }, { status: 400 });
   }
   const start = startRaw <= endRaw ? startRaw : endRaw;
   const end = startRaw <= endRaw ? endRaw : startRaw;
 
-  const parsedImage = parsePeriodMailPngBase64(body?.imageBase64 ?? "");
-  if (!parsedImage.ok) {
-    return Response.json({ error: parsedImage.error }, { status: 400 });
+  const rawImages = collectImagePayloads(body);
+  if (!rawImages.length) {
+    return Response.json({ error: "일정표 이미지가 없습니다. 다시 보내 주세요." }, { status: 400 });
+  }
+  if (rawImages.length > MAX_MAIL_IMAGES) {
+    return Response.json({ error: `일정표 사진은 최대 ${MAX_MAIL_IMAGES}장까지 보낼 수 있습니다.` }, { status: 400 });
+  }
+
+  const parsedImages = [];
+  for (const [index, raw] of rawImages.entries()) {
+    const parsed = parsePeriodMailPngBase64(raw);
+    if (!parsed.ok) {
+      return Response.json({ error: `${index + 1}번째 사진: ${parsed.error}` }, { status: 400 });
+    }
+    parsedImages.push(parsed);
   }
 
   const saved = await readPeriodMailSettings();
-  const requested = body?.recipients != null
+  const requested = body.recipients != null
     ? parseRecipientList(body.recipients)
     : saved.recipients;
   const { emails, invalid } = normalizeRecipients(requested);
@@ -131,7 +164,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "수신 메일 주소를 한 개 이상 입력하세요." }, { status: 400 });
   }
 
-  if (body?.saveRecipients) {
+  if (body.saveRecipients) {
     await writePeriodMailSettings({
       recipients: emails,
       defaultSubjectPrefix: saved.defaultSubjectPrefix,
@@ -146,21 +179,28 @@ export async function POST(request: NextRequest) {
   });
 
   const range = dateRangeLabel(start, end);
-  const filename = `납품예상 일정표 ${range.replace(/[\\/:*?"<>|]/g, "-")}.png`;
-  const subjectBase = (body?.subject?.trim() || saved.defaultSubjectPrefix).slice(0, 160);
+  const subjectBase = (body.subject?.trim() || saved.defaultSubjectPrefix).slice(0, 160);
   const subject = (subjectBase.includes(range) ? subjectBase : `${subjectBase} ${range}`).slice(0, 180);
-  const note = (body?.note ?? "").trim().slice(0, 2000);
+  const note = (body.note ?? "").trim().slice(0, 2000);
   const text = buildPeriodMailBody(start, end, note || undefined);
-  const html = buildPeriodMailHtml(start, end, note || undefined, PERIOD_MAIL_IMAGE_CID);
+  const contentIds = parsedImages.map((_, index) => periodMailImageContentId(index));
+  const html = buildPeriodMailHtml(start, end, note || undefined, contentIds);
+
+  const images = parsedImages.map((parsed, index) => ({
+    filename:
+      parsedImages.length === 1
+        ? `납품예상 일정표 ${range.replace(/[\\/:*?"<>|]/g, "-")}.png`
+        : `납품예상 일정표 ${range.replace(/[\\/:*?"<>|]/g, "-")}-${index + 1}.png`,
+    buffer: parsed.buffer,
+    contentId: contentIds[index]!,
+  }));
 
   const result = await sendPeriodMail({
     to: emails,
     subject,
     text,
     html,
-    imageFilename: filename,
-    imageBuffer: parsedImage.buffer,
-    contentId: PERIOD_MAIL_IMAGE_CID,
+    images,
   });
 
   if (!result.ok) {
@@ -180,7 +220,8 @@ export async function POST(request: NextRequest) {
         provider: result.provider,
         id: result.id ?? null,
         subject,
-        imageBytes: parsedImage.byteLength,
+        imageCount: images.length,
+        imageBytes: parsedImages.reduce((sum, item) => sum + item.byteLength, 0),
         attachment: "png-inline",
       }),
     },
@@ -195,6 +236,7 @@ export async function POST(request: NextRequest) {
     end,
     from: mailTransportStatus().fromAddress,
     to: emails,
-    filename,
+    filename: images[0]?.filename,
+    imageCount: images.length,
   });
 }
