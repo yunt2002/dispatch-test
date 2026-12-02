@@ -35,7 +35,7 @@ describe("dispatch groups", () => {
     assert.equal(result.recommended?.vehicleName, "2호차");
   });
   it("엑셀 박스 품목은 기준표와 중량이 있어도 자동으로 PLT를 잡지 않고 중량 제한을 반영한다", () => {
-    const row: NormalizedShipment = { rowNumber: 1, deliveryDate: "2026-10-14", customerName: "거래처", location: "인천", productCode: "", productName: "HFP 3.2 FE ROTOR ASSY (8호 금형)", quantity: 1000, boxCount: 1000, piecesPerBoxRaw: null, totalWeight: 5620, logistics: "", staff: "", notes: "", issues: [] };
+    const row: NormalizedShipment = { rowNumber: 1, deliveryDate: "2026-10-14", customerName: "거래처", location: "인천", productCode: "", productName: "HFP 3.2 FE ROTOR ASSY (8호 금형)", quantity: 1000, boxCount: 1000, totalWeight: 5620, logistics: "", staff: "", notes: "", issues: [] };
     const options = { vehicles: [vehicle({ id: "v2", vehicleName: "2호차", maxWeight: 3500 })], regions: new Map([["인천", { regionType: "METROPOLITAN", preferredVehicleTypeId: "v2" }]]), kgPerPallet: 600 };
     const group = buildDispatchGroups({ ...options, rows: [row], loadingByProduct: new Map() })[0];
     assert.equal(group.totalPallets, 0);
@@ -56,7 +56,6 @@ describe("dispatch groups", () => {
         productName: "A",
         quantity: 100,
         boxCount: 10,
-        piecesPerBoxRaw: 10,
         totalWeight: null,
         logistics: "2호 차량(3.5t)",
         staff: "",
@@ -93,7 +92,6 @@ describe("dispatch groups", () => {
         productName: "A",
         quantity: 100,
         boxCount: 10,
-        piecesPerBoxRaw: null,
         totalWeight: null,
         logistics: "용차",
         staff: "용차",

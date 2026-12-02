@@ -450,7 +450,6 @@ export function recommendForQuantity(input: {
         productName: input.productName ?? "",
         quantity: boxCount || null,
         boxCount: boxCount || null,
-        piecesPerBoxRaw: null,
         totalWeight: totalWeight || null,
         logistics: "",
         staff: "",

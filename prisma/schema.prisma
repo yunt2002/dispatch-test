@@ -65,7 +65,7 @@ model Product {
   productCode             String   @unique
   productName             String
   unitWeight              Float?
-  /// 엑셀 박스ㅊ 원값 보관. 의미 TODO.
+  /// 박스당 개수 (상품 설정). 개정안 엑셀 「박스/개입」과 대응.
   piecesPerBox            Float?
   specialLoadingCondition String?
   isActive                Boolean  @default(true)

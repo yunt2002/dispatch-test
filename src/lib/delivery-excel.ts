@@ -13,8 +13,6 @@ export type NormalizedShipment = {
   quantity: number | null;
   boxCount: number | null;
   palletCount?: number | null;
-  /** 엑셀 박스ㅊ 원값. 의미 TODO: 실무자 확인 필요 */
-  piecesPerBoxRaw: number | null;
   /** 있으면 중량 기반 PLT 추정에 사용 (1PLT≈kgPerPallet) */
   totalWeight: number | null;
   logistics: string;
@@ -164,7 +162,6 @@ type HeaderMap = {
   quantity: number;
   boxes: number;
   pallets: number;
-  piecesPerBox: number;
   logistics: number;
   staff: number;
   notes: number;
@@ -193,8 +190,7 @@ function findHeaderRow(sheet: ExcelJS.Worksheet): { rowNumber: number; map: Head
         quantity: find((t) => t.includes("수량") && t.includes("합계")) ?? 9,
         boxes: find((t) => t === "박스수량" || t.includes("박스수량")) ?? 10,
         pallets: find(isDeliveryPalletHeader) ?? 0,
-        piecesPerBox: find((t) => t.includes("박스ㅊ") || t.includes("박스입") || t.includes("개입")) ?? 11,
-        logistics: find((t) => t === "물류") ?? 12,
+        logistics: find((t) => t === "물류" || t === "분류") ?? 12,
         staff: find((t) => t.includes("납품직원")) ?? 13,
         notes: find((t) => t.includes("비고")) ?? 15,
       },
@@ -240,7 +236,6 @@ export function extractShipments(
     const quantity = cellNumber(row.getCell(header.map.quantity).value);
     const boxCount = cellNumber(row.getCell(header.map.boxes).value);
     const palletCount = header.map.pallets ? readDeliveryPalletCount(row.getCell(header.map.pallets).value) : undefined;
-    const piecesPerBoxRaw = cellNumber(row.getCell(header.map.piecesPerBox).value);
     const logistics = cellText(row.getCell(header.map.logistics).value);
     const rawStaff = cellText(row.getCell(header.map.staff).value);
     const notes = cellText(row.getCell(header.map.notes).value);
@@ -298,7 +293,6 @@ export function extractShipments(
       quantity,
       boxCount,
       ...(header.map.pallets ? { palletCount } : {}),
-      piecesPerBoxRaw,
       totalWeight: null,
       logistics,
       staff,
@@ -316,7 +310,6 @@ export function extractShipments(
     .sort((a, b) => a.date.localeCompare(b.date));
 
   warnings.push(
-    "TODO: 박스ㅊ 컬럼 의미 실무자 확인 필요 — 원값만 보관합니다.",
     "TODO: 물류 빈 셀 상속 여부 실무자 확인 필요 — 현재 자동 상속하지 않습니다.",
   );
 
