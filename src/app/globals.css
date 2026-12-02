@@ -815,15 +815,12 @@ body {
   opacity: 1;
 }
 .period-mail-table-capture {
-  display: block;
+  display: inline-block;
   width: max-content;
   min-width: 980px;
   padding: 10px 12px 14px;
   background: #fff;
   color: #111;
-}
-.period-share-preview-scroll .period-mail-table-capture + .period-mail-table-capture {
-  border-top: 1px solid #e5e0d6;
 }
 .period-mail-table-title {
   margin: 0 0 8px;
