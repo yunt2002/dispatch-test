@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { logoutAccess } from "@/app/login/actions";
 
 const DAILY = [
   { href: "/help", label: "사용설명서", match: (p: string, _q?: URLSearchParams) => p.startsWith("/help") },
@@ -80,13 +81,24 @@ function NavLinks({
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  accessGateEnabled = false,
+}: {
+  children: React.ReactNode;
+  accessGateEnabled?: boolean;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const selectedDate = searchParams.get("date") ?? "";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) ? selectedDate : undefined;
   const settingsActive = SETTINGS.some((item) => item.match(pathname));
   const [settingsOpen, setSettingsOpen] = useState(settingsActive);
+  const isLogin = pathname === "/login";
+
+  if (isLogin) {
+    return <div className="app-shell app-shell-login"><main className="app-main">{children}</main></div>;
+  }
 
   return (
     <div className="app-shell">
@@ -117,6 +129,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <NavLinks items={SETTINGS} pathname={pathname} searchParams={searchParams} date={date} />
             </div>
           </details>
+          {accessGateEnabled ? (
+            <form action={logoutAccess}>
+              <button className="nav-link nav-logout" type="submit">
+                나가기
+              </button>
+            </form>
+          ) : null}
         </nav>
       </header>
       <main className="app-main">{children}</main>
