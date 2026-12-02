@@ -26,6 +26,7 @@ import { DeliverySchedulePreview } from "@/components/delivery-schedule-preview"
 import { deliveryScheduleMeta } from "@/lib/delivery-schedule-meta";
 import { SupplyPlanSheetPreview } from "@/components/supply-plan-sheet-preview";
 import { DispatchSectionTabs } from "@/components/dispatch-section-tabs";
+import { SupplyPlanFlushLink } from "@/components/supply-plan-flush-link";
 import { SupplyPlanSyncProvider } from "@/components/supply-plan-sync";
 import { PeriodSharePanel } from "@/components/period-share-panel";
 import { ExportMenu } from "@/components/export-menu";
@@ -426,6 +427,7 @@ export default async function HomePage({
         <Alert variant="warn" title="확인">{params.notice}</Alert>
       ) : null}
 
+      <SupplyPlanSyncProvider>
       <div className="dispatch-control-row">
         <DateSwitcher
           basePath="/"
@@ -449,7 +451,6 @@ export default async function HomePage({
         </div>
       </div>
 
-      <SupplyPlanSyncProvider>
         <DispatchSectionTabs
           date={date}
           section={sectionTab}
@@ -458,27 +459,27 @@ export default async function HomePage({
 
       <section className="dispatch-workflow" aria-label="업무 흐름">
         <b>업무 흐름</b>
-        <a href={mainHref} className="dispatch-workflow-step">
+        <SupplyPlanFlushLink href={mainHref} className="dispatch-workflow-step">
           <i>1</i> 요약·호차
-        </a>
-        <a
+        </SupplyPlanFlushLink>
+        <SupplyPlanFlushLink
           href={reviewHref}
           className={`dispatch-workflow-step ${reviewEntries.length ? "dispatch-workflow-step-active" : ""}`}
         >
           <i>2</i> 신청 합차 · {reviewEntries.length}건
-        </a>
-        <a
+        </SupplyPlanFlushLink>
+        <SupplyPlanFlushLink
           href={boardHref}
           className={`dispatch-workflow-step ${confirmedEntries.length ? "dispatch-workflow-step-active" : ""}`}
         >
           <i>3</i> 배차 확정 · {confirmedEntries.length}건
-        </a>
-        <a
+        </SupplyPlanFlushLink>
+        <SupplyPlanFlushLink
           href={boardHref}
           className={`dispatch-workflow-step ${doneEntries.length ? "dispatch-workflow-step-active" : ""}`}
         >
           <i>4</i> 납품 완료 · {doneEntries.length}건
-        </a>
+        </SupplyPlanFlushLink>
       </section>
 
       <datalist id="location-options">
@@ -605,9 +606,9 @@ export default async function HomePage({
               <h2>일일 공급 계획</h2>
               <p>{supplyPlanMeta(supplyPlanSnapshot)}</p>
             </div>
-            <a className="dispatch-secondary-button" href={deliveryHref}>
+            <SupplyPlanFlushLink className="dispatch-secondary-button" href={deliveryHref}>
               납품예상으로
-            </a>
+            </SupplyPlanFlushLink>
           </div>
           <SupplyPlanSheetPreview panel snapshot={supplyPlanSnapshot} boardDate={date} />
         </section>

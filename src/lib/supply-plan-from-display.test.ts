@@ -86,6 +86,54 @@ test("새 날짜 열은 기존 날짜 사이에 날짜 순으로 끼워 넣는�
   assert.equal(removed.sheets[0]!.colWidths?.length, 4);
 });
 
+test("날짜 열 추가는 가장 긴 달력 헤더를 따르고 짧은 헤더 라벨 영역은 건드리지 않는다", () => {
+  const snapshot = addSupplyPlanDateColumn(
+    {
+      fileName: "test.xlsx",
+      savedAt: new Date().toISOString(),
+      dateFrom: "2026-10-11",
+      dateTo: "2026-10-20",
+      sheets: [
+        {
+          name: "어긋난달력",
+          skipped: false,
+          rows: [
+            [
+              { text: "날짜", role: "metric" },
+              { text: "10/11", role: "date", isoDate: "2026-10-11" },
+              { text: "10/20", role: "date", isoDate: "2026-10-20" },
+            ],
+            [
+              { text: "공급", role: "metric" },
+              { text: "1", role: "supply", editable: true },
+              { text: "2", role: "supply", editable: true },
+            ],
+            [
+              { text: "라벨" },
+              { text: "라벨2" },
+              { text: "라벨3" },
+              { text: "10/20", role: "date", isoDate: "2026-10-20" },
+            ],
+            [
+              { text: "공급", role: "metric" },
+              { text: "" },
+              { text: "" },
+              { text: "9", role: "supply", editable: true },
+            ],
+          ],
+        },
+      ],
+    },
+    "2026-10-15",
+  );
+  const rows = snapshot.sheets[0]!.rows;
+  assert.equal(rows[0]![2]?.isoDate, "2026-10-15");
+  assert.equal(rows[0]![2]?.role, "date");
+  // 시작 열이 더 늦은 헤더에는 날짜 라벨을 심지 않는다.
+  assert.equal(rows[2]![2]?.role === "date", false);
+  assert.equal(rows[2]![2]?.isoDate ?? null, null);
+});
+
 test("수량으로 오인된 2009년 isoDate는 파일명 연도로 복구한다", () => {
   const snapshot = hydrateSupplyPlanIsoDates({
     fileName: "일일 공급 계획_261130.xlsx",

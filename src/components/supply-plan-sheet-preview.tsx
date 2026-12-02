@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { applyEditedSupplyPlanDay } from "@/app/schedule/register-excel-day";
+import {
+  applyEditedSupplyPlanDay,
+  persistSupplyPlanSnapshot,
+} from "@/app/schedule/register-excel-day";
 import { useSupplyPlanSync } from "@/components/supply-plan-sync";
 import {
   addSupplyPlanDateColumn,
@@ -181,21 +184,34 @@ export function SupplyPlanSheetPreview({
     const openDelivery = options?.openDelivery ?? true;
 
     if (!dates.length) {
-      setDirty(false);
-      sync?.setDirty(false);
-      setMessage({
-        text: "납품예상에 이미 반영된 상태입니다. 공급 수량을 바꾸면 자동으로 다시 맞출 수 있습니다.",
-        tone: "ok",
+      return new Promise((resolve) => {
+        startTransition(async () => {
+          const form = new FormData();
+          form.set("snapshot", JSON.stringify(prepared));
+          const saved = await persistSupplyPlanSnapshot(form);
+          if (!saved.ok) {
+            setMessage({ text: saved.error, tone: "error" });
+            resolve(false);
+            return;
+          }
+          baselineFpRef.current = supplyPlanDateFingerprints(prepared);
+          setDirty(false);
+          sync?.setDirty(false);
+          setMessage({
+            text: "화면 수정을 저장했습니다. 공급 수량은 납품예상과 같습니다.",
+            tone: "ok",
+          });
+          if (openDelivery) {
+            const qs = new URLSearchParams();
+            if (boardDate) qs.set("date", boardDate);
+            qs.set("section", "delivery");
+            router.push(`/?${qs.toString()}`);
+          } else {
+            router.refresh();
+          }
+          resolve(true);
+        });
       });
-      if (openDelivery) {
-        const qs = new URLSearchParams();
-        if (boardDate) qs.set("date", boardDate);
-        qs.set("plan", "delivery");
-        router.push(`/?${qs.toString()}`);
-      } else {
-        router.refresh();
-      }
-      return Promise.resolve(true);
     }
 
     if (fromIndex < 0 || fromIndex >= dates.length) {
@@ -254,7 +270,7 @@ export function SupplyPlanSheetPreview({
                 const qs = new URLSearchParams();
                 qs.set("date", result.focusDate);
                 qs.set("ok", summary);
-                qs.set("plan", "delivery");
+                qs.set("section", "delivery");
                 if (result.excelRetry) qs.set("excelRetry", result.excelRetry);
                 if (result.notice) qs.set("notice", result.notice);
                 router.push(`/?${qs.toString()}`);
@@ -353,75 +369,79 @@ export function SupplyPlanSheetPreview({
             );
           })}
         </div>
-        <div className="supply-plan-edit-actions">
-          <div className="supply-plan-view-toggle" role="group" aria-label="보기 방식">
-            <button
-              type="button"
-              className={viewMode === "work" ? "supply-plan-view-btn is-active" : "supply-plan-view-btn"}
-              onClick={() => setViewMode("work")}
-            >
-              업무형
-            </button>
-            <button
-              type="button"
-              className={viewMode === "excel" ? "supply-plan-view-btn is-active" : "supply-plan-view-btn"}
-              onClick={() => setViewMode("excel")}
-            >
-              원본 엑셀
-            </button>
+        <div className="supply-plan-toolbar-controls">
+          <div className="supply-plan-edit-actions">
+            <div className="supply-plan-view-toggle" role="group" aria-label="보기 방식">
+              <button
+                type="button"
+                className={viewMode === "work" ? "supply-plan-view-btn is-active" : "supply-plan-view-btn"}
+                onClick={() => setViewMode("work")}
+              >
+                업무형
+              </button>
+              <button
+                type="button"
+                className={viewMode === "excel" ? "supply-plan-view-btn is-active" : "supply-plan-view-btn"}
+                onClick={() => setViewMode("excel")}
+              >
+                원본 엑셀
+              </button>
+            </div>
+            <label className="supply-plan-date-add">
+              <span>날짜 열</span>
+              <input
+                type="date"
+                value={newDate}
+                onChange={(event) => setNewDate(event.target.value)}
+                list="supply-plan-existing-dates"
+                aria-label="추가하거나 뺄 공급 날짜"
+              />
+              <datalist id="supply-plan-existing-dates">
+                {existingDates.map((date) => (
+                  <option key={date} value={date}>
+                    {formatSheetDate(date)}
+                  </option>
+                ))}
+              </datalist>
+              <button type="button" className="dispatch-secondary-button" onClick={handleAddDate} disabled={!newDate}>
+                끼워 넣기
+              </button>
+              <button
+                type="button"
+                className="dispatch-delete-button"
+                onClick={handleRemoveDate}
+                disabled={!newDate || !existingDates.includes(newDate)}
+              >
+                빼기
+              </button>
+            </label>
           </div>
-          <label className="supply-plan-date-add">
-            <span>날짜 열</span>
-            <input
-              type="date"
-              value={newDate}
-              onChange={(event) => setNewDate(event.target.value)}
-              list="supply-plan-existing-dates"
-              aria-label="추가하거나 뺄 공급 날짜"
-            />
-            <datalist id="supply-plan-existing-dates">
-              {existingDates.map((date) => (
-                <option key={date} value={date}>
-                  {formatSheetDate(date)}
-                </option>
-              ))}
-            </datalist>
-            <button type="button" className="dispatch-secondary-button" onClick={handleAddDate} disabled={!newDate}>
-              끼워 넣기
-            </button>
+          <div className="supply-plan-apply-actions">
+            {retryFrom != null ? (
+              <button
+                type="button"
+                className="dispatch-secondary-button"
+                onClick={() => void runSave({ fromIndex: retryFrom, openDelivery: true })}
+                disabled={pending}
+              >
+                {pending ? "이어서 반영 중…" : `이어서 반영 (${retryFrom + 1}일부터)`}
+              </button>
+            ) : null}
             <button
               type="button"
-              className="dispatch-delete-button"
-              onClick={handleRemoveDate}
-              disabled={!newDate || !existingDates.includes(newDate)}
-            >
-              빼기
-            </button>
-          </label>
-          {retryFrom != null ? (
-            <button
-              type="button"
-              className="dispatch-secondary-button"
-              onClick={() => void runSave({ fromIndex: retryFrom, openDelivery: true })}
+              className="dispatch-primary-button"
+              onClick={() => void runSave({ openDelivery: true })}
               disabled={pending}
             >
-              {pending ? "이어서 반영 중…" : `이어서 반영 (${retryFrom + 1}일부터)`}
+              {pending && progress
+                ? `${progress.index}/${progress.total}일 반영 중`
+                : pending
+                  ? "반영 중…"
+                  : dirty
+                    ? "변경을 납품예상에 반영"
+                    : "납품예상과 다시 맞추기"}
             </button>
-          ) : null}
-          <button
-            type="button"
-            className="dispatch-primary-button"
-            onClick={() => void runSave({ openDelivery: true })}
-            disabled={pending}
-          >
-            {pending && progress
-              ? `${progress.index}/${progress.total}일 반영 중`
-              : pending
-                ? "반영 중…"
-                : dirty
-                  ? "변경을 납품예상에 반영"
-                  : "납품예상과 다시 맞추기"}
-          </button>
+          </div>
         </div>
       </div>
 

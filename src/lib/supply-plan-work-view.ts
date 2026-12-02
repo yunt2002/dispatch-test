@@ -1,4 +1,10 @@
-import type { SupplyPlanDisplayCell, SupplyPlanDisplaySheet } from "@/lib/supply-plan-display";
+import {
+  nearestSectionHint,
+  resolveSupplyRowIdentity,
+  sectionHintFromTitle,
+  type SupplyPlanDisplayCell,
+  type SupplyPlanDisplaySheet,
+} from "@/lib/supply-plan-display";
 
 export type SupplyPlanWorkQty = {
   rowIndex: number;
@@ -23,6 +29,17 @@ export type SupplyPlanWorkView = {
   rows: SupplyPlanWorkRow[];
 };
 
+export { nearestSectionHint, sectionHintFromTitle };
+
+/** 공급계획 제목만 거래처로 쓴다. */
+export function customerFromNearestSectionTitle(
+  rows: SupplyPlanDisplayCell[][],
+  rowIndex: number,
+): string {
+  const hint = nearestSectionHint(rows, rowIndex);
+  return hint?.kind === "customer" ? hint.name : "";
+}
+
 function metricOf(row: SupplyPlanDisplayCell[]): string {
   return (
     row
@@ -30,36 +47,6 @@ function metricOf(row: SupplyPlanDisplayCell[]): string {
       .map((cell) => cell.text.replace(/\s+/g, ""))
       .find((text) => /^(소요량|공급|업체재고|계획|재고|과부족|날짜)$/.test(text)) ?? ""
   );
-}
-
-function blockLabel(rows: SupplyPlanDisplayCell[][], rowIndex: number): string {
-  for (let r = rowIndex; r >= Math.max(0, rowIndex - 4); r--) {
-    const row = rows[r]!;
-    for (const cell of row.slice(0, 4)) {
-      const text = cell.text.trim();
-      if (!text) continue;
-      if (/^(소요량|공급|업체재고|날짜|계획|재고|과부족|업체명|품명|품번)$/.test(text.replace(/\s+/g, ""))) {
-        continue;
-      }
-      if (/네오\s*마그네틱|공급계획|공급수량/.test(text)) continue;
-      return text.replace(/\s+/g, " ");
-    }
-  }
-  return "";
-}
-
-function lgParts(row: SupplyPlanDisplayCell[]): { customer: string; product: string; code: string } | null {
-  const customer = row[1]?.text.trim() ?? "";
-  const productRaw = row[2]?.text.trim() ?? "";
-  const code = row[3]?.text.trim() ?? "";
-  const metric = (row[4]?.text ?? "").replace(/\s+/g, "");
-  if (metric !== "공급") return null;
-  if (!customer && !productRaw) return null;
-  return {
-    customer: customer || "미확인",
-    product: productRaw.replace(/\s+/g, " "),
-    code,
-  };
 }
 
 function hasPositiveQty(text: string): boolean {
@@ -100,11 +87,7 @@ export function buildSupplyPlanWorkView(sheet: SupplyPlanDisplaySheet): SupplyPl
     const dateMap =
       [...dateMaps].reverse().find((map) => map.row < rowIndex) ?? dateMaps[dateMaps.length - 1]!;
 
-    const lg = lgParts(row);
-    const label = blockLabel(sheet.rows, rowIndex);
-    const customer = lg?.customer || "";
-    const product = lg?.product || label || `행 ${rowIndex + 1}`;
-    const code = lg?.code || "";
+    const { customer, product, code } = resolveSupplyRowIdentity(sheet.rows, rowIndex);
 
     const quantities: Record<string, SupplyPlanWorkQty> = {};
     let hasQty = false;
@@ -114,7 +97,6 @@ export function buildSupplyPlanWorkView(sheet: SupplyPlanDisplaySheet): SupplyPl
       if (hasPositiveQty(text)) hasQty = true;
     }
 
-    // 날짜 헤더에 있지만 이 블록 dateMap에 없는 날짜는 칸이 없을 수 있음 → 스킵
     rows.push({
       key: `${rowIndex}:${customer}:${product}:${code}`,
       rowIndex,

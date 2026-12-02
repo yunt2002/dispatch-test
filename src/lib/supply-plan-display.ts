@@ -13,6 +13,109 @@ export function isSupplyPlanSectionTitle(text: string, colSpan?: number): boolea
   return /공급계획|공급수량/.test(compact);
 }
 
+export type SupplyPlanSectionHint = { kind: "customer" | "product"; name: string };
+
+/**
+ * 블록 제목 해석.
+ * - 「○○ 공급계획」→ 거래처
+ * - 「○○ 공급수량」→ 품목 계열(거래처 아님)
+ */
+export function sectionHintFromTitle(text: string): SupplyPlanSectionHint | null {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (!normalized) return null;
+  if (/공급\s*계획\s*$/i.test(normalized)) {
+    const name = normalized.replace(/\s*공급\s*계획\s*$/i, "").trim();
+    return name ? { kind: "customer", name } : null;
+  }
+  if (/공급\s*수량\s*$/i.test(normalized)) {
+    const name = normalized.replace(/\s*공급\s*수량\s*$/i, "").trim();
+    return name ? { kind: "product", name } : null;
+  }
+  return null;
+}
+
+/** 위쪽 가장 가까운 블록 제목 힌트. */
+export function nearestSectionHint(
+  rows: SupplyPlanDisplayCell[][],
+  rowIndex: number,
+): SupplyPlanSectionHint | null {
+  for (let r = rowIndex; r >= 0; r--) {
+    const row = rows[r]!;
+    for (const cell of row) {
+      if (cell.mergeSlave) continue;
+      const text = cell.text.replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      if (cell.role !== "title" && !isSupplyPlanSectionTitle(text, cell.colSpan)) continue;
+      const hint = sectionHintFromTitle(text);
+      if (hint) return hint;
+    }
+  }
+  return null;
+}
+
+const IDENTITY_NOISE =
+  /^(소요량|공급|업체재고|날짜|계획|재고|과부족|업체명|품명|품번|네오\s*마그네틱)$/;
+
+/** LG형 업체명/품명/품번. 공급 행은 세로 병합으로 비어 위 행을 본다. */
+export function lgIdentityNear(
+  rows: SupplyPlanDisplayCell[][],
+  rowIndex: number,
+): { customer: string; product: string; code: string } | null {
+  for (let r = rowIndex; r >= Math.max(0, rowIndex - 3); r--) {
+    const row = rows[r]!;
+    const customer = row[1]?.text.trim() ?? "";
+    const productRaw = row[2]?.text.trim() ?? "";
+    const code = row[3]?.text.trim() ?? "";
+    if (
+      IDENTITY_NOISE.test(customer.replace(/\s+/g, "")) ||
+      IDENTITY_NOISE.test(productRaw.replace(/\s+/g, ""))
+    ) {
+      continue;
+    }
+    if (!customer || !productRaw) continue;
+    return { customer, product: productRaw.replace(/\s+/g, " "), code };
+  }
+  return null;
+}
+
+function blockLabelNearRows(rows: SupplyPlanDisplayCell[][], rowIndex: number): string {
+  for (let r = rowIndex; r >= Math.max(0, rowIndex - 8); r--) {
+    const row = rows[r]!;
+    for (const cell of row.slice(0, 4)) {
+      const text = cell.text.trim();
+      if (!text) continue;
+      if (IDENTITY_NOISE.test(text.replace(/\s+/g, ""))) continue;
+      if (/공급계획|공급수량/.test(text.replace(/\s+/g, ""))) continue;
+      return text.replace(/\s+/g, " ");
+    }
+  }
+  return "";
+}
+
+/** 업무형·지문·파서가 공유하는 공급 행 거래처/품목 키. */
+export function resolveSupplyRowIdentity(
+  rows: SupplyPlanDisplayCell[][],
+  rowIndex: number,
+): { customer: string; product: string; code: string } {
+  const lg = lgIdentityNear(rows, rowIndex);
+  const label = blockLabelNearRows(rows, rowIndex);
+  const section = nearestSectionHint(rows, rowIndex);
+
+  let customer = lg?.customer || "";
+  let product = lg?.product || "";
+  const code = lg?.code || "";
+
+  if (!customer && section?.kind === "customer") customer = section.name;
+  if (!product && section?.kind === "product") product = section.name;
+  if (!product) product = label || `row:${rowIndex}`;
+  if (!customer && section?.kind === "product" && label && label !== product) customer = label;
+  if (customer && product.startsWith(customer)) {
+    const stripped = product.slice(customer.length).trim();
+    if (stripped) product = stripped;
+  }
+  return { customer, product, code };
+}
+
 /** 공급계획 헤더로 쓸 수 있는 연도. 수량(4만 등)→2009 날짜 오인을 막는다. */
 export function isPlausibleSupplyPlanDate(iso: string): boolean {
   const year = Number(iso.slice(0, 4));
@@ -302,9 +405,7 @@ export function supplyPlanDateFingerprints(
       if (metric !== "공급") return;
       const dateMap =
         [...dateMaps].reverse().find((map) => map.row < rowIndex) ?? dateMaps[dateMaps.length - 1];
-      const customer = row[1]?.text.trim() || "";
-      const product = row[2]?.text.trim() || row[0]?.text.trim() || `row:${rowIndex}`;
-      const code = row[3]?.text.trim() || "";
+      const { customer, product, code } = resolveSupplyRowIdentity(sheet.rows, rowIndex);
       const productKey = `${customer}|${product}|${code}`;
       for (const [isoDate, col] of dateMap.cols) {
         const cleaned = (row[col]?.text ?? "").replace(/,/g, "").trim();
@@ -512,6 +613,18 @@ function dateColumnInsertIndex(headerRow: SupplyPlanDisplayCell[], isoDate: stri
   return headerRow.length;
 }
 
+function dateHeaderBounds(headerRow: SupplyPlanDisplayCell[]): {
+  firstCol: number;
+  lastCol: number;
+  count: number;
+} | null {
+  const cols = headerRow
+    .map((cell, col) => (cell.isoDate ? col : -1))
+    .filter((col) => col >= 0);
+  if (!cols.length) return null;
+  return { firstCol: cols[0]!, lastCol: cols[cols.length - 1]!, count: cols.length };
+}
+
 /** 모든 활성 시트 날짜 헤더에 열을 날짜 순으로 끼워 넣는다. 이미 있으면 그대로. */
 export function addSupplyPlanDateColumn(
   snapshot: SupplyPlanDisplaySnapshot,
@@ -528,8 +641,16 @@ export function addSupplyPlanDateColumn(
       .filter((index) => index >= 0);
     if (!dateHeaderRows.length) return sheet;
 
-    const headerRow = sheet.rows[dateHeaderRows[0]!]!;
-    const insertCol = dateColumnInsertIndex(headerRow, isoDate);
+    // 날짜 칸이 가장 많은 헤더를 기준으로 끼운다(첫 헤더가 짧은 달력인 경우 방지).
+    const primaryIndex = dateHeaderRows
+      .map((index) => ({ index, bounds: dateHeaderBounds(sheet.rows[index]!) }))
+      .filter((item) => item.bounds)
+      .sort((a, b) => (b.bounds!.count - a.bounds!.count) || a.index - b.index)[0]?.index
+      ?? dateHeaderRows[0]!;
+    const insertCol = dateColumnInsertIndex(sheet.rows[primaryIndex]!, isoDate);
+    const headerBounds = new Map(
+      dateHeaderRows.map((index) => [index, dateHeaderBounds(sheet.rows[index]!)]),
+    );
 
     const rows = sheet.rows.map((row, rowIndex) => {
       const next = [...row];
@@ -547,11 +668,17 @@ export function addSupplyPlanDateColumn(
       }
 
       const isDateHeader = dateHeaderRows.includes(rowIndex);
+      const bounds = headerBounds.get(rowIndex);
+      // 달력 시작 열이 다른 블록 헤더에는 날짜 라벨을 심지 않는다(라벨 영역 오염 방지).
+      const headerAcceptsDate =
+        Boolean(bounds) && insertCol >= bounds!.firstCol && insertCol <= bounds!.lastCol + 1;
       let newCell: SupplyPlanDisplayCell;
       if (insideMerge && !isDateHeader) {
         newCell = { text: "", mergeSlave: true };
       } else if (isDateHeader) {
-        newCell = { text: label, role: "date", isoDate, editable: true };
+        newCell = headerAcceptsDate
+          ? { text: label, role: "date", isoDate, editable: true }
+          : { text: "", editable: true };
       } else if (isSupplyMetricRow(row)) {
         newCell = { text: "", role: "supply", editable: true };
       } else {

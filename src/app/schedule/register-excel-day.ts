@@ -227,7 +227,7 @@ async function readExcelDayRows(file: File, range: ExcelDateRange) {
 async function finalizeExcelDayRegistration(
   rows: ExcelDayRegisterRow[],
   label: string,
-  options?: { preferredDate?: string },
+  options?: { preferredDate?: string; section?: "supply" | "delivery" | "board" },
 ): Promise<never> {
   const dates = [...new Set(rows.map((row) => row.deliveryDate))].sort();
   const focusDate = pickFocusDate(options?.preferredDate, dates);
@@ -452,6 +452,7 @@ async function finalizeExcelDayRegistration(
   go({
     date: redirectDate,
     ok: parts.join(" · "),
+    section: options?.section,
     ...followUp,
   });
 }
@@ -493,6 +494,7 @@ export async function registerExcelDay(formData: FormData) {
 
   return finalizeExcelDayRegistration(rows, "엑셀", {
     preferredDate: preferredDate ?? undefined,
+    section: "delivery",
   });
 }
 
@@ -539,6 +541,7 @@ export async function registerSupplyPlan(formData: FormData) {
 
   return finalizeExcelDayRegistration(rows, "공급계획", {
     preferredDate: preferredDate ?? undefined,
+    section: "supply",
   });
 }
 
@@ -592,6 +595,7 @@ export async function applyEditedSupplyPlan(formData: FormData) {
 
   return finalizeExcelDayRegistration(rows, "공급계획", {
     preferredDate: preferredDate ?? undefined,
+    section: "delivery",
   });
 }
 
@@ -626,6 +630,33 @@ export type ApplySupplyPlanDayResult =
       total?: number;
       completedBefore: number;
     };
+
+/** 수량 지문이 같아 납품예상 재반영이 없어도 화면 스냅샷(제목·라벨 등)은 저장한다. */
+export async function persistSupplyPlanSnapshot(
+  formData: FormData,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const raw = formData.get("snapshot");
+  if (typeof raw !== "string" || !raw.trim()) {
+    return { ok: false, error: "공급 계획 내용이 없습니다." };
+  }
+  let snapshot: SupplyPlanDisplaySnapshot;
+  try {
+    snapshot = JSON.parse(raw) as SupplyPlanDisplaySnapshot;
+    if (!snapshot || !Array.isArray(snapshot.sheets)) throw new Error("invalid");
+  } catch {
+    return { ok: false, error: "공급 계획 데이터를 읽지 못했습니다." };
+  }
+  snapshot = refreshSupplyPlanDates(
+    hydrateSupplyPlanIsoDates({
+      ...snapshot,
+      savedAt: new Date().toISOString(),
+      fileName: snapshot.fileName || "일일 공급 계획(수정)",
+    }),
+  );
+  await writeSupplyPlanDisplay(snapshot);
+  revalidatePath("/");
+  return { ok: true };
+}
 
 /**
  * 공급 계획 → 납품예상을 날짜 단위로 반영한다. 클라이언트에서 진행률을 표시할 때 사용.

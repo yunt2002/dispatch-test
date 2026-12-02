@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId } from "react";
+import { useId, useState } from "react";
+import { useSupplyPlanSync } from "@/components/supply-plan-sync";
 
 export function DateSwitcher({
   value,
@@ -14,10 +15,21 @@ export function DateSwitcher({
   extraParams?: Record<string, string>;
 }) {
   const router = useRouter();
+  const sync = useSupplyPlanSync();
   const id = useId();
+  const [pending, setPending] = useState(false);
 
-  function go(next: string) {
-    if (!next) return;
+  async function go(next: string) {
+    if (!next || next === value || pending) return;
+    if (sync?.dirty) {
+      setPending(true);
+      try {
+        const ok = await sync.flush();
+        if (!ok) return;
+      } finally {
+        setPending(false);
+      }
+    }
     const path = basePath.endsWith("/") && basePath !== "/" ? basePath.slice(0, -1) : basePath;
     const q = new URLSearchParams();
     q.set("date", next);
@@ -40,7 +52,8 @@ export function DateSwitcher({
           className="date-switcher-input input"
           type="date"
           value={value}
-          onChange={(event) => go(event.target.value)}
+          disabled={pending || sync?.pending}
+          onChange={(event) => void go(event.target.value)}
         />
       </div>
     </div>

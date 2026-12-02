@@ -46,3 +46,18 @@ test("공급 수량이 없는 날짜는 빈 결과를 준다", async () => {
   const parsed = parseDailySupplyPlan(wb, "2026-01-01");
   assert.equal(parsed.rows.length, 0);
 });
+
+test("중간 블록 공급계획 제목으로 거래처를 구분한다", async () => {
+  const wb = await loadWorkbook(readFileSync(fixture));
+  const parsed = parseDailySupplyPlan(wb, {});
+  const samboSheet = parsed.rows.filter((row) => row.sheetName.includes("삼보"));
+  assert.ok(samboSheet.some((row) => row.customerName.includes("DIC") || row.customerName.includes("디아이씨")));
+  assert.ok(samboSheet.some((row) => /지엠비|GMB/i.test(row.customerName)));
+  assert.ok(samboSheet.some((row) => row.customerName.includes("삼보")));
+  const gmb = samboSheet.filter((row) => /PURGE|지엠비|GMB/i.test(`${row.customerName} ${row.productName}`));
+  assert.ok(gmb.length > 0);
+  assert.ok(
+    gmb.every((row) => /지엠비|GMB|DIC/i.test(row.customerName) || !row.customerName.includes("삼보모터스")),
+    `지엠비 블록이 삼보모터스로 붙으면 안 됨: ${JSON.stringify(gmb.slice(0, 3))}`,
+  );
+});

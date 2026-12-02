@@ -16,6 +16,8 @@ import {
 import { matchProductLoading } from "@/lib/product-loading";
 import {
   isPlausibleSupplyPlanDate,
+  resolveSupplyRowIdentity,
+  sectionHintFromTitle,
   type SupplyPlanDisplayCell,
   type SupplyPlanDisplaySnapshot,
 } from "@/lib/supply-plan-display";
@@ -204,7 +206,7 @@ function metricLabel(row: ExcelJS.Row, maxCol: number): string {
 }
 
 function blockLabelNear(sheet: ExcelJS.Worksheet, rowNumber: number, maxCol: number): string {
-  for (let r = rowNumber; r >= Math.max(1, rowNumber - 4); r--) {
+  for (let r = rowNumber; r >= Math.max(1, rowNumber - 8); r--) {
     const row = sheet.getRow(r);
     for (const c of [2, 3, 1, 4]) {
       if (c > maxCol) continue;
@@ -215,6 +217,20 @@ function blockLabelNear(sheet: ExcelJS.Worksheet, rowNumber: number, maxCol: num
       }
       if (/네오\s*마그네틱|공급계획|공급수량/.test(text)) continue;
       return text;
+    }
+  }
+  return "";
+}
+
+/** 「○○ 공급계획」 블록 제목에서 거래처를 찾는다. */
+function sectionCustomerNear(sheet: ExcelJS.Worksheet, rowNumber: number, maxCol: number): string {
+  for (let r = rowNumber; r >= 1; r--) {
+    const row = sheet.getRow(r);
+    for (let c = 1; c <= Math.min(maxCol, 12); c++) {
+      const text = cellText(row.getCell(c).value).trim();
+      if (!text) continue;
+      const hint = sectionHintFromTitle(text);
+      if (hint?.kind === "customer") return hint.name;
     }
   }
   return "";
@@ -291,9 +307,11 @@ export function parseDailySupplyPlan(
 
         const lg = lgCustomerAndProduct(row);
         const label = blockLabelNear(sheet, r, maxCol);
+        const sectionCustomer = sectionCustomerNear(sheet, r, maxCol);
         const customerName = lg
           ? matchDeliveryCustomer(lg.customer)?.name ?? lg.customer
-          : inferCustomer(sheetName, label);
+          : matchDeliveryCustomer(sectionCustomer)?.name ??
+            (sectionCustomer || inferCustomer(sheetName, label));
         const productParts = lg
           ? { productName: lg.product, productCode: lg.code }
           : splitProductLabel(label);
@@ -409,36 +427,6 @@ function displayNumber(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function displayBlockLabel(rows: SupplyPlanDisplayCell[][], rowIndex: number): string {
-  for (let r = rowIndex; r >= Math.max(0, rowIndex - 4); r--) {
-    const row = rows[r];
-    for (const cell of row.slice(0, 4)) {
-      const text = cell.text.trim();
-      if (!text) continue;
-      if (/^(소요량|공급|업체재고|날짜|계획|재고|과부족|업체명|품명|품번)$/.test(text.replace(/\s+/g, ""))) {
-        continue;
-      }
-      if (/네오\s*마그네틱|공급계획|공급수량/.test(text)) continue;
-      return text;
-    }
-  }
-  return "";
-}
-
-function displayLgParts(row: SupplyPlanDisplayCell[]): { customer: string; product: string; code: string } | null {
-  const customer = row[1]?.text.trim() ?? "";
-  const productRaw = row[2]?.text.trim() ?? "";
-  const code = row[3]?.text.trim() ?? "";
-  const metric = (row[4]?.text ?? "").replace(/\s+/g, "");
-  if (metric !== "공급") return null;
-  if (!customer && !productRaw) return null;
-  const { productName, productCode } = splitProductLabel(productRaw);
-  return {
-    customer: customer || "미확인",
-    product: productName,
-    code: code || productCode,
-  };
-}
 
 /**
  * 화면에 올린 공급 계획 스냅샷에서 「공급」 수량을 뽑아 납품예상 등록 행으로 만든다.
@@ -501,17 +489,12 @@ export function parseSupplyPlanFromDisplay(
         const qty = displayNumber(row[col]?.text ?? "");
         if (qty == null || qty <= 0) continue;
 
-        const lg = displayLgParts(row);
-        const label = displayBlockLabel(sheet.rows, rowIndex);
-        const customerName = lg
-          ? matchDeliveryCustomer(lg.customer)?.name ?? lg.customer
-          : inferCustomer(sheet.name, label);
-        const productParts = lg
-          ? { productName: lg.product, productCode: lg.code }
-          : splitProductLabel(label);
-        if (!productParts.productName || productParts.productName === customerName) {
-          if (!lg) continue;
-        }
+        const identity = resolveSupplyRowIdentity(sheet.rows, rowIndex);
+        const customerName =
+          matchDeliveryCustomer(identity.customer)?.name ??
+          (identity.customer || inferCustomer(sheet.name, identity.product));
+        const productParts = splitProductLabel(identity.product);
+        if (!productParts.productName) continue;
 
         const delivery = matchDeliveryCustomer(customerName);
         const locationName =
@@ -527,7 +510,7 @@ export function parseSupplyPlanFromDisplay(
           deliveryDate: isoDate,
           customerName,
           locationName,
-          productName: productParts.productName || label || "품명 미확인",
+          productName: productParts.productName || identity.product || "품명 미확인",
           productCode: productParts.productCode,
           quantityEa: qty,
           boxCount: converted.boxCount,

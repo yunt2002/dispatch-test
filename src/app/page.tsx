@@ -11,7 +11,7 @@ export default async function Page({
       ? "confirm"
       : params.section === "supply"
         ? "supply"
-        : params.section === "delivery"
+        : params.section === "delivery" || params.section === "request"
           ? "delivery"
           : "main";
   return <DispatchBoardPage searchParams={searchParams} view={view} />;
