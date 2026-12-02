@@ -1,6 +1,10 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { planVisitOrderMove, visitOrderMoveFlags } from "./visit-order-move";
+import {
+  planVisitOrderMove,
+  visitOrderDisplayRank,
+  visitOrderMoveFlags,
+} from "./visit-order-move";
 
 const base = [
   { id: "a", visitOrder: 0, consolidateGroupId: null, vehicleTypeId: "v1", status: "PLANNED" },
@@ -44,4 +48,21 @@ test("합차 묶음은 한 덩어리로 이동한다", () => {
     { id: "g1", visitOrder: 1 },
     { id: "g2", visitOrder: 2 },
   ]);
+});
+
+test("방문 순서 숫자는 같은 차량 레인에서 합차를 한 칸으로 센다", () => {
+  assert.equal(visitOrderDisplayRank(base, "a"), 1);
+  assert.equal(visitOrderDisplayRank(base, "b"), 2);
+  assert.equal(visitOrderDisplayRank(base, "c"), 3);
+  assert.equal(visitOrderDisplayRank(base, "x"), 1);
+  assert.equal(visitOrderDisplayRank(base, "done"), null);
+
+  const grouped = [
+    { id: "g1", visitOrder: 0, consolidateGroupId: "G", vehicleTypeId: "v1", status: "PLANNED" },
+    { id: "g2", visitOrder: 1, consolidateGroupId: "G", vehicleTypeId: "v1", status: "PLANNED" },
+    { id: "solo", visitOrder: 2, consolidateGroupId: null, vehicleTypeId: "v1", status: "PLANNED" },
+  ];
+  assert.equal(visitOrderDisplayRank(grouped, "g1"), 1);
+  assert.equal(visitOrderDisplayRank(grouped, "g2"), 1);
+  assert.equal(visitOrderDisplayRank(grouped, "solo"), 2);
 });

@@ -1227,6 +1227,18 @@ a.dispatch-workflow-step:hover {
   font-weight: 500;
 }
 
+.dispatch-visit-order {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eef1f5;
+  color: #3f4a57;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 750;
+}
+
 .dispatch-consolidate-badge {
   display: inline-block;
   margin-left: 6px;

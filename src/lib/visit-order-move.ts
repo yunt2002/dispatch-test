@@ -106,3 +106,15 @@ export function visitOrderMoveFlags(
     canMoveDown: index < units.length - 1,
   };
 }
+
+/** 같은 차량 레인에서 합차 묶음을 한 칸으로 센 방문 순서(1부터). */
+export function visitOrderDisplayRank(
+  entries: VisitOrderEntry[],
+  id: string,
+): number | null {
+  const target = entries.find((row) => row.id === id);
+  if (!target || !ACTIVE.has(target.status)) return null;
+  const units = buildUnits(laneFor(entries, target));
+  const index = units.findIndex((unit) => unit.ids.includes(id));
+  return index < 0 ? null : index + 1;
+}

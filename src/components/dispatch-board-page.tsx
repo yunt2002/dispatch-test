@@ -42,7 +42,11 @@ import {
   resolveDeliveryAddress,
   resolveTransportFee,
 } from "@/lib/schedule-entry-extras";
-import { visitOrderMoveFlags, type VisitOrderEntry } from "@/lib/visit-order-move";
+import {
+  visitOrderDisplayRank,
+  visitOrderMoveFlags,
+  type VisitOrderEntry,
+} from "@/lib/visit-order-move";
 
 type ScheduleEntry = Awaited<ReturnType<typeof loadEntries>>[number];
 
@@ -210,6 +214,7 @@ export default async function HomePage({
     const quantity = qtyUnit === "plt" ? (entry.palletCount ?? 0) : (entry.boxCount ?? 0);
     const qtyLabel = qtyLabelFor(entry);
     const moveFlags = visitOrderMoveFlags(visitOrderEntries, entry.id);
+    const visitRank = visitOrderDisplayRank(visitOrderEntries, entry.id);
     const boxLoadingMode = resolveBoxLoadingMode(entry);
 
     return (
@@ -221,6 +226,7 @@ export default async function HomePage({
         id={entry.id}
         key={entry.id}
         locationName={entry.locationName}
+        visitOrderRank={visitRank}
         logistics={entry.logistics}
         productName={entry.productName}
         qtyLabel={qtyLabel}
@@ -278,12 +284,14 @@ export default async function HomePage({
         needsBoxLoadingReview(entry.boxCount, entry.palletCount, resolveBoxLoadingMode(entry)),
       );
       const moveFlags = visitOrderMoveFlags(visitOrderEntries, first.id);
+      const visitRank = visitOrderDisplayRank(visitOrderEntries, first.id);
       return <ScheduleGroupCard
         key={`${first.consolidateGroupId}-${first.status}`}
-        date={date} groupId={first.consolidateGroupId} label={consolidateLabel(first.consolidateGroupId) ?? "묶음"}
+        date={date} groupId={first.consolidateGroupId} label={consolidateLabel(first.consolidateGroupId) ?? "합차"}
         status={first.status} selectedVehicleId={selected?.vehicleTypeId ?? null}
         returnTo={view} allowConfirm={view === "confirm"}
         canMoveUp={moveFlags.canMoveUp} canMoveDown={moveFlags.canMoveDown}
+        visitOrderRank={visitRank}
         vehicleName={selected?.vehicleName ?? null} vehicleCount={selected?.vehicleCount ?? 1} vehicles={vehicleOptions} warnings={warnings}
         totalLabel={unknownPallets || boxReview ? `적재 ${formatNumber(totalPallets)} PLT · 확인 필요` : `적재 ${formatNumber(totalPallets)} PLT`}
         items={group.map((entry) => {
@@ -316,7 +324,7 @@ export default async function HomePage({
           <p>
             {view === "request"
               ? "일일 공급 계획·납품예상·호차별 일정을 확인하고 배차로 이어갑니다."
-              : "확정 대기·확정·완료 내역을 한 화면에서 관리합니다."}
+              : "신청·확정·완료 내역을 한 화면에서 관리합니다."}
           </p>
         </div>
         <div className="dispatch-head-actions">
@@ -350,7 +358,7 @@ export default async function HomePage({
             ...(params.share === "period" ? { share: "period" } : {}),
           }}
         />
-        <div className="dispatch-summary" aria-label="오늘 일정 요약">
+        <div className="dispatch-summary" aria-label={`${formatSheetDate(date)} 일정 요약`}>
           <div><span>전체</span><strong>{entries.length}</strong></div>
           <div><span>확정</span><strong>{confirmedEntries.length}</strong></div>
           <div><span>완료</span><strong>{doneEntries.length}</strong></div>
@@ -383,7 +391,7 @@ export default async function HomePage({
           href={reviewHref}
           className={`dispatch-workflow-step ${reviewEntries.length ? "dispatch-workflow-step-active" : ""}`}
         >
-          <i>2</i> 추천 확인 · {reviewEntries.length}건
+          <i>2</i> 신청 확인 · {reviewEntries.length}건
         </a>
         <a
           href={boardHref}
@@ -468,10 +476,10 @@ export default async function HomePage({
             );
           })()}
 
-          <section className="dispatch-request-summary" aria-label="오늘 배차 요약">
+          <section className="dispatch-request-summary" aria-label={`${formatSheetDate(date)} 배차 요약`}>
             <div className="dispatch-request-summary-head">
               <div>
-                <h2>오늘 요약</h2>
+                <h2>{formatSheetDate(date)} 요약</h2>
                 <p>
                   호차별 적재·확인 사항입니다. 아래에서 합차한 뒤{" "}
                   <a href={boardHref}>확정·완료</a>에서 배차 확정하세요.
@@ -480,7 +488,7 @@ export default async function HomePage({
               <div className="dispatch-request-summary-actions">
                 {reviewEntries.length ? (
                   <a className="dispatch-secondary-button" href="#review-consolidate">
-                    추천 {reviewEntries.length}건 합차
+                    신청 {reviewEntries.length}건 합차
                   </a>
                 ) : null}
                 <DaySchedulesDeleteForm
@@ -546,11 +554,11 @@ export default async function HomePage({
           <section
             className="dispatch-request-review"
             id="review-consolidate"
-            aria-label="추천 확인 · 합차"
+            aria-label="신청 확인 · 합차"
           >
             <div className="dispatch-request-review-head">
               <div>
-                <h2>추천 확인 · 합차</h2>
+                <h2>신청 확인 · 합차</h2>
                 <p>
                   같은 차량·가까운 납품을 선택해 합차하세요. 배차 확정은{" "}
                   <a href={boardHref}>확정·완료</a> 탭에서 합니다.
@@ -572,7 +580,7 @@ export default async function HomePage({
                 </div>
               </ScheduleSelectionRoot>
             ) : (
-              <p className="dispatch-column-empty">확인할 추천이 없습니다. 납품을 등록하면 여기에 나타납니다.</p>
+              <p className="dispatch-column-empty">확인할 신청이 없습니다. 납품을 등록하면 여기에 나타납니다.</p>
             )}
           </section>
         </>
@@ -591,13 +599,13 @@ export default async function HomePage({
                 <div className="dispatch-column-head">
                   <div>
                     <i />
-                    <strong>확정 대기</strong>
+                    <strong>신청</strong>
                     <span>차량과 납품 확인 · 합차</span>
                   </div>
                   <b>{reviewEntries.length}</b>
                 </div>
                 <div className="dispatch-card-list">
-                  {reviewEntries.length ? cards(reviewEntries) : <p className="dispatch-column-empty">확인할 추천이 없습니다.</p>}
+                  {reviewEntries.length ? cards(reviewEntries) : <p className="dispatch-column-empty">확인할 신청이 없습니다.</p>}
                 </div>
               </section>
               <section className="dispatch-column dispatch-column-confirmed">
@@ -605,7 +613,7 @@ export default async function HomePage({
                   <div>
                     <i />
                     <strong>배차 확정</strong>
-                    <span>오늘 출발 예정</span>
+                    <span>출발 예정</span>
                   </div>
                   <b>{confirmedEntries.length}</b>
                 </div>

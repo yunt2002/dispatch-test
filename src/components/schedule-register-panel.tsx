@@ -376,10 +376,10 @@ export function ScheduleRegisterPanel({
             </div>
           </div>
         </div>
-        <p className="dispatch-form-note dispatch-route-note-warn">
+        <p className="dispatch-form-note">
           {mode === "supply"
-            ? "엑셀을 시트 그대로 신청 화면에 저장·표시하고, 「공급」 수량으로 신청 일정을 만듭니다. 지역·호차는 고객 마스터·추천으로 채우며 박스·PLT는 입수로 환산합니다. 확정·완료·취소·수동 등록 건은 유지됩니다."
-            : "엑셀에서 올라온 신청(PLANNED) 건만 교체합니다. 납품직원 열도 함께 저장하고, 확정·완료·취소·수동 등록은 그대로 둡니다. 차량은 엑셀 물류 열을 그대로 씁니다."}
+            ? "엑셀을 시트 그대로 저장·표시하고, 「공급」 수량으로 신청 일정을 만듭니다. 지역·호차는 고객 마스터·추천으로 채우며 박스·PLT는 입수로 환산합니다. 이미 확정·완료·취소된 건과 수동 등록은 유지됩니다."
+            : "엑셀로 올린 신청만 갈아끼웁니다. 납품직원 열도 함께 저장하고, 이미 확정·완료·취소된 건과 수동 등록은 그대로 둡니다. 차량은 엑셀 물류 열을 그대로 씁니다."}
         </p>
         {previewPending ? <p className="dispatch-form-note">미리보기 읽는 중…</p> : null}
         {excelError ? (
@@ -404,7 +404,8 @@ export function ScheduleRegisterPanel({
                 : mode === "excel"
                   ? " · 엑셀 납품직원 열이 비어 있거나 읽히지 않았습니다"
                   : " · 공급계획에는 직원 열이 없어 기존 값을 유지합니다"}
-              {" · "}
+            </p>
+            <p>
               신규 품명 {excelPreview.newProducts.length}개
               {excelPreview.newProducts.length
                 ? ` (${excelPreview.newProducts.slice(0, 5).join(", ")}${excelPreview.newProducts.length > 5 ? "…" : ""})`
@@ -414,7 +415,8 @@ export function ScheduleRegisterPanel({
               {excelPreview.newLocations.length
                 ? ` (${excelPreview.newLocations.slice(0, 5).join(", ")}${excelPreview.newLocations.length > 5 ? "…" : ""})`
                 : ""}
-              {" · "}
+            </p>
+            <p>
               주소 추출 {excelPreview.summary.addressCount}건
               {excelPreview.summary.unrecognizedLogistics
                 ? ` · 물류 미인식 ${excelPreview.summary.unrecognizedLogistics}건(등록 시 추천 대체)`

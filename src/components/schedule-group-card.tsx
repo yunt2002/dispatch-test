@@ -20,12 +20,13 @@ export type GroupCardItem = {
   boxLoadingMode: BoxLoadingMode | null; boxPallets: number | null; boxLoadingTarget: string;
 };
 
-export function ScheduleGroupCard({ date, groupId, label, status, items, totalLabel, selectedVehicleId, vehicleName, vehicleCount, vehicles, warnings, returnTo = "request", allowConfirm = true, canMoveUp = false, canMoveDown = false }: {
+export function ScheduleGroupCard({ date, groupId, label, status, items, totalLabel, selectedVehicleId, vehicleName, vehicleCount, vehicles, warnings, returnTo = "request", allowConfirm = true, canMoveUp = false, canMoveDown = false, visitOrderRank = null }: {
   date: string; groupId: string; label: string; status: string; items: GroupCardItem[];
   totalLabel: string; selectedVehicleId: string | null; vehicleName: string | null; vehicleCount: number;
   vehicles: ScheduleVehicleOption[]; warnings: string[];
   returnTo?: "request" | "confirm"; allowConfirm?: boolean;
   canMoveUp?: boolean; canMoveDown?: boolean;
+  visitOrderRank?: number | null;
 }) {
   const first = items[0];
   const done = status === "DONE";
@@ -38,7 +39,13 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
       <div className="dispatch-job-top">
         <div className="dispatch-job-top-main">
           {!done ? <ScheduleSelectCheckbox id={first.id} ids={items.map((item) => item.id)} /> : null}
-          <div><strong>{locations.join(" · ")}</strong><em className="dispatch-consolidate-badge">{label}</em></div>
+          <div>
+            <strong>{locations.join(" · ")}</strong>
+            {visitOrderRank != null ? (
+              <em className="dispatch-visit-order" title="같은 차량 방문 순서">순서 {visitOrderRank}</em>
+            ) : null}
+            <em className="dispatch-consolidate-badge">{label}</em>
+          </div>
         </div>
         <b>{totalLabel}</b>
       </div>
@@ -103,12 +110,12 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
           <input type="hidden" name="id" value={first.id} /><input type="hidden" name="date" value={date} /><input type="hidden" name="operation" value={operation} />
           <button className="dispatch-flow-button dispatch-card-action" type="submit">{actionLabel} · {items.length}건</button>
         </form> : null}
-        {!done ? <form action={splitConsolidateSchedules} onSubmit={(event) => { if (!confirm("묶음을 해제할까요? 차량은 그대로 둡니다.")) event.preventDefault(); }}>
+        {!done ? <form action={splitConsolidateSchedules} onSubmit={(event) => { if (!confirm("이 합차 그룹을 해제할까요? 차량은 그대로 둡니다.")) event.preventDefault(); }}>
           <input type="hidden" name="date" value={date} /><input type="hidden" name="groupId" value={groupId} />
           <input type="hidden" name="returnTo" value={returnTo} />
-          <button className="dispatch-secondary-button dispatch-card-action" type="submit">묶음 해제</button>
+          <button className="dispatch-secondary-button dispatch-card-action" type="submit">합차 해제</button>
         </form> : null}
-        {!done ? <ConfirmSubmit action={deleteScheduleGroup} buttonClassName="dispatch-delete-button dispatch-card-action" extraFields={{ date, returnTo }} id={first.id} message={`이 묶음의 신청·확정 일정 ${items.length}건을 삭제할까요?`} /> : null}
+        {!done ? <ConfirmSubmit action={deleteScheduleGroup} buttonClassName="dispatch-delete-button dispatch-card-action" extraFields={{ date, returnTo }} id={first.id} message={`이 합차의 신청·확정 일정 ${items.length}건을 삭제할까요?`} /> : null}
       </div>
     </article>
   );

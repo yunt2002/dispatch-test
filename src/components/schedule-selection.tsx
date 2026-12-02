@@ -99,7 +99,7 @@ export function ScheduleSelectionRoot({
           </div>
           <div className="dispatch-bulk-bar-actions">
             {allowConfirm ? <form action={confirmSchedules} onSubmit={(event) => {
-              if (!selectedConfirmableIds.length || !confirm(`선택한 확정 대기 ${selectedConfirmableIds.length}건을 배차 확정할까요? 확인 사항과 차량을 먼저 검토하세요.`)) event.preventDefault();
+              if (!selectedConfirmableIds.length || !confirm(`선택한 신청 ${selectedConfirmableIds.length}건을 배차 확정할까요? 확인 사항과 차량을 먼저 검토하세요.`)) event.preventDefault();
             }}>
               <input type="hidden" name="date" value={date} />
               <input type="hidden" name="returnTo" value={returnTo} />

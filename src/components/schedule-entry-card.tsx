@@ -56,6 +56,7 @@ export function ScheduleEntryCard({
   boxLoadingTarget,
   canMoveUp = false,
   canMoveDown = false,
+  visitOrderRank = null,
 }: {
   id: string;
   date: string;
@@ -90,6 +91,7 @@ export function ScheduleEntryCard({
   boxLoadingTarget: string;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
+  visitOrderRank?: number | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [editCustomer, setEditCustomer] = useState(customerName ?? "");
@@ -247,6 +249,11 @@ export function ScheduleEntryCard({
           <div>
             <strong>{locationName}</strong>
             <span>{regionTypeLabel}</span>
+            {visitOrderRank != null ? (
+              <em className="dispatch-visit-order" title="같은 차량 방문 순서">
+                순서 {visitOrderRank}
+              </em>
+            ) : null}
             {consolidateLabel ? (
               <em className="dispatch-consolidate-badge">{consolidateLabel}</em>
             ) : null}
