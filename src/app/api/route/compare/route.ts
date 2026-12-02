@@ -120,13 +120,13 @@ export async function POST(request: Request) {
     const rows = allRows.filter((row) => !excludedRows.includes(row.rowNumber));
     if (!rows.length) return NextResponse.json({ error: "모든 품목을 제외할 수 없습니다. 분석할 품목을 선택하세요." }, { status: 400 });
     stage = "data";
-    const [customers, customProducts, staria] = await Promise.all([prisma.customer.findMany({ where: { isActive: true }, select: { customerName: true, address: true } }), loadCustomProducts(), prisma.vehicleType.findFirst({ where: { vehicleName: "스타리아", isActive: true }, select: { maxPallet: true, maxWeight: true } })]);
+    const [customProducts, staria] = await Promise.all([loadCustomProducts(), prisma.vehicleType.findFirst({ where: { vehicleName: "스타리아", isActive: true }, select: { maxPallet: true, maxWeight: true } })]);
     const vehicles = simulationFleet(staria);
     const stariaUsable = vehicles.some((vehicle) => vehicle.name === "스타리아");
     if (!stariaUsable && rows.some((row) => /스타리아/.test(row.transport))) return NextResponse.json({ error: "스타리아 납품이 있습니다. 설정 → 차량에서 사용 중인 스타리아의 적재 한도를 확인하세요." }, { status: 422 });
     const vehicleNames = vehicles.map((vehicle) => vehicle.name);
     const overrideAddress = (row: typeof rows[number]) => addressOverrides[String(row.rowNumber)] || null;
-    const registeredAddress = (row: typeof rows[number]) => row.workbookAddress || confirmedSimulationAddress(row.customer, row.location) || customers.find((c) => c.customerName.trim() === row.customer.trim())?.address?.trim() || resolveCustomerAddress(row.customer) || null;
+    const registeredAddress = (row: typeof rows[number]) => row.workbookAddress || confirmedSimulationAddress(row.customer, row.location) || resolveCustomerAddress(row.customer) || null;
     const portReference = (row: typeof rows[number]) => !overrideAddress(row) && !row.workbookAddress && simulationAddressIssue(row.location, registeredAddress(row)) ? simulationPortReference(row.location) : null;
     const addressFor = (row: typeof rows[number]) => overrideAddress(row) || portReference(row)?.address || registeredAddress(row);
     const fileHash = createHash("sha256").update(bytes).digest("hex");

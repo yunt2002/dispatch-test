@@ -13,7 +13,6 @@ import { loadCustomProducts } from "@/lib/custom-product-server";
 import { findCustomProduct } from "@/lib/custom-product";
 import {
   EXCEL_DAY_REPLACE_WHERE,
-  extractNoteAddress,
   isExcelDayReplaceableEntry,
   missingLocationNames,
   missingProductNames,
@@ -162,41 +161,7 @@ async function ensureMissingRegions(rows: ExcelDayRegisterRow[], knownLocations:
   return missing.length;
 }
 
-async function upsertCustomerAddress(customerName: string, address: string) {
-  const existing = await prisma.customer.findFirst({
-    where: { customerName, isActive: true },
-    select: { id: true, address: true },
-  });
-  if (!existing) return;
-  if (existing.address?.trim()) return;
-  await prisma.customer.updateMany({ where: { id: existing.id, address: existing.address }, data: { address } });
-}
-
-type CustomerAddress = { customerName: string | null; address: string | null };
-
-async function finishExcelDay(
-  deliveryDate: string,
-  loadAddresses: (() => CustomerAddress[] | Promise<CustomerAddress[]>) | null,
-  rebalance: boolean,
-) {
-  let addressesFailed = false;
-  if (loadAddresses) {
-    try {
-      for (const { customerName, address } of await loadAddresses()) {
-        if (!customerName || !address) continue;
-        try {
-          await upsertCustomerAddress(customerName, address);
-        } catch (error) {
-          addressesFailed = true;
-          console.error("엑셀 등록 후 거래처 주소 보강 실패", deliveryDate, error);
-        }
-      }
-    } catch (error) {
-      addressesFailed = true;
-      console.error("엑셀 등록 후 주소 대상 조회 실패", deliveryDate, error);
-    }
-  }
-
+async function finishExcelDay(deliveryDate: string, rebalance: boolean) {
   let fleetFailed = false;
   if (rebalance) {
     try {
@@ -207,37 +172,25 @@ async function finishExcelDay(
     }
   }
 
-  const excelRetry = addressesFailed ? fleetFailed ? "both" : "addresses" : fleetFailed ? "fleet" : undefined;
-  const failedSteps = [addressesFailed ? "거래처 주소 보강" : null, fleetFailed ? "차량 재배정" : null].filter(Boolean);
   return {
-    excelRetry,
-    notice: excelRetry ? `일정은 저장됐습니다. ${failedSteps.join("·")}에 실패했습니다. 실패한 작업만 다시 실행할 수 있습니다.` : undefined,
+    excelRetry: fleetFailed ? "fleet" : undefined,
+    notice: fleetFailed
+      ? "일정은 저장됐습니다. 차량 재배정에 실패했습니다. 실패한 작업만 다시 실행할 수 있습니다."
+      : undefined,
   };
 }
 
 export async function retryExcelDayFollowUp(formData: FormData) {
   const date = text(formData, "date");
   const retry = text(formData, "retry");
+  // addresses/both는 예전 Customer 테이블 보강용. 주소는 ScheduleEntry에 있으므로 fleet만 재실행.
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (retry !== "addresses" && retry !== "fleet" && retry !== "both")) {
     go({ error: "다시 실행할 납품일과 작업을 확인하세요." });
   }
-  const loadAddresses = retry === "fleet" ? null : async () => {
-    const entries = await prisma.scheduleEntry.findMany({
-      where: {
-        deliveryDate: date,
-        source: "EXCEL",
-        status: { not: "CANCELLED" },
-        OR: [{ deliveryAddress: { not: null } }, { notes: { not: null } }],
-      },
-      select: { customerName: true, notes: true, deliveryAddress: true },
-      orderBy: [{ visitOrder: "asc" }, { id: "asc" }],
-    });
-    return entries.map(({ customerName, notes, deliveryAddress }) => ({
-      customerName,
-      address: deliveryAddress?.trim() || extractNoteAddress(notes),
-    }));
-  };
-  const response = await finishExcelDay(date, loadAddresses, retry !== "addresses");
+  if (retry === "addresses") {
+    go({ date, ok: "추가 후처리할 항목이 없습니다." });
+  }
+  const response = await finishExcelDay(date, true);
   go({ date, ok: response.excelRetry ? undefined : "엑셀 등록 후처리를 완료했습니다.", ...response });
 }
 
@@ -480,22 +433,8 @@ async function finalizeExcelDayRegistration(
     createdDates.length ? createdDates : dates,
   );
 
-  // 날짜마다 주소·차량 재배정을 돌리면(특히 공급계획 전체) 수 분 걸려 UI가 멈춘다.
-  // 주소는 거래처 단위 1회, 차량 재배정은 이동할 일자만.
-  const uniqueAddresses = new Map<string, string>();
-  for (const item of createdRows) {
-    const name = item.schedule.customerName?.trim();
-    if (!name || !item.address?.trim()) continue;
-    if (!uniqueAddresses.has(name)) uniqueAddresses.set(name, item.address.trim());
-  }
-  const followUp = await finishExcelDay(
-    redirectDate,
-    uniqueAddresses.size
-      ? async () =>
-          [...uniqueAddresses.entries()].map(([customerName, address]) => ({ customerName, address }))
-      : null,
-    true,
-  );
+  // 차량 재배정은 이동할 일자만 (전체 날짜 루프는 피한다).
+  const followUp = await finishExcelDay(redirectDate, true);
 
   const warnCount = createdRows.filter(({ logisticsFallback }) => logisticsFallback).length;
   const dateLabel =
@@ -784,7 +723,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
       return { ok: true, done: false, index, total, date: deliveryDate, created: 0, removed };
     }
     const focusDate = preferredDate && isIsoDate(preferredDate) ? preferredDate : deliveryDate;
-    const followUp = await finishExcelDay(focusDate, null, true);
+    const followUp = await finishExcelDay(focusDate, true);
     return {
       ok: true,
       done: true,
@@ -940,21 +879,8 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
 
     const focusDate =
       preferredDate && isIsoDate(preferredDate) ? preferredDate : deliveryDate;
-    const uniqueAddresses = new Map<string, string>();
-    for (const item of day.createdRows) {
-      const name = item.schedule.customerName?.trim();
-      if (!name || !item.address?.trim()) continue;
-      if (!uniqueAddresses.has(name)) uniqueAddresses.set(name, item.address.trim());
-    }
-    // 마지막 날 후처리: 보드로 돌아갈 날짜 기준 재배정 + 당일 주소만(전체 루프는 클라이언트)
-    const followUp = await finishExcelDay(
-      focusDate,
-      uniqueAddresses.size
-        ? async () =>
-            [...uniqueAddresses.entries()].map(([customerName, address]) => ({ customerName, address }))
-        : null,
-      true,
-    );
+    // 마지막 날 후처리: 보드로 돌아갈 날짜 기준 재배정
+    const followUp = await finishExcelDay(focusDate, true);
 
     await prisma.appLog.create({
       data: {

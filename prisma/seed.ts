@@ -49,16 +49,9 @@ const FLEX = ["세종", "아산"];
 
 async function main() {
   await prisma.appLog.deleteMany();
-  await prisma.dispatchGroup.deleteMany();
-  await prisma.dispatchResult.deleteMany();
-  await prisma.shipment.deleteMany();
-  await prisma.planSession.deleteMany();
-  await prisma.routeCustomer.deleteMany();
-  await prisma.customer.deleteMany();
   await prisma.product.deleteMany();
   await prisma.productLoadingMaster.deleteMany();
   await prisma.regionMaster.deleteMany();
-  await prisma.route.deleteMany();
   await prisma.vehicleType.deleteMany();
   await prisma.appSetting.deleteMany();
 
@@ -165,46 +158,6 @@ async function main() {
         customers: family.customers,
       }),
     })),
-  });
-
-  await prisma.route.createMany({
-    data: [
-      {
-        id: "route-local",
-        routeCode: "R-LOCAL",
-        routeName: "지방납품",
-        preferredVehicleTypeId: VEHICLE_IDS.v1,
-        description: "레거시 보조 루트",
-      },
-      {
-        id: "route-capital",
-        routeCode: "R-CAPITAL",
-        routeName: "수도권납품",
-        preferredVehicleTypeId: VEHICLE_IDS.v2,
-        description: "레거시 보조 루트",
-      },
-      {
-        id: "route-express",
-        routeCode: "R-EXPRESS",
-        routeName: "긴급/소량",
-        preferredVehicleTypeId: VEHICLE_IDS.staria,
-      },
-      {
-        id: "route-charter",
-        routeCode: "R-CHARTER",
-        routeName: "용차",
-      },
-      {
-        id: "route-courier",
-        routeCode: "R-COURIER",
-        routeName: "경동택배 등",
-      },
-      {
-        id: "route-other",
-        routeCode: "R-OTHER",
-        routeName: "기타/미분류",
-      },
-    ],
   });
 
   console.log(
