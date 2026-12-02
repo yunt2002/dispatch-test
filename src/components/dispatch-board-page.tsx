@@ -20,6 +20,7 @@ import { matchRouteZone } from "@/lib/route-master";
 import { summarizeVehicleWeight } from "@/lib/vehicle-weight-summary";
 import { groupScheduleCards } from "@/lib/schedule-card-groups";
 import { EXTERNAL_TRANSPORTS, externalTransport } from "@/lib/external-transport";
+import { summarizeCharterEntries } from "@/lib/charter-summary";
 import { TripSchedulePreview } from "@/components/trip-schedule-preview";
 import { DeliverySchedulePreview } from "@/components/delivery-schedule-preview";
 import { deliveryScheduleMeta } from "@/lib/delivery-schedule-meta";
@@ -179,6 +180,22 @@ export default async function HomePage({
       weight,
     };
   });
+
+  const charterSummary = summarizeCharterEntries(
+    activeEntries.map((entry) => {
+      const selected = selectedVehicle(entry);
+      const isCharter =
+        selected?.vehicleTypeId === "external:charter" ||
+        /용차/.test(selected?.vehicleName ?? entry.logistics ?? "");
+      return {
+        id: entry.id,
+        consolidateGroupId: entry.consolidateGroupId,
+        palletCount: entry.palletCount,
+        charterFare: resolveCharterFare(entry),
+        isCharter,
+      };
+    }),
+  );
 
   const zoneHints = [
     ...new Set(
@@ -475,7 +492,7 @@ export default async function HomePage({
               <div>
                 <h2>{formatSheetDate(date)} 요약</h2>
                 <p>
-                  호차별 적재·확인 사항입니다. 아래 호차별 납품일정을 본 뒤{" "}
+                  호차 적재·용차비·확인 사항입니다. 아래 호차별 납품일정을 본 뒤{" "}
                   <a href={deliveryHref}>납품예상</a>에서 합차하거나{" "}
                   <a href={boardHref}>확정·완료</a>로 이어가세요.
                 </p>
@@ -526,6 +543,34 @@ export default async function HomePage({
                     </article>
                   );
                 })}
+                <article
+                  className={`dispatch-request-load dispatch-request-load-charter${
+                    charterSummary.count > 0 && charterSummary.missingFareCount > 0 ? " is-alert" : ""
+                  }`}
+                  aria-label="용차 요약"
+                >
+                  <strong>용차</strong>
+                  <span>
+                    {charterSummary.count
+                      ? `${formatNumber(charterSummary.count)}건 · ${formatNumber(charterSummary.pallets)} PLT`
+                      : "배정 없음"}
+                  </span>
+                  <b>
+                    {charterSummary.totalFare > 0
+                      ? `합계 ${formatNumber(charterSummary.totalFare)}원`
+                      : charterSummary.count > 0
+                        ? "비용 미입력"
+                        : "0원"}
+                  </b>
+                  <small>
+                    {charterSummary.tripCount > 0
+                      ? `운행 ${formatNumber(charterSummary.tripCount)}`
+                      : "운행 0"}
+                    {charterSummary.missingFareCount > 0
+                      ? ` · 미입력 ${formatNumber(charterSummary.missingFareCount)}`
+                      : ""}
+                  </small>
+                </article>
               </div>
 
               <div className="dispatch-request-notices" aria-label="확인 사항">

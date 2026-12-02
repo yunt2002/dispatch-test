@@ -42,7 +42,7 @@ export const USER_GUIDE_SECTIONS = [
             <strong>배차 관리</strong> — 메인·공급·납품예상·확정을 탭으로 나눔
             <ul>
               <li>
-                <strong>메인</strong> — 당일 요약·호차별 납품일정
+                <strong>메인</strong> — 당일 요약(호차·용차비)·호차별 납품일정
               </li>
               <li>
                 <strong>일일 공급 계획</strong> — 공급 수량 확인·수정
@@ -91,7 +91,7 @@ export const USER_GUIDE_SECTIONS = [
         <p>
           <strong>배차 관리</strong> 상단에서{" "}
           <strong>메인 / 일일 공급 계획 / 납품예상 일정표 / 확정·완료</strong>를 고릅니다.
-          <strong>메인</strong>은 당일 요약과 호차별 납품일정,{" "}
+          <strong>메인</strong>은 당일 요약(호차 적재·용차비 합계)과 호차별 납품일정,{" "}
           <strong>납품예상</strong>은 납품예상 표와 신청 합차입니다. 확인이 끝나면{" "}
           <strong>확정·완료</strong>로 이동합니다.
         </p>
