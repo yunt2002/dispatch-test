@@ -17,7 +17,6 @@ import {
   missingLocationNames,
   missingProductNames,
   isIsoDate,
-  notesWithExcelDayMeta,
   normalizeProductKey,
   parseExcelDayRegisterRows,
   pickFocusDate,
@@ -324,7 +323,7 @@ async function finalizeExcelDayRegistration(
         warningsJson: JSON.stringify(warnings),
         logistics: selected?.vehicleName || row.logistics || null,
         staff: resolveStaff(row, previousStaffByDate.get(deliveryDate) ?? new Map()),
-        notes: notesWithExcelDayMeta({ address }),
+        notes: null,
         deliveryAddress: address,
         charterFare:
           row.vehicleHint === "용차" || /용차/.test(row.logistics)
@@ -816,7 +815,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
           warningsJson: JSON.stringify(warnings),
           logistics: selected?.vehicleName || row.logistics || null,
           staff: resolveStaff(row, previousStaff),
-          notes: notesWithExcelDayMeta({ address }),
+          notes: null,
           deliveryAddress: address,
           charterFare:
             row.vehicleHint === "용차" || /용차/.test(row.logistics)

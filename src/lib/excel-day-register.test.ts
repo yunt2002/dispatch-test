@@ -4,24 +4,21 @@ import ExcelJS from "exceljs";
 import {
   EXCEL_DAY_PRESERVED_STATUSES,
   EXCEL_DAY_REPLACE_WHERE,
-  extractNoteAddress,
   isExcelDayReplaceableEntry,
   logisticsVehicleHint,
   missingLocationNames,
   missingProductNames,
-  extractNoteCharterCompany,
-  extractNoteCharterFare,
-  notesWithCharterCompany,
-  notesWithCharterFare,
-  notesWithExcelDayMeta,
-  notesWithWorkbookAddress,
   parseExcelDayRegisterRows,
   recommendExcelDayRow,
-  setNoteCharterCompany,
-  setNoteCharterFare,
   summarizeExcelDayRegisterRows,
 } from "./excel-day-register";
 import { excelUploadError } from "./excel-upload";
+import {
+  extractNoteCharterCompany,
+  extractNoteCharterFare,
+  setNoteCharterCompany,
+  setNoteCharterFare,
+} from "./schedule-note-fields";
 import { explicitScheduleVehicleReason } from "./schedule-vehicle-source";
 
 test("물류 열을 자사 차량·용차·택배로 매핑한다", () => {
@@ -122,10 +119,6 @@ test("개정안 PLT·용차비용 헤더에서 PLT만 읽고 수량합계는 PLT
     ],
   );
   assert.equal(rows[0]?.charterFare, 500000);
-  assert.equal(
-    notesWithExcelDayMeta({ address: "창원시 진해구 신항10로 12", charterFare: rows[0].charterFare }),
-    null,
-  );
 });
 
 test("음수 수량·박스 조정행은 PLT를 적재 합산에 넣지 않는다", () => {
@@ -190,42 +183,13 @@ test("엑셀 업로드는 내용이 있는 4 MB 이하 .xlsx 파일을 허용한
   assert.match(excelUploadError({ name: "일정.xls", size: 100 }) ?? "", /\.xlsx/);
 });
 
-test("비고 도로명을 notes 주소 형식으로 붙인다", () => {
-  assert.equal(notesWithWorkbookAddress("김해시 상동로 504"), "주소: 김해시 상동로 504");
-  assert.equal(notesWithWorkbookAddress("김해시 상동로 504", "긴급"), "긴급\n주소: 김해시 상동로 504");
-  assert.equal(notesWithWorkbookAddress(null, "메모"), "메모");
-  assert.equal(extractNoteAddress("주소: 경상남도 창원시 진해구 신항10로 12"), "경상남도 창원시 진해구 신항10로 12");
-  assert.equal(extractNoteAddress("긴급\n주소: 세종특별자치시 연서면 공단로 117"), "세종특별자치시 연서면 공단로 117");
-  assert.equal(extractNoteAddress("일반 메모"), null);
-});
-
-test("용차비 메모를 붙이고 읽는다", () => {
-  assert.equal(notesWithCharterFare(250000), "용차비: 250000");
-  assert.equal(notesWithCharterFare(250000, "주소: 충주시 용탄동"), "주소: 충주시 용탄동\n용차비: 250000");
-  assert.equal(notesWithCharterFare(null, "메모"), "메모");
+test("이관용 notes 헬퍼는 용차비·업체를 읽고 지운다", () => {
   assert.equal(extractNoteCharterFare("용차비: 250000"), 250000);
   assert.equal(extractNoteCharterFare("주소: A\n용차비: 500,000"), 500000);
   assert.equal(extractNoteCharterFare("일반 메모"), null);
-});
-
-test("용차비 메모를 수정·삭제한다", () => {
   assert.equal(setNoteCharterFare("주소: A\n용차비: 200000", 180000), "주소: A\n용차비: 180000");
   assert.equal(setNoteCharterFare("용차비: 200000", null), null);
-  assert.equal(setNoteCharterFare("주소: A", 250000), "주소: A\n용차비: 250000");
-});
-
-test("용차업체 메모를 붙이고 수정한다", () => {
-  assert.equal(notesWithCharterCompany("금수레"), "용차업체: 금수레");
-  assert.equal(notesWithCharterCompany("금수레", "용차비: 500000"), "용차비: 500000\n용차업체: 금수레");
   assert.equal(extractNoteCharterCompany("용차업체: 금수레"), "금수레");
   assert.equal(setNoteCharterCompany("용차비: 1\n용차업체: A", "B"), "용차비: 1\n용차업체: B");
   assert.equal(setNoteCharterCompany("용차업체: A", null), null);
-  assert.equal(
-    notesWithExcelDayMeta({ address: "서울", charterFare: 1000, charterCompany: "금수레" }),
-    null,
-  );
-  assert.equal(
-    notesWithExcelDayMeta({ address: "서울", existingNotes: "긴급" }),
-    "긴급",
-  );
 });

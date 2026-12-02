@@ -1,25 +1,11 @@
 import type ExcelJS from "exceljs";
 import {
   extractComparisonShipments,
-  extractWorkbookAddress,
   findComparisonSheet,
   type ComparisonShipment,
 } from "@/lib/comparison-workbook";
 import { recommendForQuantity } from "@/lib/dispatch-group";
-import {
-  extractNoteCharterCompany,
-  extractNoteCharterFare,
-  setNoteCharterCompany,
-  setNoteCharterFare,
-} from "@/lib/schedule-note-fields";
 import { simulationVehicleName } from "@/lib/simulation-vehicles";
-
-export {
-  extractNoteCharterCompany,
-  extractNoteCharterFare,
-  setNoteCharterCompany,
-  setNoteCharterFare,
-} from "@/lib/schedule-note-fields";
 
 export type LogisticsVehicleHint = "1호차" | "2호차" | "스타리아" | "용차" | "택배" | null;
 
@@ -298,57 +284,6 @@ export function recommendExcelDayRow(
   };
 }
 
-export function notesWithWorkbookAddress(address: string | null, existingNotes?: string | null) {
-  const base = existingNotes?.trim() || "";
-  if (!address?.trim()) return base || null;
-  if (base.includes(address.trim())) return base;
-  return base ? `${base}\n주소: ${address.trim()}` : `주소: ${address.trim()}`;
-}
-
-/** 용차 행의 엑셀 운임을 메모에 남긴다. 같은 금액이 여러 품목 행에 반복될 수 있다. */
-export function notesWithCharterFare(fare: number | null | undefined, existingNotes?: string | null) {
-  const base = existingNotes?.trim() || "";
-  if (fare == null || !Number.isFinite(fare) || fare < 0) return base || null;
-  const line = `용차비: ${Math.round(fare)}`;
-  if (/용차비\s*:/.test(base)) return base;
-  return base ? `${base}\n${line}` : line;
-}
-
-export function notesWithCharterCompany(company: string | null | undefined, existingNotes?: string | null) {
-  const base = existingNotes?.trim() || "";
-  const name = company?.trim();
-  if (!name) return base || null;
-  const line = `용차업체: ${name}`;
-  if (/용차업체\s*:/.test(base)) return base;
-  return base ? `${base}\n${line}` : line;
-}
-
-/**
- * 자유 메모만 notes에 남긴다.
- * 주소·용차비·업체는 ScheduleEntry 컬럼(`deliveryAddress`/`charterFare`/`charterCompany`)으로 저장.
- */
-export function notesWithExcelDayMeta(input: {
-  address?: string | null;
-  charterFare?: number | null;
-  charterCompany?: string | null;
-  existingNotes?: string | null;
-}) {
-  void input.address;
-  void input.charterFare;
-  void input.charterCompany;
-  return input.existingNotes?.trim() || null;
-}
-
-/** 메모(비고)에 `주소: ...` 또는 도로명 주소가 있으면 추출한다. */
-export function extractNoteAddress(notes: string | null | undefined): string | null {
-  if (!notes?.trim()) return null;
-  const road = extractWorkbookAddress(notes);
-  if (road) return road;
-  const tagged = notes.match(/주소\s*:\s*([^\n\r]+)/);
-  const value = tagged?.[1]?.trim();
-  return value && value.length >= 5 ? value : null;
-}
-
 export function normalizeProductKey(name: string) {
   return name.replace(/\s+/g, " ").trim().normalize("NFKC").toLocaleLowerCase("ko-KR");
 }
@@ -381,4 +316,3 @@ export function missingLocationNames(
   return [...missing].sort((a, b) => a.localeCompare(b, "ko"));
 }
 
-export { extractWorkbookAddress };

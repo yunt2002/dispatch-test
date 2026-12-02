@@ -33,8 +33,8 @@ export default async function PlanUploadPage({
 
       <Alert variant="info" title="쓰는 방법">
         홈과 동일한 등록입니다. 여기서는 납품예상·파일 전체가 기본이고, 일상은 홈에서 보드
-        날짜 기준으로 등록하면 됩니다. 엑셀 신청(PLANNED)만 교체되며 확정·완료·취소·수동
-        등록은 남습니다.
+        날짜 기준으로 등록하면 됩니다. 엑셀에서 올린 신청 건만 교체되며 확정·완료·취소와
+        수동으로 고친 건은 남습니다.
       </Alert>
 
       <ScheduleRegisterPanel

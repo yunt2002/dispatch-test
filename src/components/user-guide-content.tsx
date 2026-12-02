@@ -93,7 +93,7 @@ export const USER_GUIDE_SECTIONS = [
             <strong>신청</strong> — 새로 등록됐거나 아직 확정 전인 건
           </li>
           <li>
-            <strong>배차 확정</strong> — 오늘 그 차로 가기로 확정한 건
+            <strong>배차 확정</strong> — 선택한 납품일에 그 차로 가기로 확정한 건
           </li>
           <li>
             <strong>납품 완료</strong> — 처리가 끝난 건
@@ -143,12 +143,11 @@ export const USER_GUIDE_SECTIONS = [
             엑셀(.xlsx, 최대 4 MB)을 점선 영역에 <strong>끌어다 놓거나 클릭</strong>해 선택합니다.
           </li>
           <li>
-            기본은 파일에 있는 공급일을 <strong>모두</strong> 등록합니다. 필요할 때만{" "}
-            <strong>기간 지정</strong>을 켭니다.
+            홈의 기본은 <strong>지금 보드에 보이는 납품일만</strong> 등록합니다. 여러 날이
+            필요하면 <strong>기간 지정</strong> 또는 <strong>파일 전체</strong>로 바꿉니다.
           </li>
           <li>
-            기본은 보드에 보이는 날짜만 등록합니다. 미리보기에서 건수·납품직원을 확인한 뒤 등록
-            을 누릅니다.
+            미리보기에서 건수·납품직원을 확인한 뒤 등록을 누릅니다.
           </li>
           <li>
             배차 관리의 <strong>계획·일정 → 일일 공급 계획</strong>에 표시됩니다. 기본은
@@ -175,14 +174,13 @@ export const USER_GUIDE_SECTIONS = [
             엑셀(.xlsx)을 올립니다.
           </li>
           <li>
-            기본은 보드에 보이는 날짜만 등록합니다. 미리보기에서 건수·물류·납품직원을
-            확인합니다.
+            홈의 기본은 보드 날짜만입니다. 미리보기에서 건수·물류·납품직원을 확인합니다.
           </li>
           <li>
             등록하면 해당 일자의 <strong>엑셀 신청</strong> 건만 엑셀 행으로
-            교체합니다. <strong>확정·완료·취소·수동 등록</strong>은 남습니다. 차량은 엑셀{" "}
-            <strong>물류</strong>(또는 <strong>분류</strong>) 열을 그대로 씁니다(AI 재배정
-            없음).
+            교체합니다. <strong>확정·완료·취소</strong> 건과 수동으로 고친 건은 남습니다.
+            차량은 엑셀 <strong>물류</strong>(또는 <strong>분류</strong>) 열을 그대로
+            씁니다(AI 재배정 없음).
           </li>
           <li>
             <strong>PLT</strong>·용차 행의 <strong>용차비용</strong>(숫자만)은 카드에
