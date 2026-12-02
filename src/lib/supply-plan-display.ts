@@ -5,6 +5,14 @@ import { formatSheetDate, formatSheetDateYear } from "@/lib/format";
 
 const SKIP_SHEET = /예상\s*재고|재고\s*\(/i;
 
+/** 넓은 병합 + 「공급계획/공급수량」 문구면 시트·블록 제목으로 본다 (중간 행 포함). */
+export function isSupplyPlanSectionTitle(text: string, colSpan?: number): boolean {
+  if ((colSpan ?? 1) < 8) return false;
+  const compact = text.replace(/\s+/g, "");
+  if (!compact) return false;
+  return /공급계획|공급수량/.test(compact);
+}
+
 /** 공급계획 헤더로 쓸 수 있는 연도. 수량(4만 등)→2009 날짜 오인을 막는다. */
 export function isPlausibleSupplyPlanDate(iso: string): boolean {
   const year = Number(iso.slice(0, 4));
@@ -13,7 +21,7 @@ export function isPlausibleSupplyPlanDate(iso: string): boolean {
 
 export type SupplyPlanDisplayCell = {
   text: string;
-  /** 날짜 헤더 / 공급 수량 / 지표 라벨 / 시트 제목 */
+  /** 날짜 헤더 / 공급 수량 / 지표 라벨 / 블록·시트 제목 */
   role?: "date" | "supply" | "metric" | "title";
   /** 날짜 헤더 셀의 ISO (YYYY-MM-DD) */
   isoDate?: string;
@@ -751,7 +759,7 @@ export function extractSupplyPlanDisplay(
           line.push({ ...base, role: "metric" });
           continue;
         }
-        if (merge && merge.colSpan >= 8 && r <= 3) {
+        if (isSupplyPlanSectionTitle(text, merge?.colSpan)) {
           line.push({ ...base, role: "title" });
           continue;
         }
