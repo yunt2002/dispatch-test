@@ -61,3 +61,22 @@ test("중간 블록 공급계획 제목으로 거래처를 구분한다", async 
     `지엠비 블록이 삼보모터스로 붙으면 안 됨: ${JSON.stringify(gmb.slice(0, 3))}`,
   );
 });
+
+test("코아오토 시트는 광주 위치와 괄호 품번을 채운다", async () => {
+  const wb = await loadWorkbook(readFileSync(fixture));
+  const parsed = parseDailySupplyPlan(wb, {});
+  const corea = parsed.rows.filter((row) => row.sheetName.includes("코아오토"));
+  assert.ok(corea.length > 0, "코아오토 공급 행이 있어야 함");
+  assert.ok(
+    corea.every((row) => row.customerName === "코아오토모티브"),
+    `정식 거래처명 기대: ${JSON.stringify(corea.slice(0, 2))}`,
+  );
+  assert.ok(
+    corea.every((row) => row.locationName === "광주"),
+    `위치 광주 기대: ${JSON.stringify(corea.slice(0, 2))}`,
+  );
+  assert.ok(
+    corea.some((row) => /MS131|MA023/i.test(row.productCode)),
+    `괄호 품번 기대: ${JSON.stringify(corea.slice(0, 3))}`,
+  );
+});

@@ -24,4 +24,11 @@ describe("delivery customers / 납품 root", () => {
       "LOCAL_1HO",
     );
   });
+
+  it("maps short sheet name 코아오토 to 코아오토모티브 / 광주", () => {
+    const hit = matchDeliveryCustomer("코아오토");
+    assert.equal(hit?.name, "코아오토모티브");
+    assert.equal(hit?.locationHint, "광주");
+    assert.equal(matchDeliveryCustomer("코아오토(Y)")?.name, "코아오토모티브");
+  });
 });

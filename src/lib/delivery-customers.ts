@@ -60,7 +60,8 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
   {
     id: "corea-auto",
     name: "코아오토모티브",
-    aliases: ["코아오토모티브", "corea"],
+    // 공급 계획 시트명 `코아오토(Y)` · 업무 표기 `코아오토`도 정식명으로 맞춘다.
+    aliases: ["코아오토모티브", "코아오토", "corea"],
     address: "광주광역시 북구 첨단벤처로60번길 20 (대촌동)",
     locationHint: "광주",
     vehicleHint: "1HO",
@@ -207,6 +208,15 @@ export function matchDeliveryCustomer(
   for (const customer of ranked) {
     const keys = [customer.name, ...customer.aliases].map(norm);
     if (keys.some((key) => key && key.length >= 2 && n.includes(key))) {
+      return customer;
+    }
+  }
+
+  // 3) 시트 짧은 표기가 정식명의 앞부분인 경우 (코아오토 ⊂ 코아오토모티브)
+  //    4글자 미만은 "만도"→"만도브로제"처럼 잘못 붙을 수 있어 제외
+  for (const customer of ranked) {
+    const keys = [customer.name, ...customer.aliases].map(norm);
+    if (keys.some((key) => key && n.length >= 4 && key.length > n.length && key.includes(n))) {
       return customer;
     }
   }

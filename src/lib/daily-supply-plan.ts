@@ -132,16 +132,32 @@ function inferCustomer(sheetName: string, blockLabel: string): string {
   return sheetCustomerHint(sheetName) || "미확인";
 }
 
+const PRODUCT_CODE_TOKEN = /^[A-Z0-9][A-Z0-9._-]{4,}$/i;
+
 function splitProductLabel(label: string): { productName: string; productCode: string } {
   const lines = label
     .split(/\n/)
     .map((line) => line.trim())
     .filter(Boolean);
   if (!lines.length) return { productName: "", productCode: "" };
-  // 코드처럼 보이는 마지막 줄
-  const codeLike = [...lines].reverse().find((line) => /^[A-Z0-9][A-Z0-9._-]{4,}$/i.test(line));
-  const productName = lines.filter((line) => line !== codeLike).join(" ").trim() || lines[0];
-  return { productName, productCode: codeLike ?? "" };
+
+  // 1) 단독 줄 품번 (LG형)
+  let codeLike = [...lines].reverse().find((line) => PRODUCT_CODE_TOKEN.test(line)) ?? "";
+
+  // 2) 품명 괄호 품번 — MAIN MAGNET (MS131-0241004M-01)
+  if (!codeLike) {
+    const joined = lines.join(" ");
+    const paren = joined.match(/\(([A-Z0-9][A-Z0-9._-]{4,})\)\s*$/i);
+    if (paren) codeLike = paren[1]!;
+  }
+
+  let productName = lines.filter((line) => line !== codeLike).join(" ").trim() || lines[0]!;
+  if (codeLike) {
+    productName = productName
+      .replace(new RegExp(`\\(\\s*${codeLike.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\)\\s*$`, "i"), "")
+      .trim();
+  }
+  return { productName: productName || lines[0]!, productCode: codeLike };
 }
 
 function convertEa(
@@ -308,18 +324,21 @@ export function parseDailySupplyPlan(
         const lg = lgCustomerAndProduct(row);
         const label = blockLabelNear(sheet, r, maxCol);
         const sectionCustomer = sectionCustomerNear(sheet, r, maxCol);
-        const customerName = lg
-          ? matchDeliveryCustomer(lg.customer)?.name ?? lg.customer
-          : matchDeliveryCustomer(sectionCustomer)?.name ??
-            (sectionCustomer || inferCustomer(sheetName, label));
+        const rawCustomer = lg
+          ? lg.customer
+          : sectionCustomer || inferCustomer(sheetName, label);
+        const delivery = matchDeliveryCustomer(rawCustomer);
+        const customerName = delivery?.name ?? rawCustomer;
         const productParts = lg
-          ? { productName: lg.product, productCode: lg.code }
+          ? {
+              productName: splitProductLabel(lg.product).productName || lg.product,
+              productCode: lg.code || splitProductLabel(lg.product).productCode,
+            }
           : splitProductLabel(label);
         if (!productParts.productName || productParts.productName === customerName) {
           if (!lg) continue;
         }
 
-        const delivery = matchDeliveryCustomer(customerName);
         const locationName =
           resolveLocationFromCustomer(customerName) || delivery?.locationHint || "미확인";
         const converted = convertEa(qty, productParts.productCode, productParts.productName);
@@ -492,14 +511,17 @@ export function parseSupplyPlanFromDisplay(
         const identity = resolveSupplyRowIdentity(sheet.rows, rowIndex);
         const customerName =
           matchDeliveryCustomer(identity.customer)?.name ??
+          matchDeliveryCustomer(inferCustomer(sheet.name, identity.product))?.name ??
           (identity.customer || inferCustomer(sheet.name, identity.product));
         const productParts = splitProductLabel(identity.product);
-        if (!productParts.productName) continue;
+        const productCode = (identity.code || productParts.productCode).trim();
+        const productName = productParts.productName || identity.product;
+        if (!productName) continue;
 
         const delivery = matchDeliveryCustomer(customerName);
         const locationName =
           resolveLocationFromCustomer(customerName) || delivery?.locationHint || "미확인";
-        const converted = convertEa(qty, productParts.productCode, productParts.productName);
+        const converted = convertEa(qty, productCode, productName);
         const vehicleHint =
           vehicleHintFromDelivery(delivery?.vehicleHint) ??
           logisticsVehicleHint(delivery?.vehicleHint === "FLEX" ? "" : "");
@@ -508,10 +530,10 @@ export function parseSupplyPlanFromDisplay(
           sheetName: sheet.name,
           rowNumber: rowIndex + 1,
           deliveryDate: isoDate,
-          customerName,
+          customerName: delivery?.name ?? customerName,
           locationName,
-          productName: productParts.productName || identity.product || "품명 미확인",
-          productCode: productParts.productCode,
+          productName: productName || "품명 미확인",
+          productCode,
           quantityEa: qty,
           boxCount: converted.boxCount,
           palletCount: converted.palletCount,
