@@ -127,10 +127,6 @@ export async function upsertProduct(formData: FormData) {
 
 export async function deleteProduct(formData: FormData) {
   const id = text(formData, "id");
-  const used = await prisma.shipment.count({ where: { productId: id } });
-  if (used > 0) {
-    redirect("/products?error=" + encodeURIComponent("출하 데이터가 있는 제품은 삭제할 수 없습니다."));
-  }
   await prisma.product.delete({ where: { id } });
   revalidatePath("/products");
   redirect("/products");
