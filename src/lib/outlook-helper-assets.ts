@@ -1,0 +1,35 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const HELPER_DIR = join(process.cwd(), "tools", "outlook-period-mail");
+
+export const OUTLOOK_HELPER_BAT_NAME = "메일초안열기.bat";
+export const OUTLOOK_HELPER_PS1_NAME = "Open-OutlookDraft.ps1";
+export const OUTLOOK_HELPER_README_NAME = "사용법.txt";
+
+export const OUTLOOK_HELPER_HOWTO = [
+  "배차 Outlook 메일 초안 — 사용법",
+  "",
+  "1) 이 ZIP을 바탕화면 등 아무 폴더에 압축 해제하세요.",
+  "2) 풀린 폴더에서 「메일초안열기.bat」를 더블클릭하세요.",
+  "3) Outlook에 초안이 열리면 내용·첨부를 확인한 뒤 보내세요.",
+  "",
+  "※ tools/outlook-period-mail 같은 경로를 찾을 필요 없습니다.",
+  "※ 클래식 Outlook(데스크톱)이 설치·로그인되어 있어야 합니다.",
+  "※ 이 프로그램은 초안만 열고 바로 종료합니다.",
+  "",
+].join("\r\n");
+
+function readHelperText(fileName: string): string {
+  return readFileSync(join(HELPER_DIR, fileName), "utf8");
+}
+
+/** ZIP에 넣을 헬퍼 파일들 (Vercel에서는 tools 폴더 트레이싱 필요) */
+export function loadOutlookHelperZipFiles(): { name: string; data: Uint8Array }[] {
+  const enc = new TextEncoder();
+  return [
+    { name: OUTLOOK_HELPER_README_NAME, data: enc.encode(OUTLOOK_HELPER_HOWTO) },
+    { name: OUTLOOK_HELPER_BAT_NAME, data: enc.encode(readHelperText(OUTLOOK_HELPER_BAT_NAME)) },
+    { name: OUTLOOK_HELPER_PS1_NAME, data: enc.encode(readHelperText(OUTLOOK_HELPER_PS1_NAME)) },
+  ];
+}

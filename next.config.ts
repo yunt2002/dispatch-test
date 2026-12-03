@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
       "./prisma/dev.db",
       "./prisma/schema.prisma",
     ],
+    "/api/schedule/period-mail-outlook": ["./tools/outlook-period-mail/**"],
   },
 };
 

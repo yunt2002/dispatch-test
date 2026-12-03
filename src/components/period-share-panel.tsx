@@ -253,7 +253,8 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
 
       setMessage({
         tone: "ok",
-        text: `Outlook용 ZIP을 받았습니다. tools/outlook-period-mail/inbox 에 넣고「메일초안열기.bat」를 실행하세요. (엑셀 첨부·초안만 열림)`,
+        text:
+          "ZIP을 받았습니다. ① 아무 폴더에 압축 해제 ② 풀린 폴더의「메일초안열기.bat」더블클릭 ③ Outlook 초안 확인 후 보내기. (엑셀 자동 첨부)",
       });
     } catch (error) {
       setMessage({
@@ -344,8 +345,9 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           <div>
             <h2>기간 공유 · 메일</h2>
             <p className="period-share-lead">
-              권장: <strong>Outlook용 패키지 받기</strong> → 회사 PC 헬퍼로 초안(엑셀 첨부).
-              서버 메일은 환경 변수가 있을 때만 사진 본문으로 보냅니다. 기본 기간은 이번 주(월~일)입니다.
+              <strong>Outlook용 패키지 받기</strong> → ZIP 압축 해제 →{" "}
+              <strong>메일초안열기.bat</strong> 실행(초안·엑셀 첨부). 별도 설치 폴더는 없습니다.
+              서버 메일은 환경 변수가 있을 때만. 기본 기간은 이번 주(월~일)입니다.
             </p>
           </div>
           <Link

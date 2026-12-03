@@ -4,12 +4,13 @@
   배차 기간 공유용 Outlook 메일 초안을 연다. (수신·제목·본문·엑셀 첨부)
 
 .DESCRIPTION
-  웹에서 받은 ZIP(또는 inbox의 mail.json + xlsx)을 읽어 Outlook 데스크톱 초안을 만든다.
+  웹 ZIP을 압축 해제한 폴더에서 mail.json + xlsx 를 읽어 Outlook 초안을 만든다.
+  (같은 폴더의 메일초안열기.bat 와 함께 배포됨)
   기본은 Display(초안만). mail.json 의 displayOnly 가 false 일 때만 Send 시도.
   실행 후 바로 종료하므로 PC를 붙잡지 않는다.
 
 .PARAMETER PackagePath
-  ZIP 파일 경로. 없으면 inbox 폴더에서 가장 최근 .zip 또는 mail.json 을 사용.
+  ZIP 파일 경로. 없으면 이 스크립트 폴더(또는 inbox)의 mail.json 을 사용.
 #>
 [CmdletBinding()]
 param(
@@ -71,6 +72,13 @@ function Resolve-Sources {
     Fail "ZIP 또는 mail.json 경로를 지정하세요."
   }
 
+  # 1) ZIP을 푼 바로 그 폴더 (권장: 메일초안열기.bat 와 mail.json 이 같이 있음)
+  $hereJson = Join-Path $HelperRoot "mail.json"
+  if (Test-Path -LiteralPath $hereJson) {
+    return @{ Kind = "json"; Path = $hereJson; Dir = $HelperRoot }
+  }
+
+  # 2) inbox 에 넣은 ZIP / mail.json (구버전 안내)
   $zip = Get-NewestFile $InboxDir "*.zip"
   if ($zip) {
     return @{ Kind = "zip"; Path = $zip.FullName }
@@ -81,7 +89,7 @@ function Resolve-Sources {
     return @{ Kind = "json"; Path = $json.FullName; Dir = $json.Directory.FullName }
   }
 
-  Fail "inbox 폴더에 ZIP 또는 mail.json(+xlsx)을 넣어 주세요.`n경로: $InboxDir"
+  Fail "mail.json 을 찾지 못했습니다.`nZIP을 폴더에 푼 뒤, 그 안에서 「메일초안열기.bat」를 실행하세요.`n현재 폴더: $HelperRoot"
 }
 
 function Read-MailJson([string]$JsonPath) {

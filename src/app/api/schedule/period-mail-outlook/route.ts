@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { buildDateRangeWorkbook, isIsoDate } from "@/lib/delivery-export";
+import { loadOutlookHelperZipFiles } from "@/lib/outlook-helper-assets";
 import {
   buildOutlookPeriodMailJson,
   OUTLOOK_MAIL_JSON_NAME,
@@ -87,7 +88,20 @@ export async function POST(request: NextRequest) {
   const excelName = outlookPeriodExcelFileName(start, end);
   const excelBuffer = await buildDateRangeWorkbook(start, end, entries);
   const mailJsonBytes = new TextEncoder().encode(`${JSON.stringify(mail, null, 2)}\n`);
+  let helperFiles: { name: string; data: Uint8Array }[] = [];
+  try {
+    helperFiles = loadOutlookHelperZipFiles();
+  } catch {
+    return Response.json(
+      {
+        error:
+          "Outlook 실행 파일을 패키지에 넣지 못했습니다. 서버에 tools/outlook-period-mail 이 포함됐는지 확인하세요.",
+      },
+      { status: 500 },
+    );
+  }
   const zip = buildZipStore([
+    ...helperFiles,
     { name: OUTLOOK_MAIL_JSON_NAME, data: mailJsonBytes },
     { name: excelName, data: new Uint8Array(excelBuffer) },
   ]);
