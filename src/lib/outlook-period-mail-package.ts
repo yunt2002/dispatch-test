@@ -34,9 +34,11 @@ export function outlookPeriodPackageZipName(start: string, end: string): string 
   return `배차_Outlook메일_${sanitizeAttachmentBaseName(dateRangeLabel(start, end))}.zip`;
 }
 
-/** 일자별 일정표 사진 파일명. 예: 납품일정사진_12-02(수).png */
-export function outlookPeriodImageFileName(isoDate: string, index = 0): string {
-  const label = sanitizeAttachmentBaseName(formatMailSheetDate(isoDate));
+/** 기간 전체 일정표 사진 파일명. 예: 납품일정사진_12-02(수)~12-09(수).png */
+export function outlookPeriodImageFileName(start: string, end: string, index = 0): string {
+  const label = sanitizeAttachmentBaseName(
+    start === end ? formatMailSheetDate(start) : `${formatMailSheetDate(start)}~${formatMailSheetDate(end)}`,
+  );
   if (index <= 0) return `납품일정사진_${label}.png`;
   return `납품일정사진_${label}_${index + 1}.png`;
 }
@@ -69,7 +71,7 @@ export function buildOutlookPeriodMailJson(input: {
   const imageNames = (input.imageFileNames ?? []).filter((name) => name.trim().length > 0);
   const photoNote =
     imageNames.length > 0
-      ? `\n\n※ 일정표 사진 ${imageNames.length}장 · 엑셀 1부를 첨부했습니다.`
+      ? `\n\n※ 기간 전체 일정표 사진 ${imageNames.length}장 · 엑셀 1부를 첨부했습니다.`
       : "";
   return {
     version: 1,

@@ -170,6 +170,20 @@ try {
   Fail "Outlook 데스크톱을 열 수 없습니다. 클래식 Outlook이 설치·로그인돼 있는지 확인하세요.`n$($_.Exception.Message)"
 }
 
+function ConvertTo-HtmlParagraphs([string]$Text) {
+  $lines = $Text -split "`r?`n"
+  $blocks = New-Object System.Collections.Generic.List[string]
+  foreach ($line in $lines) {
+    if ([string]::IsNullOrWhiteSpace($line)) {
+      [void]$blocks.Add('<div style="height:8px;line-height:8px;">&nbsp;</div>')
+    } else {
+      $safe = [System.Security.SecurityElement]::Escape($line)
+      [void]$blocks.Add("<p style=`"margin:0 0 6px;font-size:14px;line-height:1.5;color:#111;`">$safe</p>")
+    }
+  }
+  return ($blocks -join "")
+}
+
 try {
   $draft = $outlook.CreateItem(0) # olMailItem
   $draft.To = (@($mail.to) -join "; ")
@@ -177,11 +191,18 @@ try {
     $draft.CC = (@($mail.cc) -join "; ")
   }
   $draft.Subject = [string]$mail.subject
-  $draft.Body = [string]$mail.body
+
+  # 엑셀은 일반 첨부, 일정표 사진은 본문 인라인(실무 메일처럼 표가 본문에 보이게)
   [void]$draft.Attachments.Add($excelPath)
-  foreach ($imagePath in $imagePaths) {
-    [void]$draft.Attachments.Add($imagePath)
+  $html = ConvertTo-HtmlParagraphs ([string]$mail.body)
+  $cidProp = "http://schemas.microsoft.com/mapi/proptag/0x3712001F"
+  for ($i = 0; $i -lt $imagePaths.Count; $i++) {
+    $cid = if ($i -eq 0) { "schedule-table" } else { "schedule-table-$($i + 1)" }
+    $attach = $draft.Attachments.Add($imagePaths[$i])
+    $attach.PropertyAccessor.SetProperty($cidProp, $cid)
+    $html += "<p style=`"margin:12px 0 0;`"><img src=`"cid:$cid`" alt=`"납품 일정표`" style=`"max-width:100%;height:auto;border:0;display:block;`" /></p>"
   }
+  $draft.HTMLBody = "<div style=`"font-family:'Malgun Gothic',sans-serif;`">$html</div>"
 
   if ($displayOnly) {
     $draft.Display($false)

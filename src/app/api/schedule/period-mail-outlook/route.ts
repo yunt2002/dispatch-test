@@ -24,18 +24,12 @@ export const runtime = "nodejs";
 function collectImagePayloads(body: {
   imageBase64?: string;
   imageBase64List?: unknown;
-  imageDates?: unknown;
-}): { raw: string; date?: string }[] {
-  const dates = Array.isArray(body.imageDates)
-    ? body.imageDates.filter((item): item is string => typeof item === "string")
-    : [];
+}): string[] {
   if (Array.isArray(body.imageBase64List)) {
-    return body.imageBase64List
-      .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-      .map((raw, index) => ({ raw, date: dates[index] }));
+    return body.imageBase64List.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
   }
   if (typeof body.imageBase64 === "string" && body.imageBase64.trim()) {
-    return [{ raw: body.imageBase64, date: dates[0] }];
+    return [body.imageBase64];
   }
   return [];
 }
@@ -52,9 +46,8 @@ export async function POST(request: NextRequest) {
     saveRecipients?: boolean;
     displayOnly?: boolean;
     imageBase64?: string;
+    /** 기간 전체 표 사진(보통 1장). 길면 분할 캡처도 허용 */
     imageBase64List?: string[];
-    /** imageBase64List 와 같은 순서가의 YYYY-MM-DD (파일명용) */
-    imageDates?: string[];
   } | null;
 
   if (!body) {
@@ -94,21 +87,15 @@ export async function POST(request: NextRequest) {
   }
 
   const parsedImages: { buffer: Buffer; fileName: string }[] = [];
-  const usedNames = new Set<string>();
-  for (const [index, payload] of imagePayloads.entries()) {
-    const parsed = parsePeriodMailPngBase64(payload.raw);
+  for (const [index, raw] of imagePayloads.entries()) {
+    const parsed = parsePeriodMailPngBase64(raw);
     if (!parsed.ok) {
       return Response.json({ error: `${index + 1}번째 사진: ${parsed.error}` }, { status: 400 });
     }
-    const dateLabel = payload.date && isIsoDate(payload.date) ? payload.date : start;
-    let fileName = outlookPeriodImageFileName(dateLabel);
-    let suffix = 2;
-    while (usedNames.has(fileName)) {
-      fileName = outlookPeriodImageFileName(dateLabel, suffix - 1);
-      suffix += 1;
-    }
-    usedNames.add(fileName);
-    parsedImages.push({ buffer: parsed.buffer, fileName });
+    parsedImages.push({
+      buffer: parsed.buffer,
+      fileName: outlookPeriodImageFileName(start, end, index),
+    });
   }
 
   if (body.saveRecipients) {
