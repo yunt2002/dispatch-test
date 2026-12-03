@@ -11,7 +11,7 @@ import { formatNumber } from "@/lib/format";
 import { matchProductLoading } from "@/lib/product-loading";
 import { resolveCharterFare } from "@/lib/schedule-entry-extras";
 
-/** 메일 사진용 — 실무 캡처에 가까운 핵심 열만 */
+/** 메일 사진용 — 실무 캡처에 가까운 핵심 열 (+용차비·비고) */
 const MAIL_HEADERS = [
   "일자",
   "업체명",
@@ -23,6 +23,8 @@ const MAIL_HEADERS = [
   "PLT",
   "물류",
   "납품직원",
+  "용차비용",
+  "비고",
 ] as const;
 
 type MailHeader = (typeof MAIL_HEADERS)[number];
@@ -38,6 +40,8 @@ const HEADER_INDEX: Record<MailHeader, number> = {
   PLT: 11,
   물류: 12,
   납품직원: 13,
+  용차비용: 14,
+  비고: 15,
 };
 
 function cellText(value: string | number | null | undefined) {
@@ -89,14 +93,15 @@ export const PeriodMailTable = forwardRef<HTMLDivElement, { entries: DeliveryExp
                 return (
                   <tr key={row.id ?? `${row.deliveryDate}-${rowIndex}`}>
                     {MAIL_HEADERS.map((header) => {
-                      const spanList = mergeSpans[header as keyof typeof mergeSpans];
+                      const mergeKey = header === "비고" ? "비고 / 개별화물 도착지" : header;
+                      const spanList = mergeSpans[mergeKey as keyof typeof mergeSpans];
                       const span = spanList?.[rowIndex] ?? 1;
                       if (span === 0) return null;
                       const value = values[HEADER_INDEX[header]];
                       const className = [
                         header === "일자" ? "is-date" : "",
                         header === "물류" || header === "납품직원" ? "is-logistics" : "",
-                        header === "품명" || header === "업체명" ? "is-name" : "",
+                        header === "품명" || header === "업체명" || header === "비고" ? "is-name" : "",
                       ]
                         .filter(Boolean)
                         .join(" ");

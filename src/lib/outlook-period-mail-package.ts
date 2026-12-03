@@ -1,8 +1,7 @@
-import { dateRangeLabel } from "@/lib/delivery-schedule-model";
 import {
   buildPeriodMailBody,
   buildPeriodMailBodyParts,
-  formatMailSheetDate,
+  periodMailRangeLabel,
 } from "@/lib/period-mail-body";
 
 export const OUTLOOK_MAIL_JSON_NAME = "mail.json";
@@ -36,18 +35,16 @@ export function sanitizeAttachmentBaseName(label: string): string {
 }
 
 export function outlookPeriodExcelFileName(start: string, end: string): string {
-  return `납품예상 일정표 ${sanitizeAttachmentBaseName(dateRangeLabel(start, end))}.xlsx`;
+  return `납품예상 일정표 ${sanitizeAttachmentBaseName(periodMailRangeLabel(start, end))}.xlsx`;
 }
 
 export function outlookPeriodPackageZipName(start: string, end: string): string {
-  return `배차_Outlook메일_${sanitizeAttachmentBaseName(dateRangeLabel(start, end))}.zip`;
+  return `배차_Outlook메일_${sanitizeAttachmentBaseName(periodMailRangeLabel(start, end))}.zip`;
 }
 
 /** 기간 전체 일정표 사진 파일명. 예: 납품일정사진_12-02(수)~12-09(수).png */
 export function outlookPeriodImageFileName(start: string, end: string, index = 0): string {
-  const label = sanitizeAttachmentBaseName(
-    start === end ? formatMailSheetDate(start) : `${formatMailSheetDate(start)}~${formatMailSheetDate(end)}`,
-  );
+  const label = sanitizeAttachmentBaseName(periodMailRangeLabel(start, end));
   if (index <= 0) return `납품일정사진_${label}.png`;
   return `납품일정사진_${label}_${index + 1}.png`;
 }
@@ -58,7 +55,7 @@ export function buildOutlookPeriodMailSubject(
   subjectInput?: string,
   defaultPrefix = "납품예상 일정표",
 ): string {
-  const range = dateRangeLabel(start, end);
+  const range = periodMailRangeLabel(start, end);
   const subjectBase = (subjectInput?.trim() || defaultPrefix).slice(0, 160);
   return (subjectBase.includes(range) ? subjectBase : `${subjectBase} ${range}`).slice(0, 180);
 }

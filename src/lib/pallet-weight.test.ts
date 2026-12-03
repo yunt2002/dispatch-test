@@ -39,6 +39,15 @@ describe("pallet / box weight from 제품 정리 sheet", () => {
     assert.equal(byPlt.source, "pallets");
   });
 
+  it("ceils fractional PLT before weight", () => {
+    const byPlt = computeShipmentWeightKg({
+      palletCount: 0.67,
+      kgPerPallet: 520,
+    });
+    assert.equal(byPlt.kg, 520);
+    assert.equal(byPlt.source, "pallets");
+  });
+
   it("adds tare only for settings fallback kg/PLT", () => {
     assert.equal(PALLET_TARE_KG, 8);
     assert.equal(effectiveKgPerPallet(null, 600), 608);

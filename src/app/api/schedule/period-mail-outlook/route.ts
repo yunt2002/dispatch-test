@@ -142,7 +142,7 @@ export async function POST(request: NextRequest) {
     return Response.json(
       {
         error:
-          "Outlook 실행 파일을 패키지에 넣지 못했습니다. 서버에 tools/outlook-period-mail 이 포함됐는지 확인하세요.",
+          "Outlook 실행 파일을 패키지에 넣지 못했습니다. 잠시 후 다시 시도하거나 관리자에게 문의해 주세요.",
       },
       { status: 500 },
     );

@@ -150,7 +150,10 @@ export default async function HomePage({
       (sum, { entry }) => sum + (normalizeWholeCount(entry.palletCount) ?? 0),
       0,
     );
-    const boxes = assigned.reduce((sum, { entry }) => sum + (entry.boxCount ?? 0), 0);
+    const boxes = assigned.reduce(
+      (sum, { entry }) => sum + (normalizeWholeCount(entry.boxCount) ?? 0),
+      0,
+    );
     const maxTripCount = assigned.reduce(
       (max, { selected }) => Math.max(max, selected?.vehicleCount ?? 1),
       1,
@@ -295,9 +298,11 @@ export default async function HomePage({
 
   function qtyLabelFor(entry: Pick<ScheduleEntry, "boxCount" | "palletCount">) {
     const parts: string[] = [];
-    if (entry.boxCount != null) parts.push(`${formatNumber(entry.boxCount)} 박스`);
-    if (entry.palletCount != null && (entry.palletCount > 0 || entry.boxCount == null)) {
-      parts.push(`${formatNumber(entry.palletCount)} PLT`);
+    const boxes = normalizeWholeCount(entry.boxCount);
+    const pallets = normalizeWholeCount(entry.palletCount);
+    if (boxes != null) parts.push(`${formatNumber(boxes)} 박스`);
+    if (pallets != null && (pallets > 0 || entry.boxCount == null)) {
+      parts.push(`${formatNumber(pallets)} PLT`);
     }
     return parts.join(" · ") || "PLT·박스 미확인";
   }

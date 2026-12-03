@@ -21,14 +21,16 @@ describe("outlook period mail package", () => {
     assert.equal(mail.provider, "outlook-desktop");
     assert.equal(mail.displayOnly, true);
     assert.equal(mail.to[0], "ops@company.com");
-    assert.match(mail.subject, /납품예상 일정표/);
+    assert.match(mail.subject, /납품예상 일정표 12\/01\(화\)~12\/07\(월\)/);
     assert.match(mail.bodyBeforeImage, /확인 부탁/);
     assert.match(mail.bodyAfterImage, /감사합니다/);
     assert.match(mail.bodyAfterImage, /영업관리팀/);
     assert.doesNotMatch(mail.bodyAfterImage, /유가영|gyyoo@|Tel :/i);
     assert.equal(mail.imageFileNames.length, 1);
     assert.equal(mail.excelFileName, outlookPeriodExcelFileName("2026-12-01", "2026-12-07"));
-    assert.match(outlookPeriodPackageZipName("2026-12-01", "2026-12-07"), /\.zip$/);
+    // 파일명에서는 `/` → `-` 치환, 본문·제목은 0채움 유지
+    assert.match(mail.excelFileName, /12-01\(화\)~12-07\(월\)/);
+    assert.match(outlookPeriodPackageZipName("2026-12-01", "2026-12-07"), /12-01\(화\)~12-07\(월\).*\.zip$/);
   });
 });
 

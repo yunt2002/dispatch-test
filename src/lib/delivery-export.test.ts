@@ -109,9 +109,8 @@ describe("delivery excel export", () => {
     assert.equal(sheet.getRow(3).getCell(1).value, "9/15(화)");
     const headerFill = sheet.getRow(2).getCell(1).fill;
     assert.equal(headerFill.type === "pattern" ? headerFill.fgColor?.argb : undefined, "FFDBE5F1");
-    const box = sheet.getRow(3).getCell(10).value;
-    assert.ok(box && typeof box === "object" && "formula" in box);
-    assert.equal((box as { formula: string }).formula, "I3/K3");
+    assert.equal(sheet.getRow(3).getCell(10).value, 168);
+    assert.equal(sheet.getRow(3).getCell(10).numFmt, "#,##0");
   });
 
   it("falls back to original logistics when no recommendation", () => {
@@ -162,7 +161,13 @@ describe("delivery excel export", () => {
     const plan = extractShipments(workbook.getWorksheet("26년 09월")!).rows.map((row) => [
       row.quantity, row.boxCount, row.palletCount,
     ]);
-    const expected = input.map((row) => [row.quantity, row.boxCount, row.palletCount]);
+    // 소수 PLT는 내보내기·재등록 모두 올림 정수로 맞춘다.
+    const expected = [
+      [null, null, 4],
+      [120, 12, 0],
+      [58000, null, null],
+      [100, 13, null],
+    ];
     assert.deepEqual(home, expected);
     assert.deepEqual(plan, expected);
   });

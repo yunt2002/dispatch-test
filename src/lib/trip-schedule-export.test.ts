@@ -57,6 +57,7 @@ test("차량명·물류로 1호·2호·용차 버킷을 나눈다", () => {
 
 test("PLT/낱개 표기와 가로 그룹핑", () => {
   assert.equal(formatPltOrLoose({ palletCount: 2, boxCount: 120 }), "2PLT");
+  assert.equal(formatPltOrLoose({ palletCount: 0.67, boxCount: 40 }), "1PLT");
   assert.equal(formatPltOrLoose({ palletCount: 0, boxCount: 10 }), "낱개");
   const grouped = groupTripSchedule([
     {

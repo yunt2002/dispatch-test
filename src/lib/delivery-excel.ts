@@ -106,7 +106,9 @@ export function cellNumber(value: ExcelJS.CellValue): number | null {
 
 export function readDeliveryPalletCount(value: ExcelJS.CellValue): number | null {
   const count = cellNumber(value);
-  return count != null && count >= 0 ? count : null;
+  if (count == null || count < 0) return null;
+  if (count === 0) return 0;
+  return Math.ceil(count);
 }
 
 export function isCharterFareHeader(label: string): boolean {

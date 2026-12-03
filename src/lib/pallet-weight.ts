@@ -5,6 +5,8 @@
  * - 시트 없이 설정 기본 kg/PLT만 쓸 때만 포장 여유(+8kg) 가산
  */
 
+import { normalizeWholeCount } from "@/lib/format";
+
 export const PALLET_TARE_KG = 8;
 
 export type ShipmentWeightSource = "boxes" | "pallets" | "fallback-pallets" | null;
@@ -35,7 +37,8 @@ export function computeShipmentWeightKg(input: {
   kgPerPallet?: number | null;
   fallbackKgPerPallet?: number | null;
 }): { kg: number | null; source: ShipmentWeightSource; detail: string | null } {
-  const boxes = input.boxCount != null && input.boxCount > 0 ? input.boxCount : null;
+  const boxesRaw = input.boxCount != null && input.boxCount > 0 ? input.boxCount : null;
+  const boxes = boxesRaw != null ? (normalizeWholeCount(boxesRaw) ?? boxesRaw) : null;
   const boxG = input.boxWeightG != null && input.boxWeightG > 0 ? input.boxWeightG : null;
 
   if (boxes != null && boxG != null) {
@@ -47,7 +50,8 @@ export function computeShipmentWeightKg(input: {
     };
   }
 
-  const pallets = input.palletCount != null && input.palletCount > 0 ? input.palletCount : null;
+  const palletsRaw = input.palletCount != null && input.palletCount > 0 ? input.palletCount : null;
+  const pallets = palletsRaw != null ? (normalizeWholeCount(palletsRaw) ?? palletsRaw) : null;
   if (pallets != null) {
     if (input.kgPerPallet != null && input.kgPerPallet > 0) {
       const kg = pallets * input.kgPerPallet;

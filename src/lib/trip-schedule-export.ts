@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
 import { logisticsVehicleHint } from "@/lib/excel-day-register";
-import { formatSheetDate, parseJson } from "@/lib/format";
+import { formatSheetDate, normalizeWholeCount, parseJson } from "@/lib/format";
 import { resolveCharterCompany, resolveCharterFare } from "@/lib/schedule-entry-extras";
 
 const FONT = { name: "Malgun Gothic", family: 3, charset: 129, size: 11 } as const;
@@ -68,10 +68,8 @@ export function tripBucketForEntry(entry: TripScheduleEntry): TripBucket | null 
 }
 
 export function formatPltOrLoose(entry: Pick<TripScheduleEntry, "palletCount" | "boxCount">): string {
-  if (entry.palletCount != null && entry.palletCount > 0) {
-    const n = Number.isInteger(entry.palletCount) ? entry.palletCount : Number(entry.palletCount.toFixed(2));
-    return `${n}PLT`;
-  }
+  const whole = normalizeWholeCount(entry.palletCount);
+  if (whole != null && whole > 0) return `${whole}PLT`;
   if (entry.boxCount != null && entry.boxCount > 0) return "낱개";
   return "";
 }
@@ -83,7 +81,7 @@ export function toTripScheduleRow(entry: TripScheduleEntry): TripScheduleRow {
     customer: entry.customerName?.trim() || "",
     address: entry.deliveryAddress?.trim() || "",
     product: entry.productName?.trim() || "",
-    boxes: entry.boxCount ?? null,
+    boxes: normalizeWholeCount(entry.boxCount),
     pltLabel: formatPltOrLoose(entry),
     fare: resolveCharterFare(entry),
     charterCompany: resolveCharterCompany(entry),

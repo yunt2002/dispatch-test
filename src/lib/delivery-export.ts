@@ -111,7 +111,6 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
   sorted.forEach((row, index) => {
     const excelRow = sheet.getRow(index + 3);
     excelRow.height = 25.2;
-    const r = index + 3;
     const qty = row.quantity ?? null;
     const perBox = row.piecesPerBox ?? null;
     const fare = resolveCharterFare(row);
@@ -128,18 +127,14 @@ function addMonthSheet(workbook: ExcelJS.Workbook, dateInMonth: string, rows: De
         fill: isDate ? "FFEEECE1" : colIndex === CERT_COL ? "FF00B050" : undefined,
         numFmt: isDate
           ? "@"
-          : isPallet
-            ? "#,##0.###"
-            : isFare || isQty
+          : isPallet || isQty
+            ? "#,##0"
+            : isFare
               ? "#,##0_ ;[Red]-#,##0 "
               : undefined,
       });
       cell.value = value as ExcelJS.CellValue;
     });
-
-    if (perBox && perBox > 0 && qty != null && row.boxCount === qty / perBox) {
-      excelRow.getCell(10).value = { formula: `I${r}/K${r}`, result: row.boxCount };
-    }
   });
 
   mergeRuns(sheet, 3, sorted, 1, (row) => row.deliveryDate);

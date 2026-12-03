@@ -474,7 +474,8 @@ export function recommendExcelDayRow(
   options: Pick<Parameters<typeof recommendForQuantity>[0], "customProduct" | "vehicles" | "regions" | "kgPerPallet">,
 ) {
   const adjustment = isExcelDayAdjustmentRow(row);
-  const boxCount = !adjustment && row.boxCount != null && row.boxCount >= 0 ? row.boxCount : null;
+  const rawBox = !adjustment && row.boxCount != null && row.boxCount >= 0 ? row.boxCount : null;
+  const boxCount = rawBox == null ? null : rawBox === 0 ? 0 : Math.ceil(rawBox);
   // null=PLT열 빈칸 유지, undefined=PLT열 없음(기존처럼 추천값), 음수·조정행은 합산 제외
   let excelPallet: number | null | undefined =
     adjustment || (row.palletCount != null && row.palletCount < 0) ? null : row.palletCount;
@@ -483,6 +484,7 @@ export function recommendExcelDayRow(
     const labeled = palletCountFromProductLabel(row.productName);
     if (labeled != null) excelPallet = labeled;
   }
+  if (excelPallet != null && excelPallet > 0) excelPallet = Math.ceil(excelPallet);
   const result = recommendForQuantity({
     ...options,
     locationName: resolveExcelDayLocationName(row),
@@ -492,10 +494,12 @@ export function recommendExcelDayRow(
     boxCount,
     palletCount: excelPallet,
   });
+  const resolvedPallet = excelPallet === null ? null : (excelPallet ?? result.palletCount);
   return {
     quantity: row.quantity,
     boxCount,
-    palletCount: excelPallet === null ? null : (excelPallet ?? result.palletCount),
+    palletCount:
+      resolvedPallet == null ? null : resolvedPallet === 0 ? 0 : Math.ceil(resolvedPallet),
     result,
   };
 }
