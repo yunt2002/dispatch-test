@@ -6,6 +6,7 @@ import {
   resolveRegionType,
   type RegionLookup,
 } from "@/lib/delivery-excel";
+import { normalizeWholeCount } from "@/lib/format";
 import { matchProductLoading } from "@/lib/product-loading";
 import { computeShipmentWeightKg } from "@/lib/pallet-weight";
 import type { CustomProductInfo } from "@/lib/custom-product";
@@ -30,9 +31,10 @@ export function vehicleCountForPallets(
   palletCount: number | null | undefined,
   maxPallet: number | null | undefined,
 ): number {
-  if (palletCount == null || palletCount <= 0) return 1;
+  const whole = normalizeWholeCount(palletCount);
+  if (whole == null || whole <= 0) return 1;
   if (maxPallet == null || maxPallet <= 0) return 1;
-  return Math.max(1, Math.ceil(palletCount / maxPallet));
+  return Math.max(1, Math.ceil(whole / maxPallet));
 }
 
 export function loadingRateForPallets(
@@ -40,9 +42,10 @@ export function loadingRateForPallets(
   maxPallet: number | null | undefined,
   vehicleCount: number,
 ): number | null {
-  if (palletCount == null || palletCount <= 0) return null;
+  const whole = normalizeWholeCount(palletCount);
+  if (whole == null || whole <= 0) return null;
   if (maxPallet == null || maxPallet <= 0 || vehicleCount <= 0) return null;
-  return (palletCount / (vehicleCount * maxPallet)) * 100;
+  return (whole / (vehicleCount * maxPallet)) * 100;
 }
 
 export type DispatchGroupDraft = {
@@ -127,7 +130,8 @@ export function buildDispatchGroups(input: {
     let usedWeightFallback = false;
 
     for (const { row } of bucket.rows) {
-      totalBoxes += row.boxCount ?? 0;
+      const rowBoxes = normalizeWholeCount(row.boxCount);
+      totalBoxes += rowBoxes ?? 0;
       const rowHasWeight = row.totalWeight != null && row.totalWeight > 0;
       if (rowHasWeight) totalWeight += row.totalWeight as number;
       const master = input.loadingByProduct.get(row.productCode);
@@ -138,18 +142,27 @@ export function buildDispatchGroups(input: {
           `${family.familyName} · ${family.boxType} · 입수 ${family.boxesPerPallet}박스/PLT`,
         );
       }
-      const hasBoxes = row.boxCount != null && row.boxCount > 0;
+      const hasBoxes = rowBoxes != null && rowBoxes > 0;
       if (hasBoxes && row.palletCount == null) {
         warnings.push(
           `${row.productName || "박스 품목"}: PLT 미확정 — 카드「박스 적재」에서 합적·별도 박스·별도 PLT를 지정하세요.`,
         );
       }
       const { pallets, source, warning } = row.palletCount != null || hasBoxes
-        ? { pallets: row.palletCount ?? 0, source: null, warning: undefined }
-        : computePallets({ boxCount: row.boxCount, boxesPerPallet, totalWeight: row.totalWeight, kgPerPallet });
+        ? {
+            pallets: row.palletCount != null ? (normalizeWholeCount(row.palletCount) ?? 0) : 0,
+            source: null,
+            warning: undefined,
+          }
+        : computePallets({
+            boxCount: rowBoxes,
+            boxesPerPallet,
+            totalWeight: row.totalWeight,
+            kgPerPallet,
+          });
       if (!rowHasWeight) {
         const derived = computeShipmentWeightKg({
-          boxCount: row.boxCount,
+          boxCount: rowBoxes,
           palletCount: pallets,
           boxWeightG: family?.boxWeightG,
           kgPerPallet: family?.kgPerPallet,
@@ -398,9 +411,14 @@ export function recommendForQuantity(input: {
   const location = input.locationName.trim();
   const regionType = resolveRegionType(location, "", input.regions);
   const kgPerPallet = input.kgPerPallet ?? null;
-  const boxCount = input.boxCount != null && input.boxCount > 0 ? input.boxCount : 0;
+  const boxCountRaw = input.boxCount != null && input.boxCount > 0 ? input.boxCount : 0;
+  const boxCount = boxCountRaw > 0 ? (normalizeWholeCount(boxCountRaw) ?? boxCountRaw) : 0;
   const totalPallets =
-    input.palletCount != null && input.palletCount >= 0 ? input.palletCount : boxCount > 0 ? 0 : null;
+    input.palletCount != null && input.palletCount >= 0
+      ? (normalizeWholeCount(input.palletCount) ?? 0)
+      : boxCount > 0
+        ? 0
+        : null;
   const palletKnown = totalPallets != null;
   const warnings: string[] = [];
   const reasonLines: string[] = [];

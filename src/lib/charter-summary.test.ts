@@ -28,6 +28,14 @@ describe("summarizeCharterEntries", () => {
     assert.equal(result.tripCount, 1);
   });
 
+  it("ceils fractional PLT like 0.67 → 1 in the summary", () => {
+    const result = summarizeCharterEntries([
+      { id: "a", isCharter: true, palletCount: 0.67, charterFare: null },
+      { id: "b", isCharter: true, palletCount: 1.2, charterFare: null },
+    ]);
+    assert.equal(result.pallets, 3);
+  });
+
   it("dedupes repeated fare inside the same consolidate group", () => {
     const result = summarizeCharterEntries([
       {

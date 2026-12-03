@@ -1,3 +1,5 @@
+import { normalizeWholeCount } from "@/lib/format";
+
 export type CharterSummaryEntry = {
   id: string;
   consolidateGroupId?: string | null;
@@ -47,7 +49,10 @@ export function summarizeCharterEntries(entries: CharterSummaryEntry[]): Charter
   let fareTripCount = 0;
 
   for (const group of groups.values()) {
-    pallets += group.reduce((sum, entry) => sum + (entry.palletCount ?? 0), 0);
+    pallets += group.reduce(
+      (sum, entry) => sum + (normalizeWholeCount(entry.palletCount) ?? 0),
+      0,
+    );
     const fares = group
       .map((entry) => fareValue(entry.charterFare))
       .filter((fare): fare is number => fare != null);

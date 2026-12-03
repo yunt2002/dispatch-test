@@ -140,7 +140,10 @@ export default async function HomePage({
   const looseBoxEntries = activeEntries.filter((entry) =>
     needsBoxLoadingReview(entry.boxCount, entry.palletCount, resolveBoxLoadingMode(entry)),
   );
-  const looseBoxCount = looseBoxEntries.reduce((sum, entry) => sum + (entry.boxCount ?? 0), 0);
+  const looseBoxCount = looseBoxEntries.reduce(
+    (sum, entry) => sum + (normalizeWholeCount(entry.boxCount) ?? 0),
+    0,
+  );
 
   const vehicleUsage = vehicles.map((vehicle) => {
     const assigned = activeEntries
@@ -313,7 +316,10 @@ export default async function HomePage({
     const recommended = parseJson<VehicleRecommendation | null>(entry.recommendedVehicleJson, null);
     const selected = selectedVehicle(entry);
     const qtyUnit = entry.palletCount != null && entry.boxCount == null ? "plt" : "box";
-    const quantity = qtyUnit === "plt" ? (entry.palletCount ?? 0) : (entry.boxCount ?? 0);
+    const quantity =
+      qtyUnit === "plt"
+        ? (normalizeWholeCount(entry.palletCount) ?? 0)
+        : (normalizeWholeCount(entry.boxCount) ?? 0);
     const qtyLabel = qtyLabelFor(entry);
     const moveFlags = visitOrderMoveFlags(visitOrderEntries, entry.id);
     const visitRank = visitOrderDisplayRank(visitOrderEntries, entry.id);
@@ -334,7 +340,7 @@ export default async function HomePage({
         qtyLabel={qtyLabel}
         qtyUnit={qtyUnit}
         boxLoadingMode={boxLoadingMode}
-        boxPallets={entry.palletCount}
+        boxPallets={normalizeWholeCount(entry.palletCount)}
         boxLoadingTarget={entry.boxLoadingTarget ?? ""}
         quantity={quantity}
         reason={selected?.vehicleTypeId === "external:charter" ? "용차 · 회사에서 납품지까지 편도 경로 확인 가능" : externalTransport(selected?.vehicleTypeId) ? "택배 · 차량 경로에서 제외" : reasonOneLine(entry.recommendationReason)}
@@ -426,12 +432,15 @@ export default async function HomePage({
             productName: entry.productName,
             vehicleId: itemVehicle?.vehicleTypeId ?? null,
             boxLoadingMode: resolveBoxLoadingMode(entry),
-            boxPallets: entry.palletCount,
+            boxPallets: normalizeWholeCount(entry.palletCount),
             boxLoadingTarget: entry.boxLoadingTarget ?? "",
             transportFee: itemVehicle ? resolveTransportFee(entry) : null,
             charterFare: resolveCharterFare(entry),
             charterCompany: resolveCharterCompany(entry),
-            quantity: qtyUnit === "plt" ? entry.palletCount ?? 0 : entry.boxCount ?? 0,
+            quantity:
+              qtyUnit === "plt"
+                ? (normalizeWholeCount(entry.palletCount) ?? 0)
+                : (normalizeWholeCount(entry.boxCount) ?? 0),
             qtyUnit,
             qtyLabel: qtyLabelFor(entry),
           };

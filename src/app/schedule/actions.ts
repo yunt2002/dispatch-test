@@ -11,7 +11,7 @@ import {
   type VehicleRecommendation,
 } from "@/lib/dispatch-group";
 import { optionalText, text } from "@/lib/form";
-import { parseJson } from "@/lib/format";
+import { normalizeWholeCount, parseJson } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import {
   capacityUnits,
@@ -75,6 +75,12 @@ function parsePositive(raw: string | undefined): number | null {
   if (!raw?.trim()) return null;
   const n = Number(raw.replace(/,/g, ""));
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** 박스·PLT 수량은 올림 정수로만 저장한다. */
+function parseWholeQuantity(raw: string | undefined): number | null {
+  const n = parsePositive(raw);
+  return n == null ? null : (normalizeWholeCount(n) ?? null);
 }
 
 async function loadRegions(): Promise<RegionLookup> {
@@ -158,7 +164,7 @@ export async function registerSchedule(formData: FormData) {
   let locationName = optionalText(formData, "locationName");
   let customerName = optionalText(formData, "customerName");
   const productNames = formData.getAll("productName").map((value) => String(value).trim() || null);
-  const quantities = formData.getAll("quantity").map((value) => parsePositive(String(value)));
+  const quantities = formData.getAll("quantity").map((value) => parseWholeQuantity(String(value)));
   const qtyUnits = formData.getAll("qtyUnit").map((value) => String(value));
   const productName = productNames[0] ?? null;
   const notes = optionalText(formData, "notes");
@@ -509,7 +515,7 @@ export async function updateSchedule(formData: FormData) {
   const customerName = optionalText(formData, "customerName");
   const productName = optionalText(formData, "productName");
   const qtyUnit = text(formData, "qtyUnit") === "plt" ? "plt" : "box";
-  const quantity = parsePositive(optionalText(formData, "quantity") ?? undefined);
+  const quantity = parseWholeQuantity(optionalText(formData, "quantity") ?? undefined);
   const editingCharterFare = formData.has("charterFare");
   const editingCharterCompany = formData.has("charterCompany");
   const editingAddress = formData.has("deliveryAddress");
@@ -547,9 +553,11 @@ export async function updateSchedule(formData: FormData) {
     go(formData, { date, error: "완료된 일정은 완료 취소 후 수정하세요." });
   }
 
-  // 박스·PLT가 같이 있는 용차 등은 수정 단위만 바꾸고 다른 쪽 수량을 유지한다.
-  const boxCount = qtyUnit === "box" ? quantity : entry.boxCount;
-  const palletCount = qtyUnit === "plt" ? quantity : entry.palletCount;
+  // 박스·PLT가 같이 있는 용차 등은 수정 단위만 바꾸고 다른 쪽 수량을 유지한다(소수면 올림).
+  const boxCount =
+    qtyUnit === "box" ? quantity : normalizeWholeCount(entry.boxCount);
+  const palletCount =
+    qtyUnit === "plt" ? quantity : normalizeWholeCount(entry.palletCount);
   const locationChanged = locationName.trim() !== entry.locationName;
   const qtyChanged =
     qtyUnit === "plt" ? !sameQty(entry.palletCount, palletCount) : !sameQty(entry.boxCount, boxCount);
