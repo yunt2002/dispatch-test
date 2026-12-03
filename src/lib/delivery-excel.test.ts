@@ -174,6 +174,12 @@ describe("delivery excel parser", () => {
     assert.equal(ok.source, "boxes");
   });
 
+  it("ceils partial pallet fractions like 40/60 → 1 not 0.67", () => {
+    const partial = computePallets({ boxCount: 40, boxesPerPallet: 60 });
+    assert.equal(partial.pallets, 1);
+    assert.equal(partial.source, "boxes");
+  });
+
   it("estimates PLT from weight when kg/PLT is known", () => {
     const fromWeight = computePallets({
       boxCount: 20,

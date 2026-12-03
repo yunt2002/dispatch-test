@@ -173,9 +173,10 @@ function convertEa(
       warning: "입수(박스당 개수)를 찾지 못해 EA만 저장합니다. 박스·PLT를 확인하세요.",
     };
   }
-  const boxCount = Math.round((quantityEa / family.piecesPerBox) * 1000) / 1000;
+  // 원본 일정표와 같이 박스·PLT는 정수(올림). 40/60 → 0.67이 아니라 1.
+  const boxCount = Math.ceil(quantityEa / family.piecesPerBox);
   if (family.boxesPerPallet && family.boxesPerPallet > 0) {
-    const palletCount = Math.round((boxCount / family.boxesPerPallet) * 1000) / 1000;
+    const palletCount = Math.ceil(boxCount / family.boxesPerPallet);
     return { boxCount, palletCount, warning: null };
   }
   return {

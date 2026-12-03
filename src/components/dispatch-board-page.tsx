@@ -7,7 +7,7 @@ import { Alert, ErrorText, SuccessText } from "@/components/ui";
 import { retryExcelDayFollowUp } from "@/app/schedule/register-excel-day";
 import { consolidateLabel } from "@/lib/consolidate-label";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
-import { formatNumber, formatSheetDate, parseJson, todayISO } from "@/lib/format";
+import { formatNumber, formatSheetDate, normalizeWholeCount, parseJson, todayISO } from "@/lib/format";
 import { reasonOneLine, regionTypeLabel } from "@/lib/labels";
 import { prisma } from "@/lib/prisma";
 import { computeShipmentWeightKg } from "@/lib/pallet-weight";
@@ -146,7 +146,10 @@ export default async function HomePage({
     const assigned = activeEntries
       .map((entry) => ({ entry, selected: selectedVehicle(entry) }))
       .filter(({ selected }) => selected?.vehicleTypeId === vehicle.id);
-    const pallets = assigned.reduce((sum, { entry }) => sum + (entry.palletCount ?? 0), 0);
+    const pallets = assigned.reduce(
+      (sum, { entry }) => sum + (normalizeWholeCount(entry.palletCount) ?? 0),
+      0,
+    );
     const boxes = assigned.reduce((sum, { entry }) => sum + (entry.boxCount ?? 0), 0);
     const maxTripCount = assigned.reduce(
       (max, { selected }) => Math.max(max, selected?.vehicleCount ?? 1),
@@ -369,7 +372,10 @@ export default async function HomePage({
       const allMembers = first.consolidateGroupId ? entries.filter((entry) => entry.consolidateGroupId === first.consolidateGroupId) : [];
       if (!first.consolidateGroupId || allMembers.length < 2) return card(first);
       const selected = selectedVehicle(first);
-      const totalPallets = group.reduce((sum, entry) => sum + (entry.palletCount ?? 0), 0);
+      const totalPallets = group.reduce(
+        (sum, entry) => sum + (normalizeWholeCount(entry.palletCount) ?? 0),
+        0,
+      );
       const unknownPallets = group.filter((entry) => entry.palletCount == null).length;
       const warnings = [...new Set(group.flatMap((entry) =>
         filterDisplayedScheduleWarnings(

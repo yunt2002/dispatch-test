@@ -1,3 +1,4 @@
+import { normalizeWholeCount } from "@/lib/format";
 import { matchProductLoading } from "@/lib/product-loading";
 
 export type BoxLoadingMode = "unknown" | "shared" | "loose" | "pallet";
@@ -5,7 +6,8 @@ export const boxLoadingKey = (id: string) => `schedule_box_loading:${id}`;
 export const boxLoadingTargetKey = (id: string) => `schedule_box_loading_target:${id}`;
 export function capacityUnits(pallet: number | null | undefined, boxCount: number | null | undefined): number {
   if (boxCount != null && pallet == null) return 0;
-  return pallet != null && pallet >= 0 ? pallet : 0;
+  const whole = normalizeWholeCount(pallet);
+  return whole != null && whole >= 0 ? whole : 0;
 }
 export function isBoxLoadingMode(value: unknown): value is BoxLoadingMode {
   return value === "unknown" || value === "shared" || value === "loose" || value === "pallet";

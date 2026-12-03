@@ -48,6 +48,14 @@ export function formatNumber(value: number | null | undefined): string {
   return value.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 }
 
+/** 박스·PLT 수량은 원본처럼 정수. 소수(0.67 등)는 올림. */
+export function normalizeWholeCount(value: number | null | undefined): number | null {
+  if (value == null || Number.isNaN(value)) return null;
+  if (value < 0) return null;
+  if (value === 0) return 0;
+  return Math.ceil(value);
+}
+
 export function parseJsonIds(raw: string | null | undefined): string[] {
   if (!raw) return [];
   try {

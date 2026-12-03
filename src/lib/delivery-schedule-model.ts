@@ -1,11 +1,11 @@
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
-import { formatSheetDate, parseJson } from "@/lib/format";
+import { formatSheetDate, normalizeWholeCount, parseJson } from "@/lib/format";
 import {
   deliveryRemarkText,
   resolveCharterFare,
 } from "@/lib/schedule-entry-extras";
 
-export { formatSheetDate };
+export { formatSheetDate, normalizeWholeCount };
 
 /** 개정안(20261126) 월 시트 헤더 순서 그대로 */
 export const DELIVERY_HEADERS = [
@@ -201,9 +201,9 @@ export function deliveryRowValues(
     null,
     null,
     qty,
-    row.boxCount ?? null,
+    normalizeWholeCount(row.boxCount),
     perBox,
-    row.palletCount ?? null,
+    normalizeWholeCount(row.palletCount),
     logisticsFromEntry(row) || null,
     row.staff || null,
     fare,
