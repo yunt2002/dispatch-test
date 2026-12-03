@@ -140,12 +140,30 @@ if ($source.Kind -eq "zip") {
 
 $mail = Read-MailJson $mailJsonPath
 $excelPath = Find-Excel -Directory $mailDir -PreferredName ([string]$mail.excelFileName)
+$imageNames = @()
+if ($mail.imageFileNames) {
+  $imageNames = @($mail.imageFileNames) | Where-Object { $_ -and "$_".Trim().Length -gt 0 }
+}
+if ($imageNames.Count -eq 0) {
+  $imageNames = @(Get-ChildItem -LiteralPath $mailDir -Filter "납품일정사진_*.png" -File -ErrorAction SilentlyContinue |
+    Sort-Object Name |
+    ForEach-Object { $_.Name })
+}
+$imagePaths = @()
+foreach ($name in $imageNames) {
+  $path = Join-Path $mailDir ([string]$name)
+  if (-not (Test-Path -LiteralPath $path)) {
+    Fail "일정표 사진을 찾지 못했습니다: $name"
+  }
+  $imagePaths += (Get-Item -LiteralPath $path).FullName
+}
+
 $displayOnly = $true
 if ($null -ne $mail.displayOnly) {
   $displayOnly = [bool]$mail.displayOnly
 }
 
-Write-Info "Outlook 초안 작성 중…"
+Write-Info "Outlook 초안 작성 중… (엑셀 1 · 사진 $($imagePaths.Count))"
 try {
   $outlook = New-Object -ComObject Outlook.Application
 } catch {
@@ -161,6 +179,9 @@ try {
   $draft.Subject = [string]$mail.subject
   $draft.Body = [string]$mail.body
   [void]$draft.Attachments.Add($excelPath)
+  foreach ($imagePath in $imagePaths) {
+    [void]$draft.Attachments.Add($imagePath)
+  }
 
   if ($displayOnly) {
     $draft.Display($false)

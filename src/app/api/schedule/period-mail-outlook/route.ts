@@ -4,7 +4,9 @@ import { loadOutlookHelperZipFiles } from "@/lib/outlook-helper-assets";
 import {
   buildOutlookPeriodMailJson,
   OUTLOOK_MAIL_JSON_NAME,
+  OUTLOOK_MAIL_MAX_IMAGES,
   outlookPeriodExcelFileName,
+  outlookPeriodImageFileName,
   outlookPeriodPackageZipName,
 } from "@/lib/outlook-period-mail-package";
 import {
@@ -13,10 +15,30 @@ import {
   readPeriodMailSettings,
   writePeriodMailSettings,
 } from "@/lib/period-mail";
+import { parsePeriodMailPngBase64 } from "@/lib/period-mail-image";
 import { buildZipStore } from "@/lib/zip-store";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
+
+function collectImagePayloads(body: {
+  imageBase64?: string;
+  imageBase64List?: unknown;
+  imageDates?: unknown;
+}): { raw: string; date?: string }[] {
+  const dates = Array.isArray(body.imageDates)
+    ? body.imageDates.filter((item): item is string => typeof item === "string")
+    : [];
+  if (Array.isArray(body.imageBase64List)) {
+    return body.imageBase64List
+      .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      .map((raw, index) => ({ raw, date: dates[index] }));
+  }
+  if (typeof body.imageBase64 === "string" && body.imageBase64.trim()) {
+    return [{ raw: body.imageBase64, date: dates[0] }];
+  }
+  return [];
+}
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
@@ -29,6 +51,10 @@ export async function POST(request: NextRequest) {
     note?: string;
     saveRecipients?: boolean;
     displayOnly?: boolean;
+    imageBase64?: string;
+    imageBase64List?: string[];
+    /** imageBase64List 와 같은 순서가의 YYYY-MM-DD (파일명용) */
+    imageDates?: string[];
   } | null;
 
   if (!body) {
@@ -53,6 +79,38 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "수신 메일 주소를 한 개 이상 입력하세요." }, { status: 400 });
   }
 
+  const imagePayloads = collectImagePayloads(body);
+  if (!imagePayloads.length) {
+    return Response.json(
+      { error: "일정표 사진이 없습니다. 기간 미리보기가 준비된 뒤 다시 받아 주세요." },
+      { status: 400 },
+    );
+  }
+  if (imagePayloads.length > OUTLOOK_MAIL_MAX_IMAGES) {
+    return Response.json(
+      { error: `일정표 사진은 최대 ${OUTLOOK_MAIL_MAX_IMAGES}장까지입니다. 기간을 줄여 주세요.` },
+      { status: 400 },
+    );
+  }
+
+  const parsedImages: { buffer: Buffer; fileName: string }[] = [];
+  const usedNames = new Set<string>();
+  for (const [index, payload] of imagePayloads.entries()) {
+    const parsed = parsePeriodMailPngBase64(payload.raw);
+    if (!parsed.ok) {
+      return Response.json({ error: `${index + 1}번째 사진: ${parsed.error}` }, { status: 400 });
+    }
+    const dateLabel = payload.date && isIsoDate(payload.date) ? payload.date : start;
+    let fileName = outlookPeriodImageFileName(dateLabel);
+    let suffix = 2;
+    while (usedNames.has(fileName)) {
+      fileName = outlookPeriodImageFileName(dateLabel, suffix - 1);
+      suffix += 1;
+    }
+    usedNames.add(fileName);
+    parsedImages.push({ buffer: parsed.buffer, fileName });
+  }
+
   if (body.saveRecipients) {
     await writePeriodMailSettings({
       recipients: emails,
@@ -75,6 +133,7 @@ export async function POST(request: NextRequest) {
   }
 
   const note = (body.note ?? "").trim().slice(0, 2000);
+  const imageFileNames = parsedImages.map((image) => image.fileName);
   const mail = buildOutlookPeriodMailJson({
     start,
     end,
@@ -83,6 +142,7 @@ export async function POST(request: NextRequest) {
     note: note || undefined,
     defaultSubjectPrefix: saved.defaultSubjectPrefix,
     displayOnly: body.displayOnly !== false,
+    imageFileNames,
   });
 
   const excelName = outlookPeriodExcelFileName(start, end);
@@ -104,6 +164,10 @@ export async function POST(request: NextRequest) {
     ...helperFiles,
     { name: OUTLOOK_MAIL_JSON_NAME, data: mailJsonBytes },
     { name: excelName, data: new Uint8Array(excelBuffer) },
+    ...parsedImages.map((image) => ({
+      name: image.fileName,
+      data: new Uint8Array(image.buffer),
+    })),
   ]);
 
   const zipName = outlookPeriodPackageZipName(start, end);
@@ -113,6 +177,7 @@ export async function POST(request: NextRequest) {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="dispatch-outlook-mail.zip"; filename*=UTF-8''${encoded}`,
       "X-Dispatch-Outlook-Count": String(entries.length),
+      "X-Dispatch-Outlook-Images": String(parsedImages.length),
       "X-Dispatch-Outlook-To": emails.join(","),
     },
   });

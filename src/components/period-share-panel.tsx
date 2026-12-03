@@ -7,6 +7,7 @@ import { toPng } from "html-to-image";
 import { weekRangeMonSun } from "@/lib/calendar-date";
 import { formatMailSheetDate, periodMailRangeLabel } from "@/lib/period-mail-body";
 import type { DeliveryExportRow } from "@/lib/delivery-schedule-model";
+import { OUTLOOK_MAIL_MAX_IMAGES } from "@/lib/outlook-period-mail-package";
 import { PeriodMailTable } from "@/components/period-mail-table";
 
 type Transport = {
@@ -105,6 +106,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
   const [busy, setBusy] = useState(false);
   const [outlookBusy, setOutlookBusy] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
+  const dayCaptureRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   useEffect(() => {
     const next = weekRangeAround(boardDate);
@@ -213,6 +215,46 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         setMessage({ tone: "error", text: "수신 메일 주소를 한 개 이상 입력하세요." });
         return;
       }
+      if (!datesWithEntries.length) {
+        setMessage({ tone: "error", text: "사진으로 만들 일정이 있는 날이 없습니다." });
+        return;
+      }
+      if (datesWithEntries.length > OUTLOOK_MAIL_MAX_IMAGES) {
+        setMessage({
+          tone: "error",
+          text: `일정 있는 날이 ${datesWithEntries.length}일입니다. 사진은 최대 ${OUTLOOK_MAIL_MAX_IMAGES}장까지라 기간을 줄여 주세요.`,
+        });
+        return;
+      }
+
+      await waitFrame();
+      await waitFrame();
+
+      const imageBase64List: string[] = [];
+      const imageDates: string[] = [];
+      try {
+        for (const day of datesWithEntries) {
+          const node = dayCaptureRefs.current.get(day);
+          if (!node) {
+            setMessage({
+              tone: "error",
+              text: `${formatMailSheetDate(day)} 일정표 사진을 준비하지 못했습니다. 잠시 후 다시 시도하세요.`,
+            });
+            return;
+          }
+          imageBase64List.push(await captureElementPng(node));
+          imageDates.push(day);
+        }
+      } catch (error) {
+        setMessage({
+          tone: "error",
+          text: friendlyPeriodMailError(
+            error,
+            "일정표 사진 생성에 실패했습니다. 기간을 줄이거나 엑셀만 받아 주세요.",
+          ),
+        });
+        return;
+      }
 
       const res = await fetch("/api/schedule/period-mail-outlook", {
         method: "POST",
@@ -225,6 +267,8 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           note,
           saveRecipients,
           displayOnly: true,
+          imageBase64List,
+          imageDates,
         }),
       });
 
@@ -251,10 +295,10 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
       anchor.click();
       URL.revokeObjectURL(url);
 
+      const imageCount = Number(res.headers.get("X-Dispatch-Outlook-Images") || imageBase64List.length);
       setMessage({
         tone: "ok",
-        text:
-          "ZIP을 받았습니다. ① 아무 폴더에 압축 해제 ② 풀린 폴더의「메일초안열기.bat」더블클릭 ③ Outlook 초안 확인 후 보내기. (엑셀 자동 첨부)",
+        text: `ZIP 받음(엑셀 1 + 사진 ${imageCount}장). ① 압축 해제 ②「메일초안열기.bat」실행 ③ Outlook에서 확인 후 보내기.`,
       });
     } catch (error) {
       setMessage({
@@ -346,8 +390,9 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             <h2>기간 공유 · 메일</h2>
             <p className="period-share-lead">
               <strong>Outlook용 패키지 받기</strong> → ZIP 압축 해제 →{" "}
-              <strong>메일초안열기.bat</strong> 실행(초안·엑셀 첨부). 별도 설치 폴더는 없습니다.
-              서버 메일은 환경 변수가 있을 때만. 기본 기간은 이번 주(월~일)입니다.
+              <strong>메일초안열기.bat</strong> 실행. 엑셀 1부 +{" "}
+              <strong>일정 있는 날마다 사진</strong>이 첨부됩니다. 보낼 때마다 ZIP을 새로 받으세요.
+              기본 기간은 이번 주(월~일)입니다.
             </p>
           </div>
           <Link
@@ -429,6 +474,17 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         </div>
         <div className="period-mail-capture-host" aria-hidden="true">
           <PeriodMailTable ref={captureRef} entries={entries} rangeLabel={rangeLabel} />
+          {datesWithEntries.map((day) => (
+            <PeriodMailTable
+              key={`capture-${day}`}
+              ref={(node) => {
+                if (node) dayCaptureRefs.current.set(day, node);
+                else dayCaptureRefs.current.delete(day);
+              }}
+              entries={entries.filter((entry) => entry.deliveryDate === day)}
+              rangeLabel={formatMailSheetDate(day)}
+            />
+          ))}
         </div>
         <div className="period-share-actions">
           <a className="dispatch-secondary-button" href={downloadHref}>
