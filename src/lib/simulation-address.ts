@@ -1,9 +1,16 @@
-/** 항만명만 주어진 경우의 임시 비교 지점. 실제 화물 반입지는 별도 확인한다. */
+import { matchDeliveryCustomer } from "@/lib/delivery-customers";
+
+/** 항만명만 있을 때 보드 마스터와 같은 대표 주소를 쓴다. 실제 반입 터미널은 별도 확인. */
 export function simulationPortReference(location: string): { name: string; address: string } | null {
   const area = location.trim().replace(/\s+/g, "");
   if (area === "인천항") return { name: "인천항", address: "인천광역시 제물포구 항동7가 27-171" };
-  // 임시 비교 핀. 보드·납품 마스터 주소는 신항(강서 신항남로)을 쓴다.
-  if (area === "부산항") return { name: "부산항", address: "부산광역시 동구 충장대로 206" };
+  if (area === "부산항") {
+    const master = matchDeliveryCustomer("부산항");
+    return {
+      name: "부산항",
+      address: master?.address || "부산광역시 강서구 신항남로 586 (가덕도동)",
+    };
+  }
   return null;
 }
 

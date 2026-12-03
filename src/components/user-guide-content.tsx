@@ -139,8 +139,9 @@ export const USER_GUIDE_SECTIONS = [
           납품지까지 편도 참고 경로를 계산하며 택배는 차량 경로에서 제외됩니다. 확정·완료
           탭에서 품목별 <strong>운송 금액</strong>을 입력하고 저장할 수 있습니다. 여러
           품목의 운임이 한 번에 청구되면 한 품목에만 입력하세요. 빈 값으로 저장하면 입력이
-          지워집니다. 금액은 엑셀 내보내기나 AI 시뮬레이션에는 자동 반영되지 않습니다.
-          용차·택배 건은 자사 차량 합차에서 제외됩니다.
+          지워집니다. <strong>운송 금액</strong>은 엑셀·납품일정 내보내기와 AI 비용에
+          들어가지 않습니다. 엑셀 <strong>용차비용</strong>·메인 용차비 요약과는 다른
+          칸입니다. 용차·택배 건은 자사 차량 합차에서 제외됩니다.
         </p>
       </>
     ),
@@ -164,6 +165,8 @@ export const USER_GUIDE_SECTIONS = [
           <li>
             홈의 기본은 <strong>지금 보드에 보이는 납품일만</strong> 등록합니다. 여러 날이
             필요하면 <strong>기간 지정</strong> 또는 <strong>파일 전체</strong>로 바꿉니다.
+            범위에 들어간 날짜의 <strong>엑셀 신청만 덮어쓰고</strong>, 확정·완료·취소·수동
+            수정 건은 남습니다.
           </li>
           <li>
             미리보기에서 건수·납품직원을 확인한 뒤 등록을 누릅니다.
@@ -312,8 +315,11 @@ export const USER_GUIDE_SECTIONS = [
           </li>
         </ul>
         <p>
-          <strong>이 달 내보내기 / 전체 내보내기</strong>로 받은 엑셀의 <strong>파렛트수량(PLT)</strong>·<strong>용차비용</strong> 열은 다시 등록할 때도 유지됩니다.
-          기간만 골라 보내려면 홈의 <strong>기간 공유 · 메일</strong>에서 엑셀을 받거나 메일로 발송합니다.
+          홈 <strong>내보내기</strong>에는 <strong>납품일정(호차별·당일)</strong>,{" "}
+          <strong>이 달 / 전체(개정안 양식)</strong>이 있습니다. 개정안 엑셀의{" "}
+          <strong>PLT</strong>·<strong>용차비용</strong>은 다시 등록할 때도 유지됩니다.
+          확정 탭 <strong>운송 금액</strong>은 내보내기에 넣지 않습니다. 기간만 골라 받으려면
+          홈의 <strong>기간 공유</strong>를 사용합니다.
         </p>
       </>
     ),

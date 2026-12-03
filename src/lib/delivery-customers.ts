@@ -105,7 +105,7 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
     id: "busan-port",
     name: "부산항",
     aliases: ["부산항", "수출(부산항)"],
-    // 보드·납품 기준은 신항. 시뮬 지도의 동구 충장대로는 임시 비교 핀이다.
+    // 보드·시뮬 공통 대표 주소(신항). 실제 반입 터미널은 카드에서 수정.
     address: "부산광역시 강서구 신항남로 586 (가덕도동)",
     locationHint: "부산항",
     vehicleHint: "1HO",
