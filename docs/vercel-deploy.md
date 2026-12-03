@@ -18,9 +18,6 @@ Python 솔버(`solver/`, `ROUTE_SOLVER_URL`)는 배포에 필요 없습니다.
 
 ```env
 DATABASE_URL="postgresql://USER:PASSWORD@HOST/DB?sslmode=require&pgbouncer=true"
-# 운영 공개 URL이면 아래 두 줄로 사이트 비밀번호 게이트를 켭니다. 비우면 로컬처럼 열림.
-# APP_ACCESS_PASSWORD=...
-# APP_SESSION_SECRET=긴무작위문자열
 NEXT_PUBLIC_KAKAO_MAP_KEY=...   # 시뮬용(선택)
 KAKAO_REST_API_KEY=...          # 시뮬 경로·주소(선택)
 ```
@@ -68,8 +65,6 @@ Vercel 빌드(`npm run build`)는 `prisma generate` + `db push` + `next build` �
 | Name | 값 | 환경 |
 |------|-----|------|
 | `DATABASE_URL` | Neon Postgres URL | Production, Preview |
-| `APP_ACCESS_PASSWORD` | 사이트 공유 비밀번호 (운영 권장) | Production, Preview |
-| `APP_SESSION_SECRET` | 세션 서명용 긴 무작위 문자열 | Production, Preview |
 | `NEXT_PUBLIC_KAKAO_MAP_KEY` | 카카오 **JavaScript** 키 (시뮬 선택) | Production, Preview |
 | `KAKAO_REST_API_KEY` | 카카오 **REST** 키 (시뮬 선택) | Production, Preview |
 
@@ -77,8 +72,7 @@ Vercel 빌드(`npm run build`)는 `prisma generate` + `db push` + `next build` �
 
 - `ROUTE_SOLVER_URL` (더 이상 사용 안 함)
 - `DATABASE_URL=file:./dev.db` (Vercel에서 금지)
-
-`APP_ACCESS_PASSWORD`를 비우면 접근 게이트가 꺼집니다(로컬 개발용). Production에는 비밀번호와 `APP_SESSION_SECRET`을 함께 넣는 것을 권장합니다.
+- `APP_ACCESS_PASSWORD` / `APP_SESSION_SECRET` (로그인 게이트는 제거됨)
 
 저장 후 **Redeploy**.
 
@@ -102,14 +96,12 @@ Vercel 빌드(`npm run build`)는 `prisma generate` + `db push` + `next build` �
 1. 홈 `/` 로드, 일정 보이는지
 2. **+ 새 납품 등록**으로 공급 계획 또는 납품예상 엑셀 등록 → 카드·추천 확인
 3. **확정·완료** 탭에서 합차·배차 확정
-4. (운영) `/login` 후 비밀번호 없이 다른 기기에서 막히는지
 
 문제 시:
 
 | 증상 | 확인 |
 |------|------|
 | Prisma / DB 오류 | `DATABASE_URL`, `provider = postgresql`, `db push` |
-| 로그인 반복 | `APP_ACCESS_PASSWORD`·`APP_SESSION_SECRET` 둘 다 설정했는지 |
 | 시뮬 경로 폴백 | `KAKAO_REST_API_KEY`, 내비 길찾기 쿼터 |
 | 빌드 실패 | Vercel 빌드 로그의 `prisma generate` |
 
@@ -130,5 +122,4 @@ npm run dev
 
 ## 7. 이후 할 일 (배포 후)
 
-- Production 접근 비밀번호·세션 시크릿 설정
-- 현장 규칙(강제 합차·요금표 등) 확정 후 반영 여부 판단
+- 현장 규칙(요금표 등) 확정 후 반영 여부 판단

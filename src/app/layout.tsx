@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { AppShell } from "@/components/app-shell";
-import { isAccessGateEnabled } from "@/lib/access-auth";
 import "./globals.css";
 
 export const dynamic = "force-dynamic";
@@ -16,14 +15,10 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  const gateOn = isAccessGateEnabled();
-  const openAccessWarning = process.env.VERCEL_ENV === "production" && !gateOn;
   return (
     <html lang="ko" className="h-full">
       <body className="min-h-full">
-        <AppShell accessGateEnabled={gateOn} openAccessWarning={openAccessWarning}>
-          {children}
-        </AppShell>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );
