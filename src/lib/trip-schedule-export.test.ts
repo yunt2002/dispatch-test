@@ -66,6 +66,7 @@ test("PLT/낱개 표기와 가로 그룹핑", () => {
       productName: "IDB2",
       boxCount: 48,
       palletCount: 1,
+      deliveryAddress: "광주광역시 광산구 손재로287번길 153",
       selectedVehicleJson: JSON.stringify({ vehicleName: "1호차", vehicleTypeId: "v1", vehicleCount: 1 }),
     },
     {
@@ -77,6 +78,7 @@ test("PLT/낱개 표기와 가로 그룹핑", () => {
       palletCount: 1,
       charterFare: 500000,
       charterCompany: "금수레",
+      deliveryAddress: "경상남도 창원시 성산구 웅남로 618",
       selectedVehicleJson: JSON.stringify({
         vehicleName: "용차",
         vehicleTypeId: "external:charter",
@@ -85,11 +87,13 @@ test("PLT/낱개 표기와 가로 그룹핑", () => {
     },
   ]);
   assert.equal(grouped.own1.length, 1);
+  assert.equal(grouped.own1[0].address, "광주광역시 광산구 손재로287번길 153");
   assert.equal(grouped.charter[0].fare, 500000);
   assert.equal(grouped.charter[0].charterCompany, "금수레");
+  assert.equal(grouped.charter[0].address, "경상남도 창원시 성산구 웅남로 618");
 });
 
-test("가로형 납품일정 시트가 1호·2호·용차 헤더를 갖는다", async () => {
+test("가로형 납품일정 시트가 1호·2호·용차 헤더와 주소 열을 갖는다", async () => {
   const buffer = await buildTripScheduleWorkbook("2026-11-26", [
     {
       deliveryDate: "2026-11-26",
@@ -98,6 +102,7 @@ test("가로형 납품일정 시트가 1호·2호·용차 헤더를 갖는다", 
       productName: "IDB2",
       boxCount: 48,
       palletCount: 1,
+      deliveryAddress: "광주광역시 광산구 손재로287번길 153",
       selectedVehicleJson: JSON.stringify({ vehicleName: "1호차", vehicleTypeId: "v1", vehicleCount: 1 }),
     },
   ]);
@@ -107,8 +112,10 @@ test("가로형 납품일정 시트가 1호·2호·용차 헤더를 갖는다", 
   const sheet = wb.getWorksheet("납품일정");
   assert.ok(sheet);
   assert.equal(String(sheet!.getCell(1, 1).value ?? ""), "1호차");
-  assert.equal(String(sheet!.getCell(1, 7).value ?? ""), "2호차");
-  assert.equal(String(sheet!.getCell(1, 13).value ?? ""), "용차");
-  assert.equal(String(sheet!.getCell(2, 20).value ?? ""), "용차업체명");
+  assert.equal(String(sheet!.getCell(1, 8).value ?? ""), "2호차");
+  assert.equal(String(sheet!.getCell(1, 15).value ?? ""), "용차");
+  assert.equal(String(sheet!.getCell(2, 4).value ?? ""), "주소");
+  assert.equal(String(sheet!.getCell(2, 23).value ?? ""), "용차업체명");
   assert.equal(String(sheet!.getCell(3, 3).value ?? ""), "BMC");
+  assert.equal(String(sheet!.getCell(3, 4).value ?? ""), "광주광역시 광산구 손재로287번길 153");
 });

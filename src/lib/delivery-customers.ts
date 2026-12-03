@@ -70,7 +70,7 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
   {
     id: "hanon",
     name: "한온시스템",
-    // 일정표 `한온` · 사용설명서 전라도 1호 권역. 납품 주소는 카드에서 수정.
+    // 일정표 `한온` · 전라도 1호 권역. 본사/납품지 주소를 마스터에 넣지 않음 — 카드에서 입력.
     aliases: ["한온시스템", "한온", "hanon"],
     address: "",
     locationHint: "광주",
@@ -197,7 +197,7 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
     id: "miraecom",
     name: "미래컴",
     aliases: ["미래컴", "miraecom"],
-    // 주소는 현장 확인 후 카드에서 입력. 권역만 수도권(화성)으로 잡는다.
+    // 납품 주소 미확정 — 마스터 공백 유지, 카드에서 입력. 권역만 수도권(화성).
     address: "",
     locationHint: "화성",
     vehicleHint: "2HO",

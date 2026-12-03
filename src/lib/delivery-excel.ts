@@ -416,7 +416,7 @@ export function computePallets(input: {
       source: "weight",
       warning:
         boxesPerPallet == null
-          ? `품목별 박스/PLT 미등록 — 잠정 ${kgPerPallet}kg/PLT로 중량 환산 (TODO: 실무 확정)`
+          ? `품목별 박스/PLT 미등록 — 잠정 ${kgPerPallet}kg/PLT 중량 환산 · 잔여 PLT는 참고용`
           : undefined,
     };
   }

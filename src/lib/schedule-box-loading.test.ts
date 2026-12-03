@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  currentLoadingWarning,
   filterDisplayedScheduleWarnings,
   filterResolvedBoxLoadingWarnings,
   inferDefaultBoxLoadingMode,
+  isProvisionalPltWarning,
   needsBoxLoadingReview,
 } from "@/lib/schedule-box-loading";
 import { logisticsLooksLikePersonName } from "@/lib/excel-day-register";
@@ -89,4 +91,16 @@ test("박스 0·null은 적재 확인 대상이 아니다", () => {
   assert.equal(needsBoxLoadingReview(null, null, null), false);
   assert.equal(needsBoxLoadingReview(5, null, null), true);
   assert.equal(needsBoxLoadingReview(5, null, "shared"), false);
+});
+
+test("잠정 kg/PLT 경고를 구분하고 문구를 정리한다", () => {
+  assert.equal(
+    isProvisionalPltWarning("품목별 박스/PLT 미등록 — 잠정 700kg/PLT 중량 환산 · 잔여 PLT는 참고용"),
+    true,
+  );
+  assert.equal(isProvisionalPltWarning("공통/유동 권역 — 잔여 PLT·동선 보고 1호/2호를 고르세요."), false);
+  assert.equal(
+    currentLoadingWarning("품목별 박스/PLT 미등록 — 잠정 700kg/PLT로 중량 환산 (TODO: 실무 확정)"),
+    "품목별 박스/PLT 미등록 — 잠정 700kg/PLT 중량 환산 · 잔여 PLT는 참고용",
+  );
 });

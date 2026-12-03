@@ -36,6 +36,7 @@ import { logisticsLooksLikePersonName } from "@/lib/excel-day-register";
 import {
   currentLoadingWarning,
   filterDisplayedScheduleWarnings,
+  isProvisionalPltWarning,
   needsBoxLoadingReview,
 } from "@/lib/schedule-box-loading";
 import {
@@ -213,17 +214,50 @@ export default async function HomePage({
     ),
   ].slice(0, 4);
 
+  const missingAddressEntries = activeEntries.filter(
+    (entry) => !resolveDeliveryAddress(entry),
+  );
+  const missingAddressCount = missingAddressEntries.length;
+  const missingAddressLabelAll = [
+    ...new Set(
+      missingAddressEntries.map((entry) => {
+        const customer = entry.customerName?.trim();
+        const location = entry.locationName?.trim();
+        if (customer && location && customer !== location) return `${customer}(${location})`;
+        return customer || location || "업체 미상";
+      }),
+    ),
+  ].sort((a, b) => a.localeCompare(b, "ko"));
+  const missingAddressLabels = missingAddressLabelAll.slice(0, 6);
+
+  const entryDisplayWarnings = (entry: ScheduleEntry) =>
+    filterDisplayedScheduleWarnings(
+      parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
+      {
+        mode: resolveBoxLoadingMode(entry),
+        palletCount: entry.palletCount,
+        isPersonLogisticsWarning: logisticsLooksLikePersonName,
+      },
+    );
+
+  const provisionalPltEntries = activeEntries.filter((entry) =>
+    entryDisplayWarnings(entry).some(isProvisionalPltWarning),
+  );
+  const provisionalPltCount = provisionalPltEntries.length;
+  const provisionalPltProducts = [
+    ...new Set(
+      provisionalPltEntries
+        .map((entry) => entry.productName?.trim())
+        .filter((name): name is string => Boolean(name)),
+    ),
+  ]
+    .sort((a, b) => a.localeCompare(b, "ko"))
+    .slice(0, 6);
+
   const warnings = [
     ...new Set(
       activeEntries.flatMap((entry) =>
-        filterDisplayedScheduleWarnings(
-          parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
-          {
-            mode: resolveBoxLoadingMode(entry),
-            palletCount: entry.palletCount,
-            isPersonLogisticsWarning: logisticsLooksLikePersonName,
-          },
-        ),
+        entryDisplayWarnings(entry).filter((warning) => !isProvisionalPltWarning(warning)),
       ),
     ),
   ].slice(0, 4);
@@ -243,6 +277,13 @@ export default async function HomePage({
   ]
     .sort((a, b) => a.localeCompare(b, "ko"))
     .slice(0, 6);
+  const hasNoticeItems =
+    zoneHints.length > 0 ||
+    looseBoxCount > 0 ||
+    missingAddressCount > 0 ||
+    provisionalPltCount > 0 ||
+    pltUnknownCount > 0 ||
+    warnings.length > 0;
   const vehicleOptions = [...vehicles.map((vehicle) => ({
     id: vehicle.id,
     vehicleName: vehicle.vehicleName,
@@ -432,6 +473,7 @@ export default async function HomePage({
     notes: entry.notes,
     charterFare: resolveCharterFare(entry),
     charterCompany: resolveCharterCompany(entry),
+    deliveryAddress: resolveDeliveryAddress(entry),
   }));
 
   const headCopy =
@@ -627,8 +669,32 @@ export default async function HomePage({
               <div className="dispatch-request-notices" aria-label="확인 사항">
                 <h3>확인 사항</h3>
                 {zoneHints.length ? <p>권역: {zoneHints.join(" · ")}</p> : null}
+                {missingAddressCount > 0 ? (
+                  <p>
+                    주소 미입력 {formatNumber(missingAddressCount)}건
+                    {missingAddressLabels.length
+                      ? ` · ${missingAddressLabels.join(", ")}${
+                          missingAddressLabelAll.length > missingAddressLabels.length ? "…" : ""
+                        }`
+                      : ""}{" "}
+                    — 카드「수정」또는 호차별 납품일정에서 확인
+                  </p>
+                ) : null}
                 {looseBoxCount > 0 ? (
                   <p>추가 PLT 없는 박스 {formatNumber(looseBoxCount)}개 · 적재·고정 확인</p>
+                ) : null}
+                {provisionalPltCount > 0 ? (
+                  <p>
+                    잠정 kg/PLT 환산 {formatNumber(provisionalPltCount)}건
+                    {provisionalPltProducts.length
+                      ? ` · ${provisionalPltProducts.join(", ")}${
+                          provisionalPltCount > provisionalPltProducts.length ? "…" : ""
+                        }`
+                      : ""}{" "}
+                    — 잔여 PLT는 참고용 ·{" "}
+                    <a href="/products">설정→상품</a>
+                    에 박스/PLT 등록
+                  </p>
                 ) : null}
                 {pltUnknownCount > 0 ? (
                   <p>
@@ -641,9 +707,10 @@ export default async function HomePage({
                     (박스/PLT·중량) 보강 또는 카드「박스 적재」에서 지정
                   </p>
                 ) : null}
-                {warnings.length ? (
-                  warnings.map((warning) => <p key={warning}>{warning}</p>)
-                ) : !zoneHints.length && looseBoxCount === 0 && pltUnknownCount === 0 ? (
+                {warnings.length
+                  ? warnings.map((warning) => <p key={warning}>{warning}</p>)
+                  : null}
+                {!hasNoticeItems ? (
                   <p className="dispatch-no-warning">확인이 필요한 경고가 없습니다.</p>
                 ) : null}
               </div>

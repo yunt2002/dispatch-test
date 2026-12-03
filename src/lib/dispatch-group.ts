@@ -177,7 +177,10 @@ export function buildDispatchGroups(input: {
       );
     }
     if (usedWeightFallback && kgPerPallet) {
-      reasonLines.push(`PLT 일부/전체는 잠정 ${kgPerPallet}kg/PLT 중량 환산 사용 (TODO: 확정)`);
+      reasonLines.push(`PLT 일부/전체는 잠정 ${kgPerPallet}kg/PLT 중량 환산 · 잔여 PLT는 참고용`);
+      warnings.push(
+        `품목별 박스/PLT 미등록 — 잠정 ${kgPerPallet}kg/PLT 중량 환산 · 잔여 PLT는 참고용`,
+      );
     }
 
     // Group-level weight fallback when no row-level PLT but group has weight

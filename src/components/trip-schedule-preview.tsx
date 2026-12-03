@@ -10,6 +10,11 @@ function cell(value: string | number | null | undefined) {
   return value;
 }
 
+function addressCell(value: string | null | undefined) {
+  const text = value?.trim();
+  return text || "미입력";
+}
+
 function padRows(groups: TripScheduleRow[][], length: number) {
   return Array.from({ length }, (_, index) => groups.map((rows) => rows[index] ?? null));
 }
@@ -19,6 +24,22 @@ export function tripScheduleMeta(date: string, entries: TripScheduleEntry[]): st
   return `${formatSheetDate(date)} · 1호 ${own1.length} · 2호 ${own2.length} · 용차 ${charter.length}${
     unassigned.length ? ` · 미배정 ${unassigned.length}` : ""
   }`;
+}
+
+function OwnCells({ row }: { row: TripScheduleRow | null }) {
+  return (
+    <>
+      <td>{row ? formatSheetDate(row.date) : ""}</td>
+      <td>{cell(row?.location)}</td>
+      <td>{cell(row?.customer)}</td>
+      <td className={row && !row.address ? "is-empty-address" : undefined}>
+        {row ? addressCell(row.address) : ""}
+      </td>
+      <td>{cell(row?.product)}</td>
+      <td>{cell(row?.boxes)}</td>
+      <td>{cell(row?.pltLabel)}</td>
+    </>
+  );
 }
 
 export function TripSchedulePreview({
@@ -64,26 +85,29 @@ export function TripSchedulePreview({
         <table className="trip-schedule-sheet">
           <thead>
             <tr className="trip-schedule-group-row">
-              <th colSpan={6}>1호차</th>
-              <th colSpan={6}>2호차</th>
-              <th colSpan={8}>용차</th>
+              <th colSpan={7}>1호차</th>
+              <th colSpan={7}>2호차</th>
+              <th colSpan={9}>용차</th>
             </tr>
             <tr>
               <th>일정</th>
               <th>지역</th>
               <th>업체명</th>
+              <th>주소</th>
               <th>제품</th>
               <th>박스수량</th>
               <th>PLT/낱개</th>
               <th>일정</th>
               <th>지역</th>
               <th>업체명</th>
+              <th>주소</th>
               <th>제품</th>
               <th>박스수량</th>
               <th>PLT/낱개</th>
               <th>일정</th>
               <th>지역</th>
               <th>업체명</th>
+              <th>주소</th>
               <th>제품</th>
               <th>박스수량</th>
               <th>PLT/낱개</th>
@@ -94,7 +118,7 @@ export function TripSchedulePreview({
           <tbody>
             {own1.length + own2.length + charter.length === 0 ? (
               <tr>
-                <td colSpan={20} className="trip-schedule-empty">
+                <td colSpan={23} className="trip-schedule-empty">
                   표시할 납품이 없습니다. 엑셀을 등록하거나 호차를 지정하세요.
                 </td>
               </tr>
@@ -103,24 +127,9 @@ export function TripSchedulePreview({
                 const [r1, r2, rc] = line;
                 return (
                   <tr key={`trip-row-${index}`}>
-                    <td>{r1 ? formatSheetDate(r1.date) : ""}</td>
-                    <td>{cell(r1?.location)}</td>
-                    <td>{cell(r1?.customer)}</td>
-                    <td>{cell(r1?.product)}</td>
-                    <td>{cell(r1?.boxes)}</td>
-                    <td>{cell(r1?.pltLabel)}</td>
-                    <td>{r2 ? formatSheetDate(r2.date) : ""}</td>
-                    <td>{cell(r2?.location)}</td>
-                    <td>{cell(r2?.customer)}</td>
-                    <td>{cell(r2?.product)}</td>
-                    <td>{cell(r2?.boxes)}</td>
-                    <td>{cell(r2?.pltLabel)}</td>
-                    <td>{rc ? formatSheetDate(rc.date) : ""}</td>
-                    <td>{cell(rc?.location)}</td>
-                    <td>{cell(rc?.customer)}</td>
-                    <td>{cell(rc?.product)}</td>
-                    <td>{cell(rc?.boxes)}</td>
-                    <td>{cell(rc?.pltLabel)}</td>
+                    <OwnCells row={r1} />
+                    <OwnCells row={r2} />
+                    <OwnCells row={rc} />
                     <td>
                       {rc?.fare != null ? Math.round(rc.fare).toLocaleString("ko-KR") : ""}
                     </td>

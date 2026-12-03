@@ -3304,8 +3304,9 @@ a.dispatch-workflow-step:hover {
 .trip-schedule-preview.is-embedded h2 { font-size: 22px; }
 .trip-schedule-preview.is-panel.is-embedded { margin: 0; }
 .trip-schedule-sheet-wrap { overflow-x: auto; border: 1px solid #1f1f1f; background: #fff; }
-.trip-schedule-sheet { width: 100%; min-width: 1100px; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.trip-schedule-sheet { width: 100%; min-width: 1280px; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
 .trip-schedule-sheet th, .trip-schedule-sheet td { border: 1px solid #1f1f1f; padding: 6px 4px; text-align: center; vertical-align: middle; word-break: break-word; }
+.trip-schedule-sheet td.is-empty-address { color: #a16207; font-weight: 700; }
 .trip-schedule-group-row th { background: #f3f3f3; font-size: 14px; font-weight: 800; }
 .trip-schedule-sheet thead tr:last-child th { background: #fafafa; font-weight: 700; white-space: nowrap; }
 

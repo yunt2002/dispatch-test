@@ -105,6 +105,13 @@ export function filterDisplayedScheduleWarnings(
   });
 }
 
+/** 품목별 박스/PLT 없이 잠정 kg/PLT로 환산한 경고인지. */
+export function isProvisionalPltWarning(warning: string): boolean {
+  return /잠정\s*\d+(?:\.\d+)?\s*kg\/PLT|품목별 박스\/PLT 미등록|그룹 총중량.+kg\/PLT로 추정/.test(
+    warning,
+  );
+}
+
 /** 기존 일정에 저장된 이전 계산 안내를 현재 확인 문구로 표시한다. */
 export function currentLoadingWarning(value: string): string {
   return value
@@ -123,5 +130,13 @@ export function currentLoadingWarning(value: string): string {
     .replace(
       /PLT 적재 기준\(품목별 박스\/PLT\)이 없고 중량도 없어 박스→PLT 환산을 하지 않습니다\.\s*\(임의 나눗셈 금지\)/g,
       "PLT 미계산 — 박스/PLT·중량 기준 없음. 설정→상품 보강 또는 카드에서 적재 방식 지정",
+    )
+    .replace(
+      /품목별 박스\/PLT 미등록 — 잠정 (\d+(?:\.\d+)?)kg\/PLT로 중량 환산(?:\s*\(TODO: 실무 확정\))?/g,
+      "품목별 박스/PLT 미등록 — 잠정 $1kg/PLT 중량 환산 · 잔여 PLT는 참고용",
+    )
+    .replace(
+      /PLT 일부\/전체는 잠정 (\d+(?:\.\d+)?)kg\/PLT 중량 환산 사용(?:\s*\(TODO: 확정\))?/g,
+      "PLT 일부/전체는 잠정 $1kg/PLT 중량 환산 · 잔여 PLT는 참고용",
     );
 }
