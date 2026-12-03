@@ -101,6 +101,8 @@ export async function applyProductLoadingIfNeeded() {
 
   for (const entry of entries) {
     if (!entry.productCode && !entry.productName) continue;
+    // 확정·완료는 운영 배차를 잠근다. 버전 범프가 차량/물류를 덮어쓰면 안 된다.
+    if (entry.status === "CONFIRMED" || entry.status === "DONE") continue;
     const rec = recommendForQuantity({
       locationName: entry.locationName,
       boxCount: entry.boxCount,

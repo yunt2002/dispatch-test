@@ -588,8 +588,14 @@ export async function updateSchedule(formData: FormData) {
   const oldRec = parseJson<VehicleRecommendation | null>(entry.recommendedVehicleJson, null);
   const oldSel = parseJson<VehicleRecommendation | null>(entry.selectedVehicleJson, null);
   const explicitReason = explicitScheduleVehicleReason(entry);
+  const confirmed = entry.status === "CONFIRMED";
   const manual = Boolean(
-    oldSel && (explicitReason || !oldRec || oldSel.vehicleTypeId !== oldRec.vehicleTypeId),
+    oldSel &&
+      (confirmed ||
+        explicitReason ||
+        externalTransport(oldSel.vehicleTypeId) ||
+        !oldRec ||
+        oldSel.vehicleTypeId !== oldRec.vehicleTypeId),
   );
   const recommendationReason = [explicitReason, ...result.reasonLines].filter(Boolean).join("\n");
 
@@ -615,10 +621,15 @@ export async function updateSchedule(formData: FormData) {
       logistics = vehicle.vehicleName;
       keptManualLabel = `${vehicle.vehicleName}${vehicleCount > 1 ? ` ×${vehicleCount}` : ""}`;
     } else {
+      // 용차·택배 등 외부 운송 또는 마스터에서 빠진 차량은 JSON·물류 문구를 유지
       selectedJson = entry.selectedVehicleJson;
       logistics = entry.logistics;
       keptManualLabel = oldSel.vehicleName;
     }
+  } else if (confirmed) {
+    // 확정인데 배정 JSON이 비어 있으면 추천으로 덮지 않는다.
+    selectedJson = entry.selectedVehicleJson;
+    logistics = entry.logistics;
   }
 
   if (entry.consolidateGroupId) {
@@ -632,6 +643,12 @@ export async function updateSchedule(formData: FormData) {
       ...oldSel, vehicleCount: groupCount,
       loadingRate: loadingRateForPallets(total, groupVehicle.maxPallet, groupCount),
     } : oldSel;
+    // 확정 묶음에서 배정이 비면 null로 전 멤버를 지우지 않는다.
+    const groupVehiclePatch = shared
+      ? { selectedVehicleJson: JSON.stringify(shared), logistics: shared.vehicleName ?? null }
+      : confirmed
+        ? {}
+        : { selectedVehicleJson: null as string | null, logistics: null as string | null };
     await prisma.$transaction([
       prisma.scheduleEntry.update({ where: { id }, data: {
         locationName: locationName.trim(), regionType: result.regionType, customerName, productName,
@@ -641,9 +658,9 @@ export async function updateSchedule(formData: FormData) {
         ...charterPatch,
         ...boxLoadingPatch,
       } }),
-      prisma.scheduleEntry.updateMany({ where: { id: { in: members.map((member) => member.id) } }, data: {
-        selectedVehicleJson: shared ? JSON.stringify(shared) : null, logistics: shared?.vehicleName ?? null,
-      } }),
+      ...(Object.keys(groupVehiclePatch).length
+        ? [prisma.scheduleEntry.updateMany({ where: { id: { in: members.map((member) => member.id) } }, data: groupVehiclePatch })]
+        : []),
     ]);
     await rebalanceDayFleet(entry.deliveryDate);
     revalidatePath("/");
@@ -1058,13 +1075,19 @@ export async function updateDeliveryOpsFields(
     const nextReason = selected
       ? [`${EXCEL_LOGISTICS_REASON_PREFIX}${logistics || selected.vehicleName}`, ...withoutExcel].join("\n")
       : withoutExcel.join("\n") || null;
+    const confirmed = entry.status === "CONFIRMED";
+    // 인식 실패·비움: 확정 건의 배정 차량은 유지. 신청 건만 표·카드 맞춤을 위해 차량을 비운다.
+    const nextSelectedJson = selected
+      ? JSON.stringify(selected)
+      : confirmed
+        ? entry.selectedVehicleJson
+        : null;
     await prisma.scheduleEntry.update({
       where: { id: entry.id },
       data: {
         logistics: logistics || null,
-        // 인식 실패 시 추천으로 되돌아가 표·카드가 어긋나지 않게 둘 다 비운다.
-        selectedVehicleJson: selected ? JSON.stringify(selected) : null,
-        recommendedVehicleJson: selected ? entry.recommendedVehicleJson : null,
+        selectedVehicleJson: nextSelectedJson,
+        recommendedVehicleJson: entry.recommendedVehicleJson,
         recommendationReason: nextReason,
       },
     });

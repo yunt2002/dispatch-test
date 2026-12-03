@@ -34,6 +34,7 @@ import { listSupplyPlanDates, supplyPlanMeta } from "@/lib/supply-plan-display";
 import { readSupplyPlanDisplay } from "@/lib/supply-plan-display-store";
 import {
   currentLoadingWarning,
+  filterResolvedBoxLoadingWarnings,
   needsBoxLoadingReview,
 } from "@/lib/schedule-box-loading";
 import {
@@ -210,9 +211,21 @@ export default async function HomePage({
   ].slice(0, 4);
 
   const warnings = [
-    ...new Set(activeEntries.flatMap((entry) => parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning))),
+    ...new Set(
+      activeEntries.flatMap((entry) =>
+        filterResolvedBoxLoadingWarnings(
+          parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
+          resolveBoxLoadingMode(entry),
+        ),
+      ),
+    ),
   ].slice(0, 4);
-  const pltUnknownCount = activeEntries.filter((entry) => entry.palletCount == null).length;
+  // 박스 적재 방식(합적·낱개·별도 PLT)이 이미 잡힌 건은「PLT 미계산」안내에서 뺀다.
+  const pltUnknownCount = activeEntries.filter((entry) => {
+    if (entry.palletCount != null) return false;
+    const mode = resolveBoxLoadingMode(entry);
+    return mode !== "shared" && mode !== "loose" && mode !== "pallet";
+  }).length;
   const vehicleOptions = [...vehicles.map((vehicle) => ({
     id: vehicle.id,
     vehicleName: vehicle.vehicleName,
@@ -273,7 +286,10 @@ export default async function HomePage({
         canMoveUp={moveFlags.canMoveUp}
         canMoveDown={moveFlags.canMoveDown}
         warnings={[...new Set([
-          ...parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
+          ...filterResolvedBoxLoadingWarnings(
+            parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
+            boxLoadingMode,
+          ),
           ...(needsBoxLoadingReview(entry.boxCount, entry.palletCount, boxLoadingMode)
             ? ["박스 적재 공간·방식 확인 필요"]
             : []),
@@ -292,7 +308,12 @@ export default async function HomePage({
       const selected = selectedVehicle(first);
       const totalPallets = group.reduce((sum, entry) => sum + (entry.palletCount ?? 0), 0);
       const unknownPallets = group.filter((entry) => entry.palletCount == null).length;
-      const warnings = [...new Set(group.flatMap((entry) => parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning)))];
+      const warnings = [...new Set(group.flatMap((entry) =>
+        filterResolvedBoxLoadingWarnings(
+          parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
+          resolveBoxLoadingMode(entry),
+        ),
+      ))];
       if (
         group.some((entry) =>
           needsBoxLoadingReview(entry.boxCount, entry.palletCount, resolveBoxLoadingMode(entry)),

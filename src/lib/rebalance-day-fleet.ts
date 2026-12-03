@@ -92,13 +92,16 @@ export async function rebalanceDayFleet(deliveryDate: string): Promise<number> {
       continue;
     }
 
-    if ((confirmed || manual || explicitScheduleVehicleReason(entry)) && oldSel) {
-      const used = capacityUnits(entry.palletCount, entry.boxCount);
-      if (used > 0) {
-        remaining[oldSel.vehicleTypeId] = Math.max(
-          0,
-          (remaining[oldSel.vehicleTypeId] ?? 0) - used,
-        );
+    // 확정은 차량 JSON이 비어 있어도 재배정하지 않는다(물류 미인식 등으로 비워진 경우 포함).
+    if (confirmed || ((manual || explicitScheduleVehicleReason(entry)) && oldSel)) {
+      if (oldSel) {
+        const used = capacityUnits(entry.palletCount, entry.boxCount);
+        if (used > 0) {
+          remaining[oldSel.vehicleTypeId] = Math.max(
+            0,
+            (remaining[oldSel.vehicleTypeId] ?? 0) - used,
+          );
+        }
       }
       continue;
     }
