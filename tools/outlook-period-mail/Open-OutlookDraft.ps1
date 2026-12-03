@@ -1,0 +1,173 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+  배차 기간 공유용 Outlook 메일 초안을 연다. (수신·제목·본문·엑셀 첨부)
+
+.DESCRIPTION
+  웹에서 받은 ZIP(또는 inbox의 mail.json + xlsx)을 읽어 Outlook 데스크톱 초안을 만든다.
+  기본은 Display(초안만). mail.json 의 displayOnly 가 false 일 때만 Send 시도.
+  실행 후 바로 종료하므로 PC를 붙잡지 않는다.
+
+.PARAMETER PackagePath
+  ZIP 파일 경로. 없으면 inbox 폴더에서 가장 최근 .zip 또는 mail.json 을 사용.
+#>
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory = $false)]
+  [string]$PackagePath
+)
+
+$ErrorActionPreference = "Stop"
+$HelperRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$InboxDir = Join-Path $HelperRoot "inbox"
+$WorkDir = Join-Path $HelperRoot ".work"
+
+function Write-Info([string]$Message) {
+  Write-Host "[배차 Outlook] $Message"
+}
+
+function Fail([string]$Message) {
+  Write-Host "[배차 Outlook] 오류: $Message" -ForegroundColor Red
+  if (-not $env:DISPATCH_OUTLOOK_NO_PAUSE) {
+    Read-Host "엔터를 누르면 종료합니다"
+  }
+  exit 1
+}
+
+function Ensure-Dir([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) {
+    New-Item -ItemType Directory -Path $Path | Out-Null
+  }
+}
+
+function Get-NewestFile([string]$Directory, [string]$Filter) {
+  Get-ChildItem -LiteralPath $Directory -Filter $Filter -File -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1
+}
+
+function Expand-Package([string]$ZipPath, [string]$Destination) {
+  if (Test-Path -LiteralPath $Destination) {
+    Remove-Item -LiteralPath $Destination -Recurse -Force
+  }
+  Ensure-Dir $Destination
+  Expand-Archive -LiteralPath $ZipPath -DestinationPath $Destination -Force
+}
+
+function Resolve-Sources {
+  Ensure-Dir $InboxDir
+
+  if ($PackagePath) {
+    if (-not (Test-Path -LiteralPath $PackagePath)) {
+      Fail "패키지를 찾을 수 없습니다: $PackagePath"
+    }
+    $item = Get-Item -LiteralPath $PackagePath
+    if ($item.Extension -ieq ".zip") {
+      return @{ Kind = "zip"; Path = $item.FullName }
+    }
+    if ($item.Name -ieq "mail.json") {
+      return @{ Kind = "json"; Path = $item.FullName; Dir = $item.Directory.FullName }
+    }
+    Fail "ZIP 또는 mail.json 경로를 지정하세요."
+  }
+
+  $zip = Get-NewestFile $InboxDir "*.zip"
+  if ($zip) {
+    return @{ Kind = "zip"; Path = $zip.FullName }
+  }
+
+  $json = Get-NewestFile $InboxDir "mail.json"
+  if ($json) {
+    return @{ Kind = "json"; Path = $json.FullName; Dir = $json.Directory.FullName }
+  }
+
+  Fail "inbox 폴더에 ZIP 또는 mail.json(+xlsx)을 넣어 주세요.`n경로: $InboxDir"
+}
+
+function Read-MailJson([string]$JsonPath) {
+  $raw = Get-Content -LiteralPath $JsonPath -Raw -Encoding UTF8
+  $mail = $raw | ConvertFrom-Json
+  if (-not $mail) { Fail "mail.json 을 읽지 못했습니다." }
+  if (-not $mail.to -or @($mail.to).Count -lt 1) { Fail "mail.json 에 수신(to)이 없습니다." }
+  if (-not $mail.subject) { Fail "mail.json 에 제목(subject)이 없습니다." }
+  if (-not $mail.excelFileName) { Fail "mail.json 에 excelFileName 이 없습니다." }
+  return $mail
+}
+
+function Find-Excel([string]$Directory, [string]$PreferredName) {
+  $preferred = Join-Path $Directory $PreferredName
+  if (Test-Path -LiteralPath $preferred) {
+    return (Get-Item -LiteralPath $preferred).FullName
+  }
+  $xlsx = Get-ChildItem -LiteralPath $Directory -Filter "*.xlsx" -File -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1
+  if ($xlsx) { return $xlsx.FullName }
+  Fail "엑셀(.xlsx)을 찾지 못했습니다. mail.json 과 같은 폴더에 두세요.`n기대 파일명: $PreferredName"
+}
+
+$source = Resolve-Sources
+$mailDir = $null
+$mailJsonPath = $null
+
+if ($source.Kind -eq "zip") {
+  Write-Info "ZIP 풀는 중: $($source.Path)"
+  Ensure-Dir $WorkDir
+  $mailDir = Join-Path $WorkDir ([guid]::NewGuid().ToString("N"))
+  Expand-Package -ZipPath $source.Path -Destination $mailDir
+  $mailJsonPath = Join-Path $mailDir "mail.json"
+  if (-not (Test-Path -LiteralPath $mailJsonPath)) {
+    $nested = Get-ChildItem -LiteralPath $mailDir -Filter "mail.json" -Recurse -File | Select-Object -First 1
+    if ($nested) {
+      $mailJsonPath = $nested.FullName
+      $mailDir = $nested.Directory.FullName
+    } else {
+      Fail "ZIP 안에 mail.json 이 없습니다."
+    }
+  }
+} else {
+  $mailJsonPath = $source.Path
+  $mailDir = $source.Dir
+}
+
+$mail = Read-MailJson $mailJsonPath
+$excelPath = Find-Excel -Directory $mailDir -PreferredName ([string]$mail.excelFileName)
+$displayOnly = $true
+if ($null -ne $mail.displayOnly) {
+  $displayOnly = [bool]$mail.displayOnly
+}
+
+Write-Info "Outlook 초안 작성 중…"
+try {
+  $outlook = New-Object -ComObject Outlook.Application
+} catch {
+  Fail "Outlook 데스크톱을 열 수 없습니다. 클래식 Outlook이 설치·로그인돼 있는지 확인하세요.`n$($_.Exception.Message)"
+}
+
+try {
+  $draft = $outlook.CreateItem(0) # olMailItem
+  $draft.To = (@($mail.to) -join "; ")
+  if ($mail.cc -and @($mail.cc).Count -gt 0) {
+    $draft.CC = (@($mail.cc) -join "; ")
+  }
+  $draft.Subject = [string]$mail.subject
+  $draft.Body = [string]$mail.body
+  [void]$draft.Attachments.Add($excelPath)
+
+  if ($displayOnly) {
+    $draft.Display($false)
+    Write-Info "초안을 열었습니다. Outlook에서 확인 후 보내세요."
+  } else {
+    [void]$draft.Send()
+    Write-Info "메일 전송을 요청했습니다."
+  }
+} catch {
+  Fail "메일 초안 작성에 실패했습니다.`n$($_.Exception.Message)"
+} finally {
+  if ($source.Kind -eq "zip" -and $mailDir -and (Test-Path -LiteralPath $mailDir)) {
+    Remove-Item -LiteralPath $mailDir -Recurse -Force -ErrorAction SilentlyContinue
+  }
+}
+
+Write-Info "완료. 이 창은 곧 닫힙니다."
+Start-Sleep -Seconds 1

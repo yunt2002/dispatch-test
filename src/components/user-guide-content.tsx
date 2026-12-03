@@ -317,8 +317,9 @@ export const USER_GUIDE_SECTIONS = [
           홈 <strong>내보내기</strong>에는 <strong>납품일정(호차별·당일)</strong>,{" "}
           <strong>이 달 / 전체(개정안 양식)</strong>이 있습니다. 개정안 엑셀의{" "}
           <strong>PLT</strong>·<strong>용차비용</strong>은 다시 등록할 때도 유지됩니다.
-          확정 탭 <strong>운송 금액</strong>은 내보내기에 넣지 않습니다. 기간만 골라 받으려면
-          홈의 <strong>기간 공유</strong>를 사용합니다.
+          확정 탭 <strong>운송 금액</strong>은 내보내기에 넣지 않습니다. 기간 메일·엑셀은 홈의{" "}
+          <strong>기간 공유</strong>에서 <strong>Outlook용 패키지</strong>를 받아 회사 PC 헬퍼로
+          초안을 엽니다.
         </p>
       </>
     ),

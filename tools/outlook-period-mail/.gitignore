@@ -1,0 +1,5 @@
+inbox/*
+!inbox/.gitkeep
+.work/
+*.zip
+*.xlsx

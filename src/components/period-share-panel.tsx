@@ -103,6 +103,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
   const [entriesLoading, setEntriesLoading] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [outlookBusy, setOutlookBusy] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -196,6 +197,74 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
     return qs ? `${pathname}?${qs}` : pathname;
   }
 
+  async function downloadOutlookPackage() {
+    setOutlookBusy(true);
+    setMessage(null);
+    try {
+      if (entriesLoading) {
+        setMessage({ tone: "error", text: "일정표를 불러오는 중입니다. 잠시 후 다시 시도하세요." });
+        return;
+      }
+      if (!entries.length) {
+        setMessage({ tone: "error", text: "보낼 일정표가 없습니다. 기간에 등록된 납품이 있는지 확인하세요." });
+        return;
+      }
+      if (!recipients.trim()) {
+        setMessage({ tone: "error", text: "수신 메일 주소를 한 개 이상 입력하세요." });
+        return;
+      }
+
+      const res = await fetch("/api/schedule/period-mail-outlook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          start,
+          end,
+          recipients,
+          subject: subject.trim() || undefined,
+          note,
+          saveRecipients,
+          displayOnly: true,
+        }),
+      });
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setMessage({
+          tone: "error",
+          text: data.error || "Outlook용 패키지를 만들지 못했습니다.",
+        });
+        return;
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const utfName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+      const plainName = disposition.match(/filename="([^"]+)"/i)?.[1];
+      const filename = utfName
+        ? decodeURIComponent(utfName)
+        : plainName || "배차_Outlook메일.zip";
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+
+      setMessage({
+        tone: "ok",
+        text: `Outlook용 ZIP을 받았습니다. tools/outlook-period-mail/inbox 에 넣고「메일초안열기.bat」를 실행하세요. (엑셀 첨부·초안만 열림)`,
+      });
+    } catch (error) {
+      setMessage({
+        tone: "error",
+        text: friendlyPeriodMailError(error, "Outlook용 패키지 받기에 실패했습니다."),
+      });
+    } finally {
+      setOutlookBusy(false);
+    }
+  }
+
   async function sendMail() {
     setBusy(true);
     setMessage(null);
@@ -275,7 +344,8 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           <div>
             <h2>기간 공유 · 메일</h2>
             <p className="period-share-lead">
-              선택한 기간 납품표를 <strong>사진 한 장</strong>으로 메일 본문에 넣습니다. 엑셀은 메일에 붙지 않으며「기간 엑셀 받기」로 따로 받을 수 있습니다. 기본 기간은 이번 주(월~일)입니다.
+              권장: <strong>Outlook용 패키지 받기</strong> → 회사 PC 헬퍼로 초안(엑셀 첨부).
+              서버 메일은 환경 변수가 있을 때만 사진 본문으로 보냅니다. 기본 기간은 이번 주(월~일)입니다.
             </p>
           </div>
           <Link
@@ -365,10 +435,19 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           <button
             type="button"
             className="dispatch-primary-button"
+            disabled={outlookBusy || entriesLoading || !entries.length || !recipients.trim()}
+            onClick={() => void downloadOutlookPackage()}
+          >
+            {outlookBusy ? "패키지 만드는 중…" : "Outlook용 패키지 받기"}
+          </button>
+          <button
+            type="button"
+            className="dispatch-secondary-button"
             disabled={busy || entriesLoading || !transport?.ready || !entries.length}
             onClick={() => void sendMail()}
+            title={transport?.ready ? "서버(Resend/SMTP)로 PNG 메일 발송" : "서버 메일 환경 미설정"}
           >
-            {busy ? "보내는 중…" : "메일로 보내기"}
+            {busy ? "보내는 중…" : "서버로 메일 보내기"}
           </button>
         </div>
         {message ? (
