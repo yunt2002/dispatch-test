@@ -325,9 +325,30 @@ export function ScheduleEntryCard({
       ) : null}
 
       {returnTo === "confirm" && selectedVehicleTypeId ? (
-        <details className="dispatch-group-edit">
-          <summary>운송 금액{transportFee ? ` · ${transportFee}원` : " · 미입력"}</summary>
-          <ScheduleTransportFee id={id} date={date} vehicleId={selectedVehicleTypeId} value={transportFee} />
+        <details
+          className="dispatch-group-edit"
+          open={showCharterFareEdit && charterFare == null}
+        >
+          <summary>
+            {showCharterFareEdit
+              ? `용차비${charterFare != null ? ` · ${Math.round(charterFare).toLocaleString("ko-KR")}원` : " · 미입력"}`
+              : `운송 금액${transportFee ? ` · ${transportFee}원` : " · 미입력"}`}
+          </summary>
+          <ScheduleTransportFee
+            id={id}
+            date={date}
+            vehicleId={selectedVehicleTypeId}
+            feeKind={showCharterFareEdit ? "charter" : "transport"}
+            value={
+              showCharterFareEdit
+                ? charterFare != null
+                  ? String(Math.round(charterFare))
+                  : null
+                : transportFee
+            }
+            company={charterCompany}
+            openHint={showCharterFareEdit && charterFare == null}
+          />
         </details>
       ) : null}
       {showBoxLoading ? (

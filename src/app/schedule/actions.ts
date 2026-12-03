@@ -418,17 +418,81 @@ export async function saveScheduleTransportFee(formData: FormData) {
   const id = text(formData, "id");
   const date = text(formData, "date");
   const vehicleId = text(formData, "vehicleId");
+  const feeKindRaw = optionalText(formData, "feeKind");
   const raw = parseTransportFee(text(formData, "amount"));
-  if (raw === null) go(formData, { date, error: "운송 금액은 0원 이상 10억 원 이하의 정수로 입력하세요." });
+  if (raw === null) {
+    go(formData, {
+      date,
+      error: "금액은 0원 이상 10억 원 이하의 정수로 입력하세요.",
+    });
+  }
   const entry = await prisma.scheduleEntry.findUnique({ where: { id } });
-  const selected = entry && (parseJson<VehicleRecommendation | null>(entry.selectedVehicleJson, null) ?? parseJson<VehicleRecommendation | null>(entry.recommendedVehicleJson, null));
-  if (!entry || entry.deliveryDate !== date || entry.status === "CANCELLED" || !selected || selected.vehicleTypeId !== vehicleId) go(formData, { date, error: "배차나 운송 수단이 변경되었습니다. 다시 확인하세요." });
+  const selected =
+    entry &&
+    (parseJson<VehicleRecommendation | null>(entry.selectedVehicleJson, null) ??
+      parseJson<VehicleRecommendation | null>(entry.recommendedVehicleJson, null));
+  if (
+    !entry ||
+    entry.deliveryDate !== date ||
+    entry.status === "CANCELLED" ||
+    !selected ||
+    selected.vehicleTypeId !== vehicleId
+  ) {
+    go(formData, { date, error: "배차나 운송 수단이 변경되었습니다. 다시 확인하세요." });
+  }
+  const isCharter =
+    feeKindRaw === "charter" ||
+    vehicleId === "external:charter" ||
+    selected.vehicleName === "용차";
+  const amount = raw ? Number(raw) : null;
+
+  if (isCharter) {
+    const companyRaw = optionalText(formData, "charterCompany");
+    const company =
+      companyRaw === undefined ? undefined : companyRaw?.trim() ? companyRaw.trim() : null;
+    const groupId = entry.consolidateGroupId?.trim();
+    const targets = groupId
+      ? await prisma.scheduleEntry.findMany({
+          where: {
+            deliveryDate: date,
+            consolidateGroupId: groupId,
+            status: { not: "CANCELLED" },
+          },
+          select: { id: true, selectedVehicleJson: true, recommendedVehicleJson: true },
+        })
+      : [{ id: entry.id, selectedVehicleJson: entry.selectedVehicleJson, recommendedVehicleJson: entry.recommendedVehicleJson }];
+    const charterIds = targets
+      .filter((row) => {
+        const pick =
+          parseJson<VehicleRecommendation | null>(row.selectedVehicleJson, null) ??
+          parseJson<VehicleRecommendation | null>(row.recommendedVehicleJson, null);
+        return pick?.vehicleTypeId === "external:charter" || pick?.vehicleName === "용차";
+      })
+      .map((row) => row.id);
+    const ids = charterIds.length ? charterIds : [entry.id];
+    await prisma.scheduleEntry.updateMany({
+      where: { id: { in: ids } },
+      data: {
+        charterFare: amount,
+        ...(company !== undefined ? { charterCompany: company } : {}),
+      },
+    });
+    revalidatePath("/");
+    go(formData, {
+      date,
+      ok: amount != null ? "용차비를 저장했습니다." : "용차비 입력을 지웠습니다.",
+    });
+  }
+
   await prisma.scheduleEntry.update({
     where: { id },
-    data: { transportFee: raw ? Number(raw) : null },
+    data: { transportFee: amount },
   });
   revalidatePath("/");
-  go(formData, { date, ok: raw ? "운송 금액을 저장했습니다." : "운송 금액 입력을 지웠습니다." });
+  go(formData, {
+    date,
+    ok: amount != null ? "운송 금액을 저장했습니다." : "운송 금액 입력을 지웠습니다.",
+  });
 }
 
 function sameQty(a: number | null | undefined, b: number | null): boolean {

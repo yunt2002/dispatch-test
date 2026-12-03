@@ -103,4 +103,15 @@ test("잠정 kg/PLT 경고를 구분하고 문구를 정리한다", () => {
     currentLoadingWarning("품목별 박스/PLT 미등록 — 잠정 700kg/PLT로 중량 환산 (TODO: 실무 확정)"),
     "품목별 박스/PLT 미등록 — 잠정 700kg/PLT 중량 환산 · 잔여 PLT는 참고용",
   );
+  assert.equal(
+    currentLoadingWarning("용차/택배 검토 필요 — 1차 MVP는 자사 차량을 강제하지 않습니다."),
+    "용차/택배 검토 필요",
+  );
+  assert.deepEqual(
+    filterDisplayedScheduleWarnings(
+      ["용차/택배 검토 필요 — 1차 MVP는 자사 차량을 강제하지 않습니다.", "공통/유동 권역"],
+      {},
+    ),
+    ["공통/유동 권역"],
+  );
 });

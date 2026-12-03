@@ -16,6 +16,8 @@ export type GroupCardItem = {
   id: string; locationName: string; customerName: string | null; productName: string | null;
   qtyLabel: string; quantity: number; qtyUnit: "box" | "plt";
   transportFee: string | null;
+  charterFare: number | null;
+  charterCompany: string | null;
   vehicleId: string | null;
   boxLoadingMode: BoxLoadingMode | null; boxPallets: number | null; boxLoadingTarget: string;
 };
@@ -37,6 +39,15 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
   const boxReviewItems = items.filter(
     (item) => item.qtyUnit === "box" && !done && needsBoxLoadingReview(item.quantity, item.boxPallets, item.boxLoadingMode),
   );
+  const isCharterGroup =
+    selectedVehicleId === "external:charter" || vehicleName === "용차";
+  const groupCharterFare = items
+    .map((item) => item.charterFare)
+    .filter((fare): fare is number => fare != null && Number.isFinite(fare) && fare >= 0)
+    .sort((a, b) => b - a)[0] ?? null;
+  const groupCharterCompany =
+    items.map((item) => item.charterCompany?.trim()).find((name) => Boolean(name)) ?? null;
+  const feeAnchorItem = items.find((item) => item.vehicleId) ?? first;
   return (
     <article className={`dispatch-job${done ? " dispatch-job-done" : ""}`}>
       <div className="dispatch-job-top">
@@ -76,23 +87,44 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
         )}{vehicleCount > 1 ? <span>{vehicleCount}대 필요 · 배차 확인</span> : null}</div>
       </div>
       {warnings.length ? <details className="dispatch-warning"><summary>확인 사항 {warnings.length}개</summary><ul>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details> : null}
-      {returnTo === "confirm" && items.some((item) => item.vehicleId) ? (
-        <details className="dispatch-group-edit">
-          <summary>품목별 운송 금액</summary>
-          <p>운임을 한 번에 청구받은 합차는 한 품목에만 금액을 입력하세요.</p>
-          {items.map((item) =>
-            item.vehicleId ? (
-              <ScheduleTransportFee
-                key={item.id}
-                id={item.id}
-                date={date}
-                vehicleId={item.vehicleId}
-                productName={item.productName}
-                value={item.transportFee}
-              />
-            ) : null,
-          )}
-        </details>
+      {returnTo === "confirm" && feeAnchorItem.vehicleId ? (
+        isCharterGroup ? (
+          <details className="dispatch-group-edit" open={groupCharterFare == null}>
+            <summary>
+              용차비
+              {groupCharterFare != null
+                ? ` · ${Math.round(groupCharterFare).toLocaleString("ko-KR")}원`
+                : " · 미입력"}
+            </summary>
+            <ScheduleTransportFee
+              id={feeAnchorItem.id}
+              date={date}
+              vehicleId={feeAnchorItem.vehicleId}
+              feeKind="charter"
+              value={groupCharterFare != null ? String(Math.round(groupCharterFare)) : null}
+              company={groupCharterCompany}
+              openHint={groupCharterFare == null}
+            />
+          </details>
+        ) : (
+          <details className="dispatch-group-edit">
+            <summary>품목별 운송 금액</summary>
+            <p>운임을 한 번에 청구받은 합차는 한 품목에만 금액을 입력하세요.</p>
+            {items.map((item) =>
+              item.vehicleId ? (
+                <ScheduleTransportFee
+                  key={item.id}
+                  id={item.id}
+                  date={date}
+                  vehicleId={item.vehicleId}
+                  feeKind="transport"
+                  productName={item.productName}
+                  value={item.transportFee}
+                />
+              ) : null,
+            )}
+          </details>
+        )
       ) : null}
       {boxReviewItems.length ? (
         <details className="dispatch-group-edit" open>

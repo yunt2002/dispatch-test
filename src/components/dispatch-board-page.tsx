@@ -407,14 +407,22 @@ export default async function HomePage({
         items={group.map((entry) => {
           const itemVehicle = selectedVehicle(entry);
           const qtyUnit = entry.palletCount != null && entry.boxCount == null ? "plt" as const : "box" as const;
-          return { id: entry.id, locationName: entry.locationName, customerName: entry.customerName, productName: entry.productName,
+          return {
+            id: entry.id,
+            locationName: entry.locationName,
+            customerName: entry.customerName,
+            productName: entry.productName,
             vehicleId: itemVehicle?.vehicleTypeId ?? null,
             boxLoadingMode: resolveBoxLoadingMode(entry),
             boxPallets: entry.palletCount,
             boxLoadingTarget: entry.boxLoadingTarget ?? "",
             transportFee: itemVehicle ? resolveTransportFee(entry) : null,
-            quantity: qtyUnit === "plt" ? entry.palletCount ?? 0 : entry.boxCount ?? 0, qtyUnit,
-            qtyLabel: qtyLabelFor(entry) };
+            charterFare: resolveCharterFare(entry),
+            charterCompany: resolveCharterCompany(entry),
+            quantity: qtyUnit === "plt" ? entry.palletCount ?? 0 : entry.boxCount ?? 0,
+            qtyUnit,
+            qtyLabel: qtyLabelFor(entry),
+          };
         })}
       />;
     });
@@ -634,7 +642,11 @@ export default async function HomePage({
                   );
                 })}
                 <a
-                  href={boardHref}
+                  href={
+                    charterSummary.missingFareCount > 0
+                      ? `${boardHref}#charter-fee`
+                      : boardHref
+                  }
                   className={`dispatch-request-load dispatch-request-load-charter${
                     charterSummary.count > 0 && charterSummary.missingFareCount > 0 ? " is-alert" : ""
                   }`}
@@ -658,7 +670,7 @@ export default async function HomePage({
                       ? `운행 ${formatNumber(charterSummary.tripCount)}`
                       : "운행 0"}
                     {charterSummary.missingFareCount > 0
-                      ? ` · 미입력 ${formatNumber(charterSummary.missingFareCount)} · 입력하러 가기`
+                      ? ` · 미입력 ${formatNumber(charterSummary.missingFareCount)} · 용차비 입력`
                       : charterSummary.count > 0
                         ? " · 확정·완료에서 확인"
                         : ""}

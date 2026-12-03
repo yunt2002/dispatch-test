@@ -197,7 +197,7 @@ export function buildDispatchGroups(input: {
     let recommended: VehicleRecommendation | null = null;
 
     if (regionType === "CHARTER" || regionType === "COURIER") {
-      warnings.push("용차/택배 검토 필요 — 1차 MVP는 자사 차량을 강제하지 않습니다.");
+      warnings.push("용차/택배 검토 필요");
       reasonLines.push(
         regionType === "CHARTER"
           ? "실배차/분류상 용차 그룹입니다."

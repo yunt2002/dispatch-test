@@ -101,6 +101,7 @@ export function filterDisplayedScheduleWarnings(
     const person = warning.match(/물류 「([^」]+)」/);
     if (person && options.isPersonLogisticsWarning?.(person[1]!)) return false;
     if (/물류 열 사람 이름/.test(warning)) return false;
+    if (/1차 MVP는 자사 차량을 강제하지 않습니다/.test(warning)) return false;
     return true;
   });
 }
@@ -138,5 +139,9 @@ export function currentLoadingWarning(value: string): string {
     .replace(
       /PLT 일부\/전체는 잠정 (\d+(?:\.\d+)?)kg\/PLT 중량 환산 사용(?:\s*\(TODO: 확정\))?/g,
       "PLT 일부/전체는 잠정 $1kg/PLT 중량 환산 · 잔여 PLT는 참고용",
+    )
+    .replace(
+      /용차\/택배 검토 필요 — 1차 MVP는 자사 차량을 강제하지 않습니다\.?/g,
+      "용차/택배 검토 필요",
     );
 }
