@@ -1,7 +1,11 @@
 import type { PrismaClient } from "@prisma/client";
 import { parseJson } from "@/lib/format";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
-import { resolveCustomerAddress } from "@/lib/delivery-customers";
+import {
+  matchDeliveryCustomer,
+  resolveCustomerAddress,
+  STALE_DELIVERY_CUSTOMER_ADDRESSES,
+} from "@/lib/delivery-customers";
 import {
   logisticsIsTitleOnly,
   logisticsLooksLikePersonName,
@@ -34,8 +38,8 @@ function extractTaggedNoteAddress(notes: string | null | undefined): string | nu
 
 export const SCHEDULE_ENTRY_EXTRAS_VERSION_KEY = "schedule_entry_extras_v1";
 export const SCHEDULE_ENTRY_ADDRESS_VERSION_KEY = "schedule_entry_address_v1";
-/** v2: 직함-only(본부장님 등)는 납품직원으로 올리지 않고 비운다. */
-export const SCHEDULE_ENTRY_OPS_CLEANUP_VERSION_KEY = "schedule_entry_ops_cleanup_v2";
+/** v3: 거래처 마스터 주소 교정(삼현·DIC·BMC 등) + 직함-only 직원 비움. */
+export const SCHEDULE_ENTRY_OPS_CLEANUP_VERSION_KEY = "schedule_entry_ops_cleanup_v3";
 
 export function resolveCharterFare(entry: {
   charterFare?: number | null;
@@ -306,6 +310,7 @@ export async function migrateScheduleEntryAddressIfNeeded(
  * - 물류 열 이름(+직함) → 납품직원 + 차량명으로 교체
  * - 물류/직원 칸 직함-only(본부장님 등) → 비움(사람이 납품예상 표에서 수정)
  * - 빈 주소 → 거래처 마스터/확인 주소
+ * - 옛 잘못된 마스터 주소(삼현=김해, DIC=대구, BMC 행정명) → 신 마스터로 교체
  * - 품명 `(N PLTS)` 표기 → palletCount
  * - 옛 물류·PLT 경고 JSON 정리
  */
@@ -341,6 +346,7 @@ export async function migrateScheduleEntryOpsCleanupIfNeeded(
       logistics?: string | null;
       staff?: string | null;
       deliveryAddress?: string | null;
+      locationName?: string;
       palletCount?: number | null;
       warningsJson?: string;
     } = {};
@@ -362,11 +368,31 @@ export async function migrateScheduleEntryOpsCleanupIfNeeded(
       data.staff = null;
     }
 
-    if (!entry.deliveryAddress?.trim()) {
+    const master = matchDeliveryCustomer(entry.customerName);
+    const masterAddress = master?.address?.trim() || null;
+    const currentAddress = entry.deliveryAddress?.trim() || "";
+    const staleList = master ? STALE_DELIVERY_CUSTOMER_ADDRESSES[master.id] ?? [] : [];
+    const isStale = Boolean(
+      currentAddress && staleList.some((stale) => stale.replace(/\s+/g, "") === currentAddress.replace(/\s+/g, "")),
+    );
+
+    if (!currentAddress) {
       const fromMaster =
-        resolveCustomerAddress(entry.customerName) ||
+        masterAddress ||
         confirmedSimulationAddress(entry.customerName ?? "", entry.locationName);
       if (fromMaster) data.deliveryAddress = fromMaster;
+    } else if (isStale && masterAddress) {
+      data.deliveryAddress = masterAddress;
+    }
+
+    // 삼현이 김해 위치로만 남아 있으면 창원으로 맞춘다(주소 교정과 함께).
+    if (
+      master?.id === "lgit-samhyun" &&
+      master.locationHint &&
+      /김해/.test(entry.locationName) &&
+      (isStale || data.deliveryAddress === masterAddress)
+    ) {
+      data.locationName = master.locationHint;
     }
 
     if (entry.palletCount == null) {

@@ -2,6 +2,7 @@
 export function simulationPortReference(location: string): { name: string; address: string } | null {
   const area = location.trim().replace(/\s+/g, "");
   if (area === "인천항") return { name: "인천항", address: "인천광역시 제물포구 항동7가 27-171" };
+  // 임시 비교 핀. 보드·납품 마스터 주소는 신항(강서 신항남로)을 쓴다.
   if (area === "부산항") return { name: "부산항", address: "부산광역시 동구 충장대로 206" };
   return null;
 }

@@ -5,11 +5,25 @@ import { matchRouteZone } from "./route-master";
 
 describe("delivery customers / 납품 root", () => {
   it("resolves official addresses", () => {
-    assert.match(resolveCustomerAddress("BMC") ?? "", /손재로/);
+    assert.match(resolveCustomerAddress("BMC") ?? "", /광주광역시.*손재로/);
+    assert.match(resolveCustomerAddress("비엠씨 광주공장") ?? "", /광주광역시.*손재로/);
     assert.match(resolveCustomerAddress("만도브로제") ?? "", /첨단대로/);
     assert.match(resolveCustomerAddress("현담산업") ?? "", /아산/);
     assert.match(resolveCustomerAddress("코아비스") ?? "", /연서면/);
+    assert.match(resolveCustomerAddress("LGIT(삼현)") ?? "", /죽전로/);
+    assert.match(resolveCustomerAddress("삼현") ?? "", /죽전로/);
+    assert.match(resolveCustomerAddress("DIC") ?? "", /울주군/);
+    assert.match(resolveCustomerAddress("지엠비 코리아") ?? "", /웅남로/);
     assert.equal(resolveCustomerAddress("한온시스템"), null);
+    assert.equal(resolveCustomerAddress("미래컴"), null);
+  });
+
+  it("maps sheet aliases for GMB and 미래컴", () => {
+    assert.equal(matchDeliveryCustomer("지엠비")?.name, "GMB");
+    assert.equal(matchDeliveryCustomer("지엠비 코리아")?.name, "GMB");
+    assert.equal(matchDeliveryCustomer("미래컴")?.locationHint, "화성");
+    assert.equal(matchDeliveryCustomer("미래컴")?.vehicleHint, "2HO");
+    assert.equal(matchDeliveryCustomer("씨앤엠 김해")?.name, "LGIT(씨앤엠 김해)");
   });
 
   it("forces 2호 for root metro customers even in 충청", () => {

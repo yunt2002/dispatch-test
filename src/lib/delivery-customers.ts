@@ -52,8 +52,9 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
   {
     id: "bmc",
     name: "BMC",
-    aliases: ["bmc", "비엠씨"],
-    address: "전남광주통합특별시 광산구 손재로287번길 153",
+    aliases: ["bmc", "비엠씨", "비엠씨 광주공장", "bmc 광주"],
+    // 행정명 교정. 구 표기 `전남광주통합특별시`는 쓰지 않는다.
+    address: "광주광역시 광산구 손재로287번길 153",
     locationHint: "광주",
     vehicleHint: "1HO",
   },
@@ -86,7 +87,8 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
   {
     id: "gmb",
     name: "GMB",
-    aliases: ["gmb"],
+    // 일정표·공급계획 표기 `지엠비` / `지엠비 코리아`.
+    aliases: ["gmb", "지엠비", "지엠비 코리아", "지엠비코리아", "gmb korea"],
     address: "경상남도 창원시 성산구 웅남로 618",
     locationHint: "창원",
     vehicleHint: "1HO",
@@ -103,6 +105,7 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
     id: "busan-port",
     name: "부산항",
     aliases: ["부산항", "수출(부산항)"],
+    // 보드·납품 기준은 신항. 시뮬 지도의 동구 충장대로는 임시 비교 핀이다.
     address: "부산광역시 강서구 신항남로 586 (가덕도동)",
     locationHint: "부산항",
     vehicleHint: "1HO",
@@ -167,16 +170,18 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
     id: "dic",
     name: "DIC",
     aliases: ["dic", "디아이씨"],
-    address: "대구광역시 달서구 월암동 1080-3",
-    locationHint: "대구",
+    // 시뮬 확인(울주). 예전 마스터가 삼보(대구 월암동)와 동일하게 잘못 들어가 있었다.
+    address: "울산광역시 울주군 상북면 길천산업로 401",
+    locationHint: "울주",
     vehicleHint: "1HO",
   },
   {
     id: "lgit-samhyun",
     name: "LGIT(삼현)",
-    aliases: ["lgit(삼현)", "삼현", "엘지이노텍"],
-    address: "경상남도 김해시 김해대로2635번길 29 (안동)",
-    locationHint: "김해",
+    aliases: ["lgit(삼현)", "삼현", "엘지이노텍(삼현)", "엘지이노텍"],
+    // 시뮬 확인(창원 죽전로). 씨앤엠 김해 주소로 잘못 채워져 있던 것을 교정.
+    address: "경상남도 창원시 의창구 죽전로 45",
+    locationHint: "창원",
     vehicleHint: "1HO",
   },
   {
@@ -188,7 +193,23 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
     locationHint: "세종",
     vehicleHint: "FLEX",
   },
+  {
+    id: "miraecom",
+    name: "미래컴",
+    aliases: ["미래컴", "miraecom"],
+    // 주소는 현장 확인 후 카드에서 입력. 권역만 수도권(화성)으로 잡는다.
+    address: "",
+    locationHint: "화성",
+    vehicleHint: "2HO",
+  },
 ];
+
+/** 예전에 잘못 넣었던 마스터 주소. DB에 그대로 남아 있으면 신 마스터로 교체한다. */
+export const STALE_DELIVERY_CUSTOMER_ADDRESSES: Record<string, string[]> = {
+  bmc: ["전남광주통합특별시 광산구 손재로287번길 153"],
+  dic: ["대구광역시 달서구 월암동 1080-3"],
+  "lgit-samhyun": ["경상남도 김해시 김해대로2635번길 29 (안동)"],
+};
 
 function norm(text: string) {
   return text.replace(/\s+/g, "").toLowerCase();
