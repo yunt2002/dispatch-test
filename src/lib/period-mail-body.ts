@@ -3,17 +3,13 @@ const WEEKDAY_KO = ["일", "월", "화", "수", "목", "금", "토"] as const;
 /** 인라인 일정표 이미지 CID (Resend content_id / nodemailer cid) */
 export const PERIOD_MAIL_IMAGE_CID = "schedule-table";
 
-/** 실무 서명 (기간 공유 메일 고정) */
+/** 실무 서명 (개인명·연락처 제외 — 여러 사용자가 공통 사용) */
 export const PERIOD_MAIL_SIGNATURE = [
   "[항상 건강하시고 행복하세요]",
   "=====================================",
   "Sales Administration Team 영업관리팀",
-  "유가영 사원",
   "NEO MAGNETIC. Co., Ltd 네오 마그네틱",
   "99, Manseon-ro, Gonjiam-up, Gwangju -city, Kyunggi-DO, Korea",
-  "",
-  "▶ Tel : 82-070-416-6050 ▶ Fax : 82-2-419-1062",
-  "▶ E-mail : gyyoo@neomagnetic.com",
   "=======================================",
 ].join("\n");
 

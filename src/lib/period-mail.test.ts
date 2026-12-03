@@ -24,8 +24,10 @@ describe("period mail body", () => {
     assert.match(text, /유첨과 같이 12\/02\(수\)~12\/09\(수\) 납품 일정표 송부 드리오니/);
     assert.match(text, /변경사항 주기적으로 업데이트하여 공유 드리겠습니다/);
     assert.match(text, /감사합니다\./);
-    assert.match(text, /유가영 사원/);
-    assert.match(text, /gyyoo@neomagnetic\.com/);
+    assert.match(text, /영업관리팀/);
+    assert.match(text, /네오 마그네틱/);
+    assert.doesNotMatch(text, /유가영/);
+    assert.doesNotMatch(text, /gyyoo@|Tel :|E-mail :/i);
     assert.ok(text.includes(PERIOD_MAIL_SIGNATURE));
   });
 
@@ -43,7 +45,8 @@ describe("period mail body", () => {
     assert.match(html, /&lt;확인&gt; &amp; &quot;메모&quot;/);
     assert.match(html, new RegExp(`src="cid:${PERIOD_MAIL_IMAGE_CID}"`));
     assert.match(html, /감사합니다\./);
-    assert.match(html, /유가영 사원/);
+    assert.match(html, /영업관리팀/);
+    assert.doesNotMatch(html, /유가영|gyyoo@/i);
     assert.doesNotMatch(html, /<확인>/);
     const introAt = html.indexOf("수신자 제위");
     const imageAt = html.indexOf(`src="cid:${PERIOD_MAIL_IMAGE_CID}"`);
