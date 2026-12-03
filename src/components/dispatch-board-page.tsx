@@ -153,12 +153,13 @@ export default async function HomePage({
       1,
     );
     const maxPallet = vehicle.maxPallet ?? 0;
+    // 분모·잔여는 항상 "차량 1대 한도"(1·2호 8 PLT). 대수 곱해서 16처럼 키우지 않는다.
     const neededTrucks =
       maxPallet > 0 && pallets > 0
         ? Math.max(maxTripCount, Math.ceil(pallets / maxPallet))
         : maxTripCount;
-    const capacity = maxPallet > 0 ? maxPallet * neededTrucks : 0;
-    const remaining = Math.max(0, capacity - pallets);
+    const capacity = maxPallet;
+    const remaining = maxPallet > 0 ? Math.max(0, maxPallet - pallets) : 0;
     const weights = assigned.map(({ entry }) => {
       const custom = findCustomProduct(customInfo, entry.productName);
       const family = custom ? null : matchProductLoading(entry.productCode, entry.productName);
@@ -616,7 +617,6 @@ export default async function HomePage({
               <div className="dispatch-request-loads" aria-label="호차별 잔여 PLT">
                 {vehicleUsage.map((vehicle) => {
                   const maxPallet = vehicle.maxPallet ?? 0;
-                  const denom = vehicle.capacity > 0 ? vehicle.capacity : maxPallet;
                   const overOneTruck = maxPallet > 0 && vehicle.pallets > maxPallet;
                   const weightAlert = vehicle.weight.overSingleVehicle;
                   return (
@@ -628,13 +628,13 @@ export default async function HomePage({
                       <span>{vehicle.region || "—"}</span>
                       <b>
                         {vehicle.count
-                          ? `${vehicle.count}건 · ${formatNumber(vehicle.pallets)}/${formatNumber(denom || maxPallet)} PLT`
+                          ? `${vehicle.count}건 · ${formatNumber(vehicle.pallets)}/${formatNumber(maxPallet)} PLT`
                           : `0/${formatNumber(maxPallet)} PLT`}
                       </b>
                       <small>
                         잔여 {formatNumber(vehicle.remaining)} PLT
-                        {vehicle.neededTrucks > 1 ? ` · ${vehicle.neededTrucks}대` : ""}
-                        {overOneTruck ? " · 복수 대" : ""}
+                        {vehicle.neededTrucks > 1 ? ` · ${vehicle.neededTrucks}대 필요` : ""}
+                        {overOneTruck ? " · 한도 초과" : ""}
                         {weightAlert ? " · 중량 초과" : ""}
                         {vehicle.weight.unknownCount > 0 ? ` · 중량미확인 ${vehicle.weight.unknownCount}` : ""}
                       </small>
