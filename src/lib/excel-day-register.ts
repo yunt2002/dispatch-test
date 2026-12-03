@@ -67,21 +67,40 @@ export function logisticsVehicleHint(logistics: string): LogisticsVehicleHint {
   return null;
 }
 
+/** 직함(+선택 호칭 님). `장님$`로 먼저 자르면 「본부장님」→「본부」가 되므로 직함을 한 덩어리로 본다. */
+const LOGISTICS_TITLE_CORE =
+  "(본부장|팀장|과장|대리|주임|사원|부장|이사|실장|사장|대표|매니저|계장)";
+
 /**
- * 물류 칸에 직함·호칭만 있는 경우(예: 본부장님).
+ * 물류 칸에 직함·호칭(또는 이름+직함)이 들어온 경우.
  * 차량 힌트가 잡히면 사람 이름으로 보지 않는다.
  */
 export function logisticsLooksLikePersonName(logistics: string): boolean {
   const raw = logistics.replace(/\s+/g, " ").trim();
   if (!raw || logisticsVehicleHint(raw)) return false;
   if (/미정|미지정|확인중|추후|배정|없음/.test(raw)) return false;
-  return (
-    /(님|장님)$/.test(raw) ||
-    /(본부장|팀장|과장|대리|주임|사원|부장|이사|실장|사장|대표|매니저)/.test(raw)
-  );
+  return new RegExp(`${LOGISTICS_TITLE_CORE}님?$`).test(raw) || new RegExp(LOGISTICS_TITLE_CORE).test(raw);
 }
 
-/** 사람 이름이 물류에 있으면 납품직원으로 옮기고 차량 힌트는 비운다. */
+/**
+ * 직함·호칭만 있고 사람 이름이 없는 경우(예: 본부장님, 팀장).
+ * 「홍길동 과장」처럼 이름+직함은 false.
+ */
+export function logisticsIsTitleOnly(logistics: string): boolean {
+  const raw = logistics.replace(/\s+/g, " ").trim();
+  if (!raw || !logisticsLooksLikePersonName(raw)) return false;
+  const rest = raw
+    .replace(new RegExp(`${LOGISTICS_TITLE_CORE}님?`, "g"), "")
+    .replace(/\s+/g, "")
+    .trim();
+  return rest.length === 0;
+}
+
+/**
+ * 물류 칸 사람 표기 정리.
+ * - 이름(+직함) → 납품직원으로 옮기고 물류 비움
+ * - 직함만(본부장님 등) → 물류만 비움(직원 칸에 올리지 않음). 납품예상 표에서 직원이 직접 고친다.
+ */
 export function normalizeExcelDayLogisticsRow(row: ExcelDayRegisterRow): ExcelDayRegisterRow {
   const logistics = row.logistics.replace(/\s+/g, " ").trim();
   const hint = logisticsVehicleHint(logistics);
@@ -90,6 +109,14 @@ export function normalizeExcelDayLogisticsRow(row: ExcelDayRegisterRow): ExcelDa
   }
   if (hint) {
     return { ...row, logistics, vehicleHint: hint, logisticsMovedToStaff: false };
+  }
+  if (logisticsIsTitleOnly(logistics)) {
+    return {
+      ...row,
+      logistics: "",
+      vehicleHint: null,
+      logisticsMovedToStaff: false,
+    };
   }
   if (logisticsLooksLikePersonName(logistics)) {
     return {

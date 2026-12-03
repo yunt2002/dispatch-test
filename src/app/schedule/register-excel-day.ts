@@ -52,6 +52,7 @@ import { excludePreservedImportRows, scheduleImportMatchSelect } from "@/lib/sch
 import { optionalText, text } from "@/lib/form";
 import { listErpProductNames } from "@/lib/product-loading";
 import { prisma } from "@/lib/prisma";
+import { autoConsolidateForcedRouteSets } from "@/lib/auto-consolidate-forced-sets";
 import { rebalanceDayFleet } from "@/lib/rebalance-day-fleet";
 import {
   filterResolvedBoxLoadingWarnings,
@@ -165,14 +166,24 @@ async function ensureMissingRegions(rows: ExcelDayRegisterRow[], knownLocations:
   return missing.length;
 }
 
-async function finishExcelDay(deliveryDate: string, rebalance: boolean) {
+async function finishExcelDay(deliveryDates: string | string[], rebalance: boolean) {
+  const dates = [
+    ...new Set(
+      (Array.isArray(deliveryDates) ? deliveryDates : [deliveryDates]).filter((date) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(date),
+      ),
+    ),
+  ].sort();
   let fleetFailed = false;
   if (rebalance) {
-    try {
-      await rebalanceDayFleet(deliveryDate);
-    } catch (error) {
-      fleetFailed = true;
-      console.error("엑셀 등록 후 차량 재배정 실패", deliveryDate, error);
+    for (const deliveryDate of dates) {
+      try {
+        await rebalanceDayFleet(deliveryDate);
+        await autoConsolidateForcedRouteSets(deliveryDate);
+      } catch (error) {
+        fleetFailed = true;
+        console.error("엑셀 등록 후 차량 재배정 실패", deliveryDate, error);
+      }
     }
   }
 
@@ -444,8 +455,9 @@ async function finalizeExcelDayRegistration(
     createdDates.length ? createdDates : dates,
   );
 
-  // 차량 재배정은 이동할 일자만 (전체 날짜 루프는 피한다).
-  const followUp = await finishExcelDay(redirectDate, true);
+  // 실제 생성·교체가 있었던 날짜 전부 재배정(+ BMC·코아 강제 1set). 없으면 redirect만.
+  const rebalanceDates = createdDates.length ? createdDates : [redirectDate];
+  const followUp = await finishExcelDay(rebalanceDates, true);
 
   const warnCount = createdRows.filter(({ logisticsFallback }) => logisticsFallback).length;
   const dateLabel =
@@ -458,7 +470,7 @@ async function finalizeExcelDayRegistration(
     addedProducts ? `신규 품명 ${addedProducts}` : null,
     addedRegions ? `신규 지역 ${addedRegions}` : null,
     warnCount ? `물류 미인식 ${warnCount}건(추천 대체)` : null,
-    dates.length > 1 ? `차량 재배정은 ${redirectDate}만` : null,
+    rebalanceDates.length > 1 ? `차량 재배정 ${rebalanceDates.length}일` : null,
   ].filter(Boolean);
 
   go({
@@ -761,11 +773,22 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
         };
       }
     }
+    // 공급 삭제분이 있으면 그 날짜 재배정. 중간 날은 여기만, 마지막은 아래 follow-up.
+    if (removed > 0 && !runFollowUp) {
+      const dayFollowUp = await finishExcelDay(deliveryDate, true);
+      return { ok: true, done: false, index, total, date: deliveryDate, created: 0, removed, ...dayFollowUp };
+    }
     if (!runFollowUp) {
       return { ok: true, done: false, index, total, date: deliveryDate, created: 0, removed };
     }
     const focusDate = preferredDate && isIsoDate(preferredDate) ? preferredDate : deliveryDate;
-    const followUp = await finishExcelDay(focusDate, true);
+    const followUpDates =
+      removed > 0 || focusDate === deliveryDate
+        ? focusDate === deliveryDate
+          ? [deliveryDate]
+          : [deliveryDate, focusDate]
+        : [focusDate];
+    const followUp = await finishExcelDay(followUpDates, true);
     return {
       ok: true,
       done: true,
@@ -776,8 +799,8 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
       removed,
       focusDate,
       message: forceClear
-        ? `${total}일 반영 완료 · ${deliveryDate} 공급 삭제분 정리 · 차량 재배정은 ${focusDate}`
-        : `${total}일 공급계획 반영 완료 · ${deliveryDate}에 공급 수량 없음 · 차량 재배정은 ${focusDate}`,
+        ? `${total}일 반영 완료 · ${deliveryDate} 공급 삭제분 정리 · 차량 재배정 완료`
+        : `${total}일 공급계획 반영 완료 · ${deliveryDate}에 공급 수량 없음 · 차량 재배정 완료`,
       ...followUp,
     };
   }
@@ -916,6 +939,9 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
       },
     );
 
+    // 날짜마다 재배정(+ BMC·코아 1set). 마지막 날에도 동일.
+    const dayFollowUp = await finishExcelDay(deliveryDate, true);
+
     if (!runFollowUp) {
       return {
         ok: true,
@@ -925,13 +951,14 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
         date: deliveryDate,
         created: day.createdRows.length,
         removed: day.removedCount,
+        ...dayFollowUp,
       };
     }
 
     const focusDate =
       preferredDate && isIsoDate(preferredDate) ? preferredDate : deliveryDate;
-    // 마지막 날 후처리: 보드로 돌아갈 날짜 기준 재배정
-    const followUp = await finishExcelDay(focusDate, true);
+    const followUp =
+      focusDate === deliveryDate ? dayFollowUp : await finishExcelDay(focusDate, true);
 
     await prisma.appLog.create({
       data: {
@@ -942,7 +969,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
       },
     });
 
-    const message = `${total}일 공급계획 반영 완료 · 마지막 ${deliveryDate} ${day.createdRows.length}건 · 차량 재배정은 ${focusDate}`;
+    const message = `${total}일 공급계획 반영 완료 · 마지막 ${deliveryDate} ${day.createdRows.length}건 · 차량 재배정 완료`;
     return {
       ok: true,
       done: true,

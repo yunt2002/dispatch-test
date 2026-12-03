@@ -135,7 +135,9 @@ export function ScheduleGroupCard({ date, groupId, label, status, items, totalLa
           <input type="hidden" name="returnTo" value={returnTo} />
           <input type="hidden" name="id" value={first.id} /><input type="hidden" name="date" value={date} /><input type="hidden" name="operation" value={operation} />
           <button className="dispatch-flow-button dispatch-card-action" type="submit">{actionLabel} · {items.length}건</button>
-        </form> : null}
+        </form> : returnTo === "confirm" ? (
+          <p className="dispatch-route-note-warn">차량을 선택한 뒤 확정할 수 있습니다.</p>
+        ) : null}
         {!done ? (
           <details className="dispatch-card-more">
             <summary>더보기</summary>

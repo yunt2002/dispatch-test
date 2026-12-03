@@ -6,6 +6,7 @@ import {
   EXCEL_DAY_REPLACE_WHERE,
   dedupeExcelDayRegisterRows,
   isExcelDayReplaceableEntry,
+  logisticsIsTitleOnly,
   logisticsLooksLikePersonName,
   logisticsVehicleHint,
   missingLocationNames,
@@ -37,8 +38,11 @@ test("물류 열을 자사 차량·용차·택배로 매핑한다", () => {
   assert.equal(logisticsVehicleHint(""), null);
   assert.equal(logisticsVehicleHint("미정"), null);
   assert.equal(logisticsLooksLikePersonName("본부장님"), true);
+  assert.equal(logisticsIsTitleOnly("본부장님"), true);
+  assert.equal(logisticsLooksLikePersonName("홍길동 과장"), true);
+  assert.equal(logisticsIsTitleOnly("홍길동 과장"), false);
   assert.equal(logisticsLooksLikePersonName("1호 차량"), false);
-  const moved = normalizeExcelDayLogisticsRow({
+  const titleOnly = normalizeExcelDayLogisticsRow({
     rowNumber: 1,
     deliveryDate: "2026-12-03",
     customerName: "BMC",
@@ -52,10 +56,27 @@ test("물류 열을 자사 차량·용차·택배로 매핑한다", () => {
     address: null,
     vehicleHint: null,
   });
-  assert.equal(moved.logisticsMovedToStaff, true);
-  assert.equal(moved.staff, "본부장님");
-  assert.equal(moved.logistics, "");
-  assert.equal(moved.vehicleHint, null);
+  assert.equal(titleOnly.logisticsMovedToStaff, false);
+  assert.equal(titleOnly.staff, null);
+  assert.equal(titleOnly.logistics, "");
+  assert.equal(titleOnly.vehicleHint, null);
+  const named = normalizeExcelDayLogisticsRow({
+    rowNumber: 2,
+    deliveryDate: "2026-12-03",
+    customerName: "BMC",
+    locationName: "광주",
+    productName: "A",
+    productCode: "",
+    quantity: 1,
+    boxCount: 1,
+    logistics: "홍길동 과장",
+    staff: null,
+    address: null,
+    vehicleHint: null,
+  });
+  assert.equal(named.logisticsMovedToStaff, true);
+  assert.equal(named.staff, "홍길동 과장");
+  assert.equal(named.logistics, "");
   assert.equal(palletCountFromProductLabel("EWP 트레이 제작분 수령 (3 PLTS)"), 3);
   assert.equal(palletCountFromProductLabel("일반 품목"), null);
 });
@@ -97,6 +118,22 @@ test("기간·전체 납품일을 읽을 수 있다", () => {
     ranged.map((row) => row.deliveryDate),
     ["2026-11-26", "2026-11-27"],
   );
+});
+
+test("같은 일자·업체에서 물류 빈 칸은 앞 행 값을 이어 받는다", () => {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("26년 11월");
+  sheet.addRow(["일자", "업체명", "업체위치", "품명", "수량 합계", "박스수량", "물류"]);
+  sheet.addRow(["11/25", "거래처A", "안양", "품목A", 10, 2, "1호 차량"]);
+  sheet.addRow(["11/25", "거래처A", "안양", "품목B", 5, 1, null]);
+  sheet.addRow(["11/25", "거래처B", "김해", "품목C", 3, 1, null]);
+  const rows = parseExcelDayRegisterRows(workbook, "2026-11-25");
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0]?.vehicleHint, "1호차");
+  assert.equal(rows[1]?.vehicleHint, "1호차");
+  assert.equal(rows[1]?.logistics, "1호 차량");
+  assert.equal(rows[2]?.logistics, "");
+  assert.equal(rows[2]?.vehicleHint, null);
 });
 
 test("개정안 PLT·용차비용 헤더에서 PLT만 읽고 수량합계는 PLT로 쓰지 않는다", () => {
@@ -222,8 +259,9 @@ test("요약·신규 품명·지역·주소 건수를 집계한다", () => {
   const summary = summarizeExcelDayRegisterRows(rows);
   assert.equal(summary.count, 3);
   assert.equal(summary.byLogistics["1호 차량"], 1);
+  assert.equal(summary.byLogistics["(물류 미입력)"], 1); // 본부장님 → 직함만 비움
   assert.equal(summary.unrecognizedLogistics, 1);
-  assert.equal(summary.personLogisticsCount, 1);
+  assert.equal(summary.personLogisticsCount, 0);
   assert.ok(summary.missingAddressCount >= 1);
   assert.deepEqual(missingProductNames(rows, ["기존품"]), ["신규품", "품C"]);
   assert.deepEqual(missingLocationNames(rows, ["안양", "김해"]), ["신규지역"]);

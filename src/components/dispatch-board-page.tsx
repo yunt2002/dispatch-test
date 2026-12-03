@@ -316,7 +316,7 @@ export default async function HomePage({
             : []),
         ])]}
         returnTo={actionReturnTo}
-        allowConfirm={view === "confirm"}
+        allowConfirm={view === "confirm" && Boolean(selected?.vehicleTypeId)}
       />
     );
   }
@@ -351,13 +351,14 @@ export default async function HomePage({
       const boxReview = group.some((entry) =>
         needsBoxLoadingReview(entry.boxCount, entry.palletCount, resolveBoxLoadingMode(entry)),
       );
+      const groupHasVehicle = group.every((entry) => Boolean(selectedVehicle(entry)?.vehicleTypeId));
       const moveFlags = visitOrderMoveFlags(visitOrderEntries, first.id);
       const visitRank = visitOrderDisplayRank(visitOrderEntries, first.id);
       return <ScheduleGroupCard
         key={`${first.consolidateGroupId}-${first.status}`}
         date={date} groupId={first.consolidateGroupId} label={consolidateLabel(first.consolidateGroupId) ?? "합차"}
         status={first.status} selectedVehicleId={selected?.vehicleTypeId ?? null}
-        returnTo={actionReturnTo} allowConfirm={view === "confirm"}
+        returnTo={actionReturnTo} allowConfirm={view === "confirm" && groupHasVehicle}
         canMoveUp={moveFlags.canMoveUp} canMoveDown={moveFlags.canMoveDown}
         visitOrderRank={visitRank}
         vehicleName={selected?.vehicleName ?? null} vehicleCount={selected?.vehicleCount ?? 1} vehicles={vehicleOptions} warnings={warnings}
@@ -735,7 +736,16 @@ export default async function HomePage({
             returnTo="confirm"
             allowConfirm
             entryIds={activeEntries.map((entry) => entry.id)}
-            confirmableEntryIds={reviewEntries.map((entry) => entry.id)}
+            confirmableEntryIds={reviewEntries
+              .filter((entry) => Boolean(selectedVehicle(entry)?.vehicleTypeId))
+              .filter((entry) => {
+                if (!entry.consolidateGroupId) return true;
+                // 합차 그룹은 전원이 차량 있을 때만 선택 확정 가능
+                return reviewEntries
+                  .filter((peer) => peer.consolidateGroupId === entry.consolidateGroupId)
+                  .every((peer) => Boolean(selectedVehicle(peer)?.vehicleTypeId));
+              })
+              .map((entry) => entry.id)}
             dayDeletableCount={reviewEntries.length + confirmedEntries.length}
           >
             <section className="dispatch-board dispatch-board-confirm" aria-label={`${formatSheetDate(date)} 배차 보드`}>

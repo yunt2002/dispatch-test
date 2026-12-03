@@ -388,6 +388,8 @@ export function ScheduleEntryCard({
             <input type="hidden" name="date" value={date} />
             <button className="dispatch-flow-button" type="submit">배차 확정</button>
           </form>
+        ) : returnTo === "confirm" && !confirmed ? (
+          <p className="dispatch-route-note-warn">차량을 선택한 뒤 확정할 수 있습니다.</p>
         ) : null}
         {!done ? (
           <details className="dispatch-card-more">

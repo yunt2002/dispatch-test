@@ -424,13 +424,13 @@ export function ScheduleRegisterPanel({
             </p>
             {excelPreview.summary.personLogisticsCount ? (
               <p className="dispatch-route-note-warn">
-                물류 열 사람 이름 {excelPreview.summary.personLogisticsCount}건 → 납품직원으로 옮김
+                물류 열 이름(+직함) {excelPreview.summary.personLogisticsCount}건 → 납품직원으로 옮김
                 {excelPreview.summary.personLogisticsSamples.length
                   ? ` (${excelPreview.summary.personLogisticsSamples.slice(0, 5).join(", ")}${
                       excelPreview.summary.personLogisticsSamples.length > 5 ? "…" : ""
                     })`
                   : ""}
-                · 차량은 추천
+                · 직함만(본부장님 등)은 옮기지 않음 · 차량은 추천
               </p>
             ) : null}
             {excelPreview.summary.unrecognizedLogistics ? (

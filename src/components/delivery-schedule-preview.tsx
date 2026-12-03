@@ -165,8 +165,8 @@ export function DeliverySchedulePreview({
       ) : (
         <>
           <p className="delivery-schedule-edit-hint">
-            물류·납품직원·용차비용은 칸에서 바로 수정할 수 있습니다. 병합된 칸은 같은 업체(또는 같은 운행)
-            행에 함께 반영됩니다.
+            물류·납품직원·용차비용은 칸에서 바로 수정할 수 있습니다. 직함만 있던 칸(예: 본부장님)은 비워 두니
+            납품직원에 이름을 직접 적으면 됩니다. 병합된 칸은 같은 업체(또는 같은 운행) 행에 함께 반영됩니다.
             {pending ? " · 저장 중…" : null}
           </p>
           {message ? (

@@ -2,7 +2,11 @@ import type { PrismaClient } from "@prisma/client";
 import { parseJson } from "@/lib/format";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
 import { resolveCustomerAddress } from "@/lib/delivery-customers";
-import { logisticsLooksLikePersonName, palletCountFromProductLabel } from "@/lib/excel-day-register";
+import {
+  logisticsIsTitleOnly,
+  logisticsLooksLikePersonName,
+  palletCountFromProductLabel,
+} from "@/lib/excel-day-register";
 import {
   boxLoadingKey,
   boxLoadingTargetKey,
@@ -30,7 +34,8 @@ function extractTaggedNoteAddress(notes: string | null | undefined): string | nu
 
 export const SCHEDULE_ENTRY_EXTRAS_VERSION_KEY = "schedule_entry_extras_v1";
 export const SCHEDULE_ENTRY_ADDRESS_VERSION_KEY = "schedule_entry_address_v1";
-export const SCHEDULE_ENTRY_OPS_CLEANUP_VERSION_KEY = "schedule_entry_ops_cleanup_v1";
+/** v2: 직함-only(본부장님 등)는 납품직원으로 올리지 않고 비운다. */
+export const SCHEDULE_ENTRY_OPS_CLEANUP_VERSION_KEY = "schedule_entry_ops_cleanup_v2";
 
 export function resolveCharterFare(entry: {
   charterFare?: number | null;
@@ -298,7 +303,8 @@ export async function migrateScheduleEntryAddressIfNeeded(
 
 /**
  * 화면에서 반복되던 잔상 정리:
- * - 물류 열 사람 이름 → 납품직원 + 차량명으로 교체
+ * - 물류 열 이름(+직함) → 납품직원 + 차량명으로 교체
+ * - 물류/직원 칸 직함-only(본부장님 등) → 비움(사람이 납품예상 표에서 수정)
  * - 빈 주소 → 거래처 마스터/확인 주소
  * - 품명 `(N PLTS)` 표기 → palletCount
  * - 옛 물류·PLT 경고 JSON 정리
@@ -339,12 +345,21 @@ export async function migrateScheduleEntryOpsCleanupIfNeeded(
       warningsJson?: string;
     } = {};
 
-    if (logisticsLooksLikePersonName(entry.logistics ?? "")) {
+    const logistics = entry.logistics?.trim() ?? "";
+    const staff = entry.staff?.trim() ?? "";
+
+    if (logisticsLooksLikePersonName(logistics)) {
       const selected =
         parseJson<VehicleRecommendation | null>(entry.selectedVehicleJson, null) ??
         parseJson<VehicleRecommendation | null>(entry.recommendedVehicleJson, null);
-      if (!entry.staff?.trim()) data.staff = entry.logistics!.trim();
       data.logistics = selected?.vehicleName ?? null;
+      if (!logisticsIsTitleOnly(logistics) && !staff) {
+        data.staff = logistics;
+      }
+    }
+
+    if (logisticsIsTitleOnly(staff) || (data.staff != null && logisticsIsTitleOnly(data.staff))) {
+      data.staff = null;
     }
 
     if (!entry.deliveryAddress?.trim()) {

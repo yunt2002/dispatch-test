@@ -23,6 +23,7 @@ import { resolveDefaultsFromProduct } from "@/lib/product-loading";
 import { rebalanceDayFleet } from "@/lib/rebalance-day-fleet";
 import { getDispatchSettings } from "@/lib/settings";
 import { confirmDispatchBatch } from "@/lib/dispatch-batches";
+import { scheduleEntryHasAssignedVehicle } from "@/lib/schedule-confirm-vehicle";
 import { externalTransport, parseTransportFee } from "@/lib/external-transport";
 import {
   boxLoadingPallets,
@@ -746,6 +747,18 @@ export async function changeScheduleGroupStatus(formData: FormData) {
   if (!entry || !entry.consolidateGroupId || entry.deliveryDate !== date || !transition || entry.status !== transition.from) {
     go(formData, { date, error: "묶음의 현재 상태를 확인해 주세요." });
   }
+  if (operation === "confirm") {
+    const members = await prisma.scheduleEntry.findMany({
+      where: { consolidateGroupId: entry.consolidateGroupId, deliveryDate: date, status: "PLANNED" },
+      select: { selectedVehicleJson: true, recommendedVehicleJson: true },
+    });
+    if (!members.length || members.some((member) => !scheduleEntryHasAssignedVehicle(member))) {
+      go(formData, {
+        date,
+        error: "차량이 지정된 신청 일정만 확정할 수 있습니다. 호차·운송을 선택한 뒤 다시 시도하세요.",
+      });
+    }
+  }
   const count = operation === "confirm"
     ? await confirmDispatchBatch(date, { consolidateGroupId: entry.consolidateGroupId })
     : (await prisma.scheduleEntry.updateMany({
@@ -754,7 +767,13 @@ export async function changeScheduleGroupStatus(formData: FormData) {
     })).count;
   if (!count) {
     revalidatePath("/");
-    go(formData, { date, error: "이미 처리되었거나 묶음의 상태가 변경되었습니다. 화면을 다시 확인하세요." });
+    go(formData, {
+      date,
+      error:
+        operation === "confirm"
+          ? "차량이 지정된 신청 일정만 확정할 수 있습니다. 호차·운송을 선택한 뒤 다시 시도하세요."
+          : "이미 처리되었거나 묶음의 상태가 변경되었습니다. 화면을 다시 확인하세요.",
+    });
   }
   if (operation !== "confirm") await rebalanceDayFleet(date);
   revalidatePath("/");
@@ -784,7 +803,12 @@ export async function confirmSchedule(formData: FormData) {
   }
 
   const count = await confirmDispatchBatch(entry.deliveryDate, { id });
-  if (!count) go(formData, { date, error: "확정할 추천 확인 일정이 없습니다." });
+  if (!count) {
+    go(formData, {
+      date,
+      error: "차량이 지정된 신청 일정만 확정할 수 있습니다. 호차·운송을 선택한 뒤 다시 시도하세요.",
+    });
+  }
   await prisma.appLog.create({
     data: {
       userAction: "schedule_confirm",
@@ -805,7 +829,13 @@ export async function confirmSchedules(formData: FormData) {
     await prisma.appLog.create({ data: { userAction: "schedule_confirm_bulk", routeCode: date, selectedResult: `${count}건` } });
   }
   revalidatePath("/");
-  go(formData, { date, ok: count ? `${count}건을 배차 확정했습니다.` : "확정할 추천 확인 항목이 없습니다." });
+  go(formData, {
+    date,
+    ok: count ? `${count}건을 배차 확정했습니다.` : undefined,
+    error: count
+      ? undefined
+      : "차량이 지정된 신청 일정만 확정할 수 있습니다. 호차·운송을 선택한 뒤 다시 시도하세요.",
+  });
 }
 
 export async function reopenSchedule(formData: FormData) {

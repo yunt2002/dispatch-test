@@ -200,8 +200,8 @@ function findHeaderRow(sheet: ExcelJS.Worksheet): { rowNumber: number; map: Head
 }
 
 /**
- * forward-fill: 일자 / 업체명 / 업체위치 / 납품직원.
- * 물류는 상속하지 않음 (빈 칸이면 미입력으로 둔다).
+ * forward-fill: 일자 / 업체명 / 업체위치 / 납품직원 / 물류.
+ * 물류는 같은 업체 연속 행에서만 이어 받는다(업체 바뀌면 리셋).
  */
 export function extractShipments(
   sheet: ExcelJS.Worksheet,
@@ -223,6 +223,7 @@ export function extractShipments(
   let fillCustomer = "";
   let fillLocation = "";
   let fillStaff = "";
+  let fillLogistics = "";
   const yearHint = yearFromSheetName(sheet.name);
 
   for (let r = header.rowNumber + 1; r <= Math.max(sheet.actualRowCount || 0, sheet.rowCount || 0); r++) {
@@ -236,18 +237,30 @@ export function extractShipments(
     const quantity = cellNumber(row.getCell(header.map.quantity).value);
     const boxCount = cellNumber(row.getCell(header.map.boxes).value);
     const palletCount = header.map.pallets ? readDeliveryPalletCount(row.getCell(header.map.pallets).value) : undefined;
-    const logistics = cellText(row.getCell(header.map.logistics).value);
+    const rawLogistics = cellText(row.getCell(header.map.logistics).value);
     const rawStaff = cellText(row.getCell(header.map.staff).value);
     const notes = cellText(row.getCell(header.map.notes).value);
 
-    if (rawDate) fillDate = rawDate;
+    if (rawDate && rawDate !== fillDate) {
+      fillDate = rawDate;
+      // 날짜가 바뀌면 직원·물류 상속을 끊는다(다른 날 차량이 넘어오지 않게).
+      fillStaff = "";
+      fillLogistics = "";
+    } else if (rawDate) {
+      fillDate = rawDate;
+    }
     if (rawCustomer) {
-      if (rawCustomer !== fillCustomer) fillStaff = "";
+      if (rawCustomer !== fillCustomer) {
+        fillStaff = "";
+        fillLogistics = "";
+      }
       fillCustomer = rawCustomer;
     }
     if (rawLocation) fillLocation = rawLocation;
     if (rawStaff) fillStaff = rawStaff;
+    if (rawLogistics) fillLogistics = rawLogistics;
     const staff = rawStaff || fillStaff;
+    const logistics = rawLogistics || fillLogistics;
 
     const emptyRow =
       !rawDate &&
@@ -257,7 +270,7 @@ export function extractShipments(
       quantity == null &&
       boxCount == null &&
       palletCount == null &&
-      !logistics;
+      !rawLogistics;
     if (emptyRow) continue;
 
     const issues: string[] = [];
@@ -269,7 +282,7 @@ export function extractShipments(
     }
     if (!fillLocation) issues.push("업체위치 없음");
     if (!logistics) {
-      issues.push("물류 빈칸 (자동 상속 안 함 · TODO: 실무자 확인)");
+      issues.push("물류 빈칸");
     }
 
     if (!productCode) {
@@ -308,10 +321,6 @@ export function extractShipments(
   const dates = [...dateMap.entries()]
     .map(([date, rowCount]) => ({ date, rowCount }))
     .sort((a, b) => a.date.localeCompare(b.date));
-
-  warnings.push(
-    "TODO: 물류 빈 셀 상속 여부 실무자 확인 필요 — 현재 자동 상속하지 않습니다.",
-  );
 
   return { sheetName: sheet.name, rows, dates, warnings };
 }

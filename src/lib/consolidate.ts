@@ -54,6 +54,8 @@ function pickVehicleForTotal(
 export async function consolidateEntries(input: {
   ids: string[];
   date: string;
+  /** false면 선택 id만 묶고 기존 합차 형제를 끌어오지 않는다(강제 1set 자동용). 기본 true. */
+  expandGroups?: boolean;
 }): Promise<{ ok: string } | { error: string }> {
   const ids = [...new Set(input.ids.map((id) => id.trim()).filter(Boolean))];
   if (ids.length < 2) {
@@ -77,12 +79,13 @@ export async function consolidateEntries(input: {
     return { error: "용차·택배 건은 합차 시 자사 차량으로 자동 변경될 수 있어 현재 합차할 수 없습니다. 같은 거래처 품목은 새 납품 등록에서 함께 등록하세요." };
   }
 
-  // 기존 합차 그룹의 일부만 골라도 그룹 전체로 확장 (잔여 고아 그룹 방지)
+  // 기존 합차 그룹의 일부만 골라도 그룹 전체로 확장 (잔여 고아 그룹 방지). 강제 1set은 확장하지 않는다.
+  const expandGroups = input.expandGroups !== false;
   const touchedGroupIds = [
     ...new Set(selected.map((e) => e.consolidateGroupId).filter(Boolean)),
   ] as string[];
   let entries = selected;
-  if (touchedGroupIds.length) {
+  if (expandGroups && touchedGroupIds.length) {
     const siblings = await prisma.scheduleEntry.findMany({
       where: {
         deliveryDate: input.date,

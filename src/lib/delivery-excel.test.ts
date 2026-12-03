@@ -24,7 +24,7 @@ describe("delivery excel parser", () => {
     assert.deepEqual(listMonthSheets(wb), ["26년 09월"]);
   });
 
-  it("forward-fills date/customer/location/staff but not logistics", () => {
+  it("forward-fills date/customer/location/staff/logistics within the same customer", () => {
     const wb = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet("26년 09월");
     sheet.getRow(2).values = [
@@ -92,8 +92,67 @@ describe("delivery excel parser", () => {
     assert.equal(parsed.rows[1].customerName, "만도브로제");
     assert.equal(parsed.rows[1].location, "인천");
     assert.equal(parsed.rows[1].staff, "강명석");
-    assert.equal(parsed.rows[1].logistics, "");
-    assert.ok(parsed.rows[1].issues.some((issue) => issue.includes("물류 빈칸")));
+    assert.equal(parsed.rows[1].logistics, "2호 차량(3.5t)");
+    assert.ok(!parsed.rows[1].issues.some((issue) => issue.includes("물류 빈칸")));
+  });
+
+  it("does not carry logistics across a new delivery date", () => {
+    const wb = new ExcelJS.Workbook();
+    const sheet = wb.addWorksheet("26년 09월");
+    sheet.getRow(2).values = [
+      ,
+      "일자",
+      "업체명",
+      "업체위치",
+      "품번",
+      "품명",
+      ,
+      ,
+      ,
+      "수량 합계",
+      "박스수량",
+      ,
+      "PLT",
+      "물류",
+      "납품직원",
+    ];
+    sheet.getRow(3).values = [
+      ,
+      new Date("2026-09-01"),
+      "만도브로제",
+      "인천",
+      "P-001",
+      "품목A",
+      ,
+      ,
+      ,
+      100,
+      10,
+      ,
+      1,
+      "2호 차량(3.5t)",
+      "강명석",
+    ];
+    sheet.getRow(4).values = [
+      ,
+      new Date("2026-09-02"),
+      "만도브로제",
+      "인천",
+      "P-002",
+      "품목B",
+      ,
+      ,
+      ,
+      50,
+      5,
+      ,
+      ,
+      ,
+      ,
+    ];
+    const parsed = extractShipments(sheet);
+    assert.equal(parsed.rows[0]?.logistics, "2호 차량(3.5t)");
+    assert.equal(parsed.rows[1]?.logistics, "");
   });
 
   it("normalizes weekday dates like 1/2(금) using the sheet year", () => {
