@@ -336,7 +336,7 @@ export async function migrateScheduleEntryOpsCleanupIfNeeded(
       staff?: string | null;
       deliveryAddress?: string | null;
       palletCount?: number | null;
-      warningsJson?: string | null;
+      warningsJson?: string;
     } = {};
 
     if (logisticsLooksLikePersonName(entry.logistics ?? "")) {
