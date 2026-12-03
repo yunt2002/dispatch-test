@@ -1,3 +1,6 @@
+/** 시뮬에서 용차 운임 미입력 시 쓰는 예시 금액(원). 실제 청구와 다를 수 있다. */
+export const ASSUMED_CHARTER_FARE_KRW = 200_000;
+
 /** 거래처·지역별 한 번의 용차를 가정한다. 실제 운행 횟수가 아니다. */
 export function estimateCharterTrips(items: { rowNumber: number; customer: string; location: string; transport: string; vehicle: string | null }[]): number {
   const charter = items.filter((item) => !item.vehicle && /용차/.test(item.transport));
@@ -198,12 +201,12 @@ export function addReturnCharterTrip(trip: CharterTrip): CharterTrip {
 }
 
 function parseFare(fare: string): number | null {
-  const value = fare.trim() === "" ? "200000" : fare.trim();
+  const value = fare.trim() === "" ? String(ASSUMED_CHARTER_FARE_KRW) : fare.trim();
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) return null;
   return Number(value);
 }
 
-/** 운행 단위 운임 합계. 다중 경유도 운행당 1금액. 미입력은 20만 원 가정. */
+/** 운행 단위 운임 합계. 다중 경유도 운행당 1금액. 미입력은 예시 용차비 가정. */
 export function estimatedTripsCost(trips: CharterTrip[]): number | null {
   let total = 0;
   for (const trip of trips) {
@@ -246,7 +249,7 @@ export function estimatedCharterGroupsCost(groups: { items: Destination[] }[], f
     if (!keys.length) return null;
     const entered = keys.filter((key) => fares[key] !== undefined && fares[key] !== "");
     if (keys.length > 1 && entered.length > 1) return null;
-    const value = entered.length ? fares[entered[0]] : "200000";
+    const value = entered.length ? fares[entered[0]] : String(ASSUMED_CHARTER_FARE_KRW);
     if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) return null;
     total += Number(value);
     if (!Number.isSafeInteger(total)) return null;
@@ -258,7 +261,7 @@ export function estimatedOriginalCharterCost(groups: { items: Destination[] }[],
   if (!/^\d+$/.test(trips) || !Number.isSafeInteger(Number(trips)) || (groups.length ? Number(trips) < 1 : Number(trips) !== 0)) return null;
   if (Number(trips) === groups.length) return estimatedCharterGroupsCost(groups, fares);
   if (groups.some((group) => group.items.some((item) => fares[charterDestinationKey(item)]))) return null;
-  const total = Number(trips) * 200000;
+  const total = Number(trips) * ASSUMED_CHARTER_FARE_KRW;
   return Number.isSafeInteger(total) ? total : null;
 }
 
@@ -283,8 +286,8 @@ export function estimateSimulationCost(input: { originalVehicle: number | null; 
   if (originalVehicle == null || proposedVehicle == null || !/^\d+$/.test(originalTrips) || !/^\d+$/.test(proposedTrips)) return null;
   const before = Number(originalTrips); const after = Number(proposedTrips);
   if (!Number.isSafeInteger(before) || !Number.isSafeInteger(after) || (originalHasCharter ? before < 1 : before !== 0) || (proposedHasCharter ? after < 1 : after !== 0)) return null;
-  const original = originalVehicle + before * 200000;
-  const proposed = proposedVehicle + after * 200000;
+  const original = originalVehicle + before * ASSUMED_CHARTER_FARE_KRW;
+  const proposed = proposedVehicle + after * ASSUMED_CHARTER_FARE_KRW;
   return { original, proposed, saving: original - proposed };
 }
 

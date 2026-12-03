@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-/** 접근 비밀번호 게이트는 사용하지 않는다. 요청은 그대로 통과. */
-export async function proxy(_request: NextRequest) {
+/** Next 요청 훅. 별도 게이트 없이 통과만 한다. */
+export function proxy(_request: NextRequest) {
   return NextResponse.next();
 }
 

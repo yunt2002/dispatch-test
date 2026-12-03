@@ -31,7 +31,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const hidden = new Set(hiddenSettings.map((item) => item.value));
   const activeNames = existingNames.filter((name) => !hidden.has(name));
   return <div>
-    <PageHeader title="상품" description="납품에 사용할 품명을 등록하고 삭제할 수 있습니다." />
+    <PageHeader title="상품" description="납품 품명과 박스/PLT·중량 기준을 관리합니다. 비어 있는 값은 잔여 PLT 계산에 반영되지 않습니다." />
     <ErrorText message={params.error} />
     <SuccessText message={params.ok} />
     <form action={registerProduct} className="card mb-4 p-4">
@@ -41,16 +41,17 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <input className="input" id="new-product-name" name="productName" maxLength={150} required placeholder="등록할 품명을 입력하세요" />
       </div>
       <ProductFields regions={regions} />
-      <p className="mt-2 text-sm">모르는 값은 비워 두세요. 박스는 입력한 PLT당 박스 수와 관계없이 실제 적재 방식을 확인합니다.</p>
+      <p className="mt-2 text-sm">모르는 값은 비워 두세요. 박스는 PLT당 박스 수와 관계없이 실제 적재 방식을 카드에서 확인합니다.</p>
       <button className="btn btn-primary mt-3" type="submit">품명 등록</button>
     </form>
     <section className="card mb-4 p-4" aria-labelledby="custom-products-title">
       <h2 id="custom-products-title" className="mb-3 text-base font-bold">추가한 품명 · {products.length}개</h2>
-      {products.length ? <ul>{products.map((product) => <li key={product.id} className="py-2"><div className="flex items-center justify-between gap-3"><strong>{product.productName}</strong><ConfirmSubmit action={removeRegisteredProduct} id={product.id} message={`‘${product.productName}’ 품명을 목록에서 삭제할까요? 기존 납품 기록은 유지됩니다.`} /></div><details><summary>품목 정보 수정</summary><form action={updateRegisteredProduct}><input type="hidden" name="id" value={product.id} /><ProductFields regions={regions} info={readCustomProduct(product)} /><button className="btn btn-primary mt-3" type="submit">정보 저장</button></form></details></li>)}</ul> : <p>추가한 품명이 없습니다.</p>}
+      {products.length ? <ul>{products.map((product) => <li key={product.id} className="py-2"><div className="flex items-center justify-between gap-3"><strong>{product.productName}</strong><ConfirmSubmit action={removeRegisteredProduct} id={product.id} message={`‘${product.productName}’ 품명을 목록에서 삭제할까요? 기존 납품 기록은 유지됩니다.`} /></div><details><summary>품목 정보 수정</summary><form action={updateRegisteredProduct}><input type="hidden" name="id" value={product.id} /><ProductFields regions={regions} info={readCustomProduct(product)} /><button className="btn btn-primary mt-3" type="submit">정보 저장</button></form></details></li>)}</ul> : <p>추가한 품명이 없습니다. 위 양식으로 등록하거나, 아래 기존 ERP 품명을 확인하세요.</p>}
     </section>
     <details className="card p-4">
-      <summary>기존 품명 · {activeNames.length}개</summary>
-      <ul className="mt-3">{activeNames.map((name) => <li key={name} className="flex items-center justify-between gap-3 py-2"><span>{name}</span><ConfirmSubmit action={setExistingProductVisibility} id={name} extraFields={{ name, visible: "false" }} message={`‘${name}’ 품명을 목록에서 삭제할까요? 기존 납품 기록은 유지됩니다.`} /></li>)}</ul>
+      <summary>기존 ERP 품명(기준표) · {activeNames.length}개</summary>
+      <p className="mt-2 text-sm">제품 정리 시트 기준 품명입니다. 목록에서 숨겨도 기존 납품 기록은 유지됩니다.</p>
+      <ul className="mt-3">{activeNames.map((name) => <li key={name} className="flex items-center justify-between gap-3 py-2"><span>{name}</span><ConfirmSubmit action={setExistingProductVisibility} id={name} extraFields={{ name, visible: "false" }} message={`‘${name}’ 품명을 목록에서 숨길까요? 기존 납품 기록은 유지됩니다.`} /></li>)}</ul>
     </details>
   </div>;
 }

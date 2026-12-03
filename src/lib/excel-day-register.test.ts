@@ -22,8 +22,7 @@ import { excelUploadError } from "./excel-upload";
 import {
   extractNoteCharterCompany,
   extractNoteCharterFare,
-  setNoteCharterCompany,
-  setNoteCharterFare,
+  stripNoteCharterLines,
 } from "./schedule-note-fields";
 import { explicitScheduleVehicleReason } from "./schedule-vehicle-source";
 
@@ -298,9 +297,7 @@ test("이관용 notes 헬퍼는 용차비·업체를 읽고 지운다", () => {
   assert.equal(extractNoteCharterFare("용차비: 250000"), 250000);
   assert.equal(extractNoteCharterFare("주소: A\n용차비: 500,000"), 500000);
   assert.equal(extractNoteCharterFare("일반 메모"), null);
-  assert.equal(setNoteCharterFare("주소: A\n용차비: 200000", 180000), "주소: A\n용차비: 180000");
-  assert.equal(setNoteCharterFare("용차비: 200000", null), null);
   assert.equal(extractNoteCharterCompany("용차업체: 금수레"), "금수레");
-  assert.equal(setNoteCharterCompany("용차비: 1\n용차업체: A", "B"), "용차비: 1\n용차업체: B");
-  assert.equal(setNoteCharterCompany("용차업체: A", null), null);
+  assert.equal(stripNoteCharterLines("주소: A\n용차비: 200000\n용차업체: 금수레"), "주소: A");
+  assert.equal(stripNoteCharterLines("용차비: 200000"), null);
 });

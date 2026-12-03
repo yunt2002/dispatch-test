@@ -20,7 +20,7 @@ export default async function VehiclesPage({
     <div>
       <PageHeader
         title="차량"
-        description="1호차·2호차·3호차·스타리아의 적재한도와 지역 용도입니다."
+        description="자사 차량의 적재 한도(kg·PLT)와 주 용도 지역을 관리합니다."
       />
       <ErrorText message={params.error} />
       <SuccessText message={params.ok} />
@@ -60,7 +60,7 @@ export default async function VehiclesPage({
               defaultValue={editing?.maxPallet ?? ""}
               required
             />
-            <FieldHint>1·2호 8 / 3호 2 / 스타리아 1</FieldHint>
+            <FieldHint>참고: 1·2호 8 PLT · 긴급(3호) 2 · 스타리아 1</FieldHint>
           </div>
           <div className="field">
             <label htmlFor="primaryRegionType">주 용도 지역</label>

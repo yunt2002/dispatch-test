@@ -8,7 +8,7 @@ export default function HelpPage() {
         <div>
           <p className="dispatch-eyebrow">USER GUIDE</p>
           <h1>사용설명서</h1>
-          <p>처음 쓰는 분을 위한 Dispatch System 안내입니다. 목차 번호를 따라가면 됩니다.</p>
+          <p>처음 쓰는 분을 위한 네오마그네틱 배차 안내입니다. 목차 번호를 따라가면 됩니다.</p>
         </div>
         <div className="dispatch-head-actions">
           <Link className="dispatch-secondary-button" href="/">

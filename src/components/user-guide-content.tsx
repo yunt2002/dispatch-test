@@ -77,7 +77,7 @@ export const USER_GUIDE_SECTIONS = [
           </li>
         </ul>
         <p>
-          왼쪽 로고(<strong>Dispatch System</strong>)를 누르면 항상 배차 관리 홈으로
+          왼쪽 로고(<strong>네오마그네틱 배차</strong>)를 누르면 항상 배차 관리 홈으로
           돌아갑니다.
         </p>
       </>

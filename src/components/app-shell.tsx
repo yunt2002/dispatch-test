@@ -121,8 +121,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <img alt="" src="/brand/neo-logo.png?v=4" width={42} height={42} />
           </span>
           <span>
-            <strong>Dispatch System</strong>
-            <small>네오마그네틱 · 당일 운영</small>
+            <strong>네오마그네틱 배차</strong>
+            <small>당일 운영</small>
           </span>
         </Link>
         <nav className="app-nav" aria-label="주 메뉴">

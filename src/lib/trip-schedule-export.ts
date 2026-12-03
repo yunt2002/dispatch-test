@@ -186,7 +186,7 @@ export async function buildTripScheduleWorkbook(
 ): Promise<Buffer> {
   const { own1, own2, charter } = groupTripSchedule(entries);
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Dispatch System";
+  workbook.creator = "네오마그네틱 배차";
   const sheet = workbook.addWorksheet("납품일정", {
     views: [{ state: "frozen", ySplit: 2 }],
   });
@@ -224,7 +224,7 @@ export async function buildTripScheduleWorkbook(
     sheet.getRow(r).getCell(charterStart).numFmt = "yyyy-mm-dd";
   }
 
-  sheet.getCell(rowCount + 4, 1).value = `${formatSheetDate(date)} 납품일정 · Dispatch System`;
+  sheet.getCell(rowCount + 4, 1).value = `${formatSheetDate(date)} 납품일정 · 네오마그네틱 배차`;
   sheet.getCell(rowCount + 4, 1).font = { ...FONT, size: 9, color: { argb: "FF666666" } };
 
   const buffer = await workbook.xlsx.writeBuffer();

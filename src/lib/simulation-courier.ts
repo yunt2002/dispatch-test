@@ -1,5 +1,9 @@
 import type { SimulationItem } from "./simulation";
 
+/** 시뮬 택배비 예시 단가(원). 실제 계약 단가와 다를 수 있다. */
+export const ASSUMED_COURIER_BOX_FARE_KRW = 7_000;
+export const ASSUMED_COURIER_PALLET_FARE_KRW = 50_000;
+
 export type CourierMode = "box" | "pallet";
 export type CourierChoice = { mode: CourierMode; quantity?: number };
 
@@ -12,7 +16,8 @@ export function courierCost(item: Pick<SimulationItem, "transport" | "boxes" | "
   if (!mode) return null;
   const quantity = choice?.quantity ?? (mode === "box" ? item.boxes : item.pallets);
   if (quantity == null || !Number.isSafeInteger(quantity) || quantity < 0 || (quantity === 0 && !(mode === "pallet" && choice?.quantity === 0))) return null;
-  return { mode, quantity, amount: quantity * (mode === "box" ? 7000 : 50000) };
+  const unit = mode === "box" ? ASSUMED_COURIER_BOX_FARE_KRW : ASSUMED_COURIER_PALLET_FARE_KRW;
+  return { mode, quantity, amount: quantity * unit };
 }
 
 export function courierTotal(items: SimulationItem[], choices: Record<string, CourierChoice>) {

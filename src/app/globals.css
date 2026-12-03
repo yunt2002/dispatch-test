@@ -3037,10 +3037,15 @@ a.dispatch-workflow-step:hover {
   text-align: center;
 }
 
-.delivery-schedule-input:hover,
-.delivery-schedule-input:focus {
+.delivery-schedule-input:hover {
   border-color: #d2c7b4;
-  outline: none;
+  background: #fff;
+}
+
+.delivery-schedule-input:focus-visible {
+  border-color: #64b5f6;
+  outline: 2px solid #64b5f6;
+  outline-offset: 1px;
   background: #fff;
 }
 
@@ -3196,10 +3201,16 @@ a.dispatch-workflow-step:hover {
 .supply-plan-work-input.has-value {
   background: #e5f4e5;
 }
-.supply-plan-work-input:focus {
-  outline: none;
+.supply-plan-work-input:focus-visible {
+  outline: 2px solid #64b5f6;
+  outline-offset: 1px;
   border-color: #64b5f6;
   background: #fff;
+}
+
+.supply-plan-cell-input:focus-visible {
+  outline: 2px solid #64b5f6;
+  outline-offset: 1px;
 }
 .supply-plan-work-input.is-ssr-placeholder {
   display: inline-block;

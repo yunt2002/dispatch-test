@@ -24,8 +24,7 @@ import { transportFeeKeyPrefix } from "@/lib/external-transport";
 import {
   extractNoteCharterCompany,
   extractNoteCharterFare,
-  setNoteCharterCompany,
-  setNoteCharterFare,
+  stripNoteCharterLines,
 } from "@/lib/schedule-note-fields";
 
 /** 이관용: notes의 `주소:` 줄만 읽는다(엑셀 파서 경로를 끌어오지 않음). */
@@ -91,8 +90,7 @@ export function resolveTransportFee(entry: {
 
 /** notes에 남은 용차비·용차업체 줄을 제거한다. */
 export function stripCharterLinesFromNotes(notes: string | null | undefined): string | null {
-  const cleaned = setNoteCharterCompany(setNoteCharterFare(notes, null), null);
-  return cleaned?.trim() ? cleaned : null;
+  return stripNoteCharterLines(notes);
 }
 
 /** notes에 남은 `주소:` 줄을 제거한다. */
