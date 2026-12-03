@@ -192,15 +192,20 @@ try {
   }
   $draft.Subject = [string]$mail.subject
 
-  # 엑셀은 일반 첨부, 일정표 사진은 본문 인라인(실무 메일처럼 표가 본문에 보이게)
+  # 엑셀은 일반 첨부. 본문 순서: 인사 → 일정표 사진 → 감사합니다·서명
   [void]$draft.Attachments.Add($excelPath)
-  $html = ConvertTo-HtmlParagraphs ([string]$mail.body)
+  $before = if ($mail.bodyBeforeImage) { [string]$mail.bodyBeforeImage } else { [string]$mail.body }
+  $after = if ($mail.bodyAfterImage) { [string]$mail.bodyAfterImage } else { "" }
+  $html = ConvertTo-HtmlParagraphs $before
   $cidProp = "http://schemas.microsoft.com/mapi/proptag/0x3712001F"
   for ($i = 0; $i -lt $imagePaths.Count; $i++) {
     $cid = if ($i -eq 0) { "schedule-table" } else { "schedule-table-$($i + 1)" }
     $attach = $draft.Attachments.Add($imagePaths[$i])
     $attach.PropertyAccessor.SetProperty($cidProp, $cid)
     $html += "<p style=`"margin:12px 0 0;`"><img src=`"cid:$cid`" alt=`"납품 일정표`" style=`"max-width:100%;height:auto;border:0;display:block;`" /></p>"
+  }
+  if ($after) {
+    $html += ConvertTo-HtmlParagraphs ("`n" + $after)
   }
   $draft.HTMLBody = "<div style=`"font-family:'Malgun Gothic',sans-serif;`">$html</div>"
 

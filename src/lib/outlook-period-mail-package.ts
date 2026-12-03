@@ -1,5 +1,9 @@
 import { dateRangeLabel } from "@/lib/delivery-schedule-model";
-import { buildPeriodMailBody, formatMailSheetDate } from "@/lib/period-mail-body";
+import {
+  buildPeriodMailBody,
+  buildPeriodMailBodyParts,
+  formatMailSheetDate,
+} from "@/lib/period-mail-body";
 
 export const OUTLOOK_MAIL_JSON_NAME = "mail.json";
 export const OUTLOOK_MAIL_MAX_IMAGES = 21;
@@ -12,10 +16,15 @@ export type OutlookPeriodMailJson = {
   to: string[];
   cc?: string[];
   subject: string;
+  /** 평문 전체(사진 위치는 before/after로 나눔) */
   body: string;
+  /** 일정표 사진 앞 문구 */
+  bodyBeforeImage: string;
+  /** 일정표 사진 뒤(감사합니다·서명) */
+  bodyAfterImage: string;
   /** ZIP/inbox 안 엑셀 파일명 */
   excelFileName: string;
-  /** 일자별 일정표 PNG (기간에 일정 있는 날) */
+  /** 기간 전체 일정표 PNG */
   imageFileNames: string[];
   /** true면 Outlook이 초안만 연다(기본). false면 Send 시도 */
   displayOnly: boolean;
@@ -69,10 +78,8 @@ export function buildOutlookPeriodMailJson(input: {
   const start = input.start;
   const end = input.end;
   const imageNames = (input.imageFileNames ?? []).filter((name) => name.trim().length > 0);
-  const photoNote =
-    imageNames.length > 0
-      ? `\n\n※ 기간 전체 일정표 사진 ${imageNames.length}장 · 엑셀 1부를 첨부했습니다.`
-      : "";
+  const note = input.note?.trim() || undefined;
+  const parts = buildPeriodMailBodyParts(start, end, note);
   return {
     version: 1,
     provider: "outlook-desktop",
@@ -86,7 +93,9 @@ export function buildOutlookPeriodMailJson(input: {
       input.subject,
       input.defaultSubjectPrefix,
     ),
-    body: `${buildPeriodMailBody(start, end, input.note?.trim() || undefined)}${photoNote}`,
+    body: buildPeriodMailBody(start, end, note),
+    bodyBeforeImage: parts.beforeImage,
+    bodyAfterImage: parts.afterImage,
     excelFileName: outlookPeriodExcelFileName(start, end),
     imageFileNames: imageNames,
     displayOnly: input.displayOnly !== false,

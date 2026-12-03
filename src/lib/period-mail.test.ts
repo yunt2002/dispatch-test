@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildPeriodMailBody,
+  buildPeriodMailBodyParts,
   buildPeriodMailHtml,
   formatMailSheetDate,
   PERIOD_MAIL_IMAGE_CID,
+  PERIOD_MAIL_SIGNATURE,
   periodMailRangeLabel,
 } from "./period-mail-body";
 import { parsePeriodMailPngBase64, PERIOD_MAIL_PNG_MAX_BYTES } from "./period-mail-image";
@@ -16,33 +18,38 @@ describe("period mail body", () => {
     assert.equal(periodMailRangeLabel("2026-12-02", "2026-12-09"), "12/02(수)~12/09(수)");
   });
 
-  it("builds the fixed field-mail wording", () => {
+  it("builds the fixed field-mail wording with thanks and signature", () => {
     const text = buildPeriodMailBody("2026-12-02", "2026-12-09");
-    assert.equal(
-      text,
-      [
-        "수신자 제위,",
-        "",
-        "유첨과 같이 12/02(수)~12/09(수) 납품 일정표 송부 드리오니, 업무에 참고 부탁드립니다.",
-        "변경사항 주기적으로 업데이트하여 공유 드리겠습니다",
-      ].join("\n"),
-    );
+    assert.match(text, /^수신자 제위,/);
+    assert.match(text, /유첨과 같이 12\/02\(수\)~12\/09\(수\) 납품 일정표 송부 드리오니/);
+    assert.match(text, /변경사항 주기적으로 업데이트하여 공유 드리겠습니다/);
+    assert.match(text, /감사합니다\./);
+    assert.match(text, /유가영 사원/);
+    assert.match(text, /gyyoo@neomagnetic\.com/);
+    assert.ok(text.includes(PERIOD_MAIL_SIGNATURE));
   });
 
-  it("appends optional note below the fixed wording", () => {
-    const text = buildPeriodMailBody("2026-12-02", "2026-12-02", " 확인 부탁  ");
-    assert.match(text, /유첨과 같이 12\/02\(수\) 납품 일정표/);
-    assert.match(text, /\n\n확인 부탁$/);
+  it("places optional note before the image section", () => {
+    const parts = buildPeriodMailBodyParts("2026-12-02", "2026-12-02", " 확인 부탁  ");
+    assert.match(parts.beforeImage, /유첨과 같이 12\/02\(수\) 납품 일정표/);
+    assert.match(parts.beforeImage, /확인 부탁$/);
+    assert.match(parts.afterImage, /^감사합니다\./);
+    assert.doesNotMatch(parts.afterImage, /확인 부탁/);
   });
 
-  it("builds HTML with escaped note and cid image", () => {
+  it("builds HTML with image between intro and signature", () => {
     const html = buildPeriodMailHtml("2026-12-02", "2026-12-09", `<확인> & "메모"`);
     assert.match(html, /수신자 제위,/);
     assert.match(html, /&lt;확인&gt; &amp; &quot;메모&quot;/);
     assert.match(html, new RegExp(`src="cid:${PERIOD_MAIL_IMAGE_CID}"`));
+    assert.match(html, /감사합니다\./);
+    assert.match(html, /유가영 사원/);
     assert.doesNotMatch(html, /<확인>/);
+    const introAt = html.indexOf("수신자 제위");
+    const imageAt = html.indexOf(`src="cid:${PERIOD_MAIL_IMAGE_CID}"`);
+    const thanksAt = html.indexOf("감사합니다");
+    assert.ok(introAt >= 0 && imageAt > introAt && thanksAt > imageAt);
   });
-
 });
 
 describe("period mail png", () => {

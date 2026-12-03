@@ -22,8 +22,9 @@ describe("outlook period mail package", () => {
     assert.equal(mail.displayOnly, true);
     assert.equal(mail.to[0], "ops@company.com");
     assert.match(mail.subject, /납품예상 일정표/);
-    assert.match(mail.body, /확인 부탁/);
-    assert.match(mail.body, /사진 1장/);
+    assert.match(mail.bodyBeforeImage, /확인 부탁/);
+    assert.match(mail.bodyAfterImage, /감사합니다/);
+    assert.match(mail.bodyAfterImage, /유가영 사원/);
     assert.equal(mail.imageFileNames.length, 1);
     assert.equal(mail.excelFileName, outlookPeriodExcelFileName("2026-12-01", "2026-12-07"));
     assert.match(outlookPeriodPackageZipName("2026-12-01", "2026-12-07"), /\.zip$/);

@@ -3,6 +3,20 @@ const WEEKDAY_KO = ["일", "월", "화", "수", "목", "금", "토"] as const;
 /** 인라인 일정표 이미지 CID (Resend content_id / nodemailer cid) */
 export const PERIOD_MAIL_IMAGE_CID = "schedule-table";
 
+/** 실무 서명 (기간 공유 메일 고정) */
+export const PERIOD_MAIL_SIGNATURE = [
+  "[항상 건강하시고 행복하세요]",
+  "=====================================",
+  "Sales Administration Team 영업관리팀",
+  "유가영 사원",
+  "NEO MAGNETIC. Co., Ltd 네오 마그네틱",
+  "99, Manseon-ro, Gonjiam-up, Gwangju -city, Kyunggi-DO, Korea",
+  "",
+  "▶ Tel : 82-070-416-6050 ▶ Fax : 82-2-419-1062",
+  "▶ E-mail : gyyoo@neomagnetic.com",
+  "=======================================",
+].join("\n");
+
 /** 메일 본문용 `12/02(수)` (일자 0채움) */
 export function formatMailSheetDate(iso: string): string {
   const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -20,10 +34,17 @@ export function periodMailRangeLabel(start: string, end: string): string {
   return `${formatMailSheetDate(start)}~${formatMailSheetDate(end)}`;
 }
 
-/** 기간 공유 메일 본문 (실무 고정 문구) */
-export function buildPeriodMailBody(start: string, end: string, note?: string): string {
+export type PeriodMailBodyParts = {
+  /** 인사·안내 (+선택 메모). 일정표 사진 앞 */
+  beforeImage: string;
+  /** 감사합니다 + 서명. 일정표 사진 뒤 */
+  afterImage: string;
+};
+
+/** 일정표 사진 앞/뒤 본문을 나눈다. */
+export function buildPeriodMailBodyParts(start: string, end: string, note?: string): PeriodMailBodyParts {
   const range = periodMailRangeLabel(start, end);
-  const lines = [
+  const beforeLines = [
     "수신자 제위,",
     "",
     `유첨과 같이 ${range} 납품 일정표 송부 드리오니, 업무에 참고 부탁드립니다.`,
@@ -31,9 +52,18 @@ export function buildPeriodMailBody(start: string, end: string, note?: string): 
   ];
   const trimmedNote = note?.trim();
   if (trimmedNote) {
-    lines.push("", trimmedNote);
+    beforeLines.push("", trimmedNote);
   }
-  return lines.join("\n");
+  return {
+    beforeImage: beforeLines.join("\n"),
+    afterImage: ["감사합니다.", "", PERIOD_MAIL_SIGNATURE].join("\n"),
+  };
+}
+
+/** 기간 공유 메일 본문 (평문 · 사진 위치는 빈 줄로만 구분) */
+export function buildPeriodMailBody(start: string, end: string, note?: string): string {
+  const { beforeImage, afterImage } = buildPeriodMailBodyParts(start, end, note);
+  return `${beforeImage}\n\n${afterImage}`;
 }
 
 function escapeHtml(value: string): string {
@@ -44,23 +74,30 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+function textToHtmlBlocks(text: string): string[] {
+  return text.split("\n").map((line) => {
+    if (!line) return "<div style=\"height:8px;line-height:8px;\">&nbsp;</div>";
+    return `<p style="margin:0 0 6px;font-size:14px;line-height:1.5;color:#111;white-space:pre-wrap;">${escapeHtml(line)}</p>`;
+  });
+}
+
 export function periodMailImageContentId(index: number): string {
   if (index <= 0) return PERIOD_MAIL_IMAGE_CID;
   return `${PERIOD_MAIL_IMAGE_CID}-${index + 1}`;
 }
 
-/** 문구 + 인라인 일정표 이미지(들) HTML — 긴 기간은 일자별 여러 장 */
+/**
+ * 문구 + 인라인 일정표 이미지 + 감사/서명 HTML
+ * 순서: 인사 → (선택 메모) → 일정표 사진 → 감사합니다 → 서명
+ */
 export function buildPeriodMailHtml(
   start: string,
   end: string,
   note?: string,
   contentIds: string[] | string = PERIOD_MAIL_IMAGE_CID,
 ): string {
-  const text = buildPeriodMailBody(start, end, note);
-  const blocks = text.split("\n").map((line) => {
-    if (!line) return "<div style=\"height:8px;line-height:8px;\">&nbsp;</div>";
-    return `<p style="margin:0 0 6px;font-size:14px;line-height:1.5;color:#111;">${escapeHtml(line)}</p>`;
-  });
+  const { beforeImage, afterImage } = buildPeriodMailBodyParts(start, end, note);
+  const blocks = textToHtmlBlocks(beforeImage);
   const ids = (Array.isArray(contentIds) ? contentIds : [contentIds])
     .map((id) => id.replace(/[^a-zA-Z0-9._-]/g, ""))
     .filter(Boolean);
@@ -70,5 +107,6 @@ export function buildPeriodMailHtml(
       `<p style="margin:${index === 0 ? 12 : 8}px 0 0;"><img src="cid:${safeCid}" alt="납품 일정표 ${index + 1}" style="max-width:100%;height:auto;border:0;display:block;" /></p>`,
     );
   }
+  blocks.push(...textToHtmlBlocks(`\n${afterImage}`));
   return blocks.join("");
 }
