@@ -56,22 +56,53 @@ export function needsBoxLoadingReview(
   return mode == null || mode === "unknown";
 }
 
+function isResolvedBoxLoadingNoise(warning: string): boolean {
+  return (
+    /PLT 미확정\s*—\s*박스만 있음/.test(warning) ||
+    /카드「박스 적재」에서 합적/.test(warning) ||
+    /박스 적재 방식과 실제 공간 확인 필요/.test(warning) ||
+    /박스 적재 공간·방식 확인 필요/.test(warning) ||
+    /낱개 적재 — PLT 환산 없음/.test(warning) ||
+    /낱개 박스 — PLT 환산 없음/.test(warning) ||
+    /추가 PLT 미확정/.test(warning) ||
+    /PLT 미계산\s*—\s*박스 수·중량/.test(warning) ||
+    /PLT 미계산\s*—\s*박스\/PLT·중량/.test(warning) ||
+    /PLT 미계산 품목\s*\d+건/.test(warning) ||
+    /^-\s*:\s*PLT 미계산/.test(warning)
+  );
+}
+
 /** 등록·저장 시 shared/loose/pallet이면 PLT 미확정·확인 안내를 남기지 않는다. */
 export function filterResolvedBoxLoadingWarnings(
   warnings: string[],
   mode: BoxLoadingMode | null | undefined,
 ): string[] {
   if (mode !== "shared" && mode !== "loose" && mode !== "pallet") return warnings;
-  return warnings.filter(
-    (warning) =>
-      !/PLT 미확정\s*—\s*박스만 있음/.test(warning) &&
-      !/카드「박스 적재」에서 합적/.test(warning) &&
-      !/박스 적재 방식과 실제 공간 확인 필요/.test(warning) &&
-      !/박스 적재 공간·방식 확인 필요/.test(warning) &&
-      !/낱개 적재 — PLT 환산 없음/.test(warning) &&
-      !/낱개 박스 — PLT 환산 없음/.test(warning) &&
-      !/추가 PLT 미확정/.test(warning),
-  );
+  return warnings.filter((warning) => !isResolvedBoxLoadingNoise(warning));
+}
+
+/**
+ * 화면에 올릴 때 쓰는 경고 정리.
+ * DB에 남은 옛 물류·PLT 잔상을 숨기고, 사람 이름이 물류에 들어간 경고도 뺀다.
+ */
+export function filterDisplayedScheduleWarnings(
+  warnings: string[],
+  options: {
+    mode?: BoxLoadingMode | null;
+    palletCount?: number | null;
+    isPersonLogisticsWarning?: (quoted: string) => boolean;
+  } = {},
+): string[] {
+  const modeFiltered = filterResolvedBoxLoadingWarnings(warnings, options.mode);
+  return modeFiltered.filter((warning) => {
+    if (options.palletCount != null && options.palletCount > 0 && /PLT 미계산|PLT 미확정/.test(warning)) {
+      return false;
+    }
+    const person = warning.match(/물류 「([^」]+)」/);
+    if (person && options.isPersonLogisticsWarning?.(person[1]!)) return false;
+    if (/물류 열 사람 이름/.test(warning)) return false;
+    return true;
+  });
 }
 
 /** 기존 일정에 저장된 이전 계산 안내를 현재 확인 문구로 표시한다. */

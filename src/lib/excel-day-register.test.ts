@@ -11,6 +11,7 @@ import {
   missingLocationNames,
   missingProductNames,
   normalizeExcelDayLogisticsRow,
+  palletCountFromProductLabel,
   parseExcelDayRegisterRows,
   recommendExcelDayRow,
   resolveExcelDayLocationName,
@@ -55,6 +56,8 @@ test("물류 열을 자사 차량·용차·택배로 매핑한다", () => {
   assert.equal(moved.staff, "본부장님");
   assert.equal(moved.logistics, "");
   assert.equal(moved.vehicleHint, null);
+  assert.equal(palletCountFromProductLabel("EWP 트레이 제작분 수령 (3 PLTS)"), 3);
+  assert.equal(palletCountFromProductLabel("일반 품목"), null);
 });
 
 test("선택한 납품일 행만 추출한다", () => {

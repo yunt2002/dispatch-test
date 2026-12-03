@@ -1,13 +1,17 @@
 import type { PrismaClient } from "@prisma/client";
 import { parseJson } from "@/lib/format";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
+import { resolveCustomerAddress } from "@/lib/delivery-customers";
+import { logisticsLooksLikePersonName, palletCountFromProductLabel } from "@/lib/excel-day-register";
 import {
   boxLoadingKey,
   boxLoadingTargetKey,
+  filterDisplayedScheduleWarnings,
   inferDefaultBoxLoadingMode,
   isBoxLoadingMode,
   type BoxLoadingMode,
 } from "@/lib/schedule-box-loading";
+import { confirmedSimulationAddress } from "@/lib/simulation-address";
 import { transportFeeKeyPrefix } from "@/lib/external-transport";
 import {
   extractNoteCharterCompany,
@@ -26,6 +30,7 @@ function extractTaggedNoteAddress(notes: string | null | undefined): string | nu
 
 export const SCHEDULE_ENTRY_EXTRAS_VERSION_KEY = "schedule_entry_extras_v1";
 export const SCHEDULE_ENTRY_ADDRESS_VERSION_KEY = "schedule_entry_address_v1";
+export const SCHEDULE_ENTRY_OPS_CLEANUP_VERSION_KEY = "schedule_entry_ops_cleanup_v1";
 
 export function resolveCharterFare(entry: {
   charterFare?: number | null;
@@ -287,6 +292,101 @@ export async function migrateScheduleEntryAddressIfNeeded(
   await prisma.appSetting.upsert({
     where: { key: SCHEDULE_ENTRY_ADDRESS_VERSION_KEY },
     create: { key: SCHEDULE_ENTRY_ADDRESS_VERSION_KEY, value: "done" },
+    update: { value: "done" },
+  });
+}
+
+/**
+ * 화면에서 반복되던 잔상 정리:
+ * - 물류 열 사람 이름 → 납품직원 + 차량명으로 교체
+ * - 빈 주소 → 거래처 마스터/확인 주소
+ * - 품명 `(N PLTS)` 표기 → palletCount
+ * - 옛 물류·PLT 경고 JSON 정리
+ */
+export async function migrateScheduleEntryOpsCleanupIfNeeded(
+  prisma: PrismaClient,
+): Promise<void> {
+  const flag = await prisma.appSetting.findUnique({
+    where: { key: SCHEDULE_ENTRY_OPS_CLEANUP_VERSION_KEY },
+  });
+  if (flag?.value === "done") return;
+
+  const entries = await prisma.scheduleEntry.findMany({
+    where: { status: { not: "CANCELLED" } },
+    select: {
+      id: true,
+      customerName: true,
+      locationName: true,
+      productName: true,
+      logistics: true,
+      staff: true,
+      deliveryAddress: true,
+      palletCount: true,
+      boxCount: true,
+      boxLoadingMode: true,
+      warningsJson: true,
+      selectedVehicleJson: true,
+      recommendedVehicleJson: true,
+    },
+  });
+
+  for (const entry of entries) {
+    const data: {
+      logistics?: string | null;
+      staff?: string | null;
+      deliveryAddress?: string | null;
+      palletCount?: number | null;
+      warningsJson?: string | null;
+    } = {};
+
+    if (logisticsLooksLikePersonName(entry.logistics ?? "")) {
+      const selected =
+        parseJson<VehicleRecommendation | null>(entry.selectedVehicleJson, null) ??
+        parseJson<VehicleRecommendation | null>(entry.recommendedVehicleJson, null);
+      if (!entry.staff?.trim()) data.staff = entry.logistics!.trim();
+      data.logistics = selected?.vehicleName ?? null;
+    }
+
+    if (!entry.deliveryAddress?.trim()) {
+      const fromMaster =
+        resolveCustomerAddress(entry.customerName) ||
+        confirmedSimulationAddress(entry.customerName ?? "", entry.locationName);
+      if (fromMaster) data.deliveryAddress = fromMaster;
+    }
+
+    if (entry.palletCount == null) {
+      const labeled = palletCountFromProductLabel(entry.productName);
+      if (labeled != null) data.palletCount = labeled;
+    }
+
+    const mode = isBoxLoadingMode(entry.boxLoadingMode)
+      ? entry.boxLoadingMode
+      : inferDefaultBoxLoadingMode({
+          boxCount: entry.boxCount,
+          palletCount: data.palletCount ?? entry.palletCount,
+          productName: entry.productName,
+        });
+    const nextWarnings = filterDisplayedScheduleWarnings(
+      parseJson<string[]>(entry.warningsJson, []),
+      {
+        mode,
+        palletCount: data.palletCount ?? entry.palletCount,
+        isPersonLogisticsWarning: logisticsLooksLikePersonName,
+      },
+    );
+    const prevWarnings = parseJson<string[]>(entry.warningsJson, []);
+    if (JSON.stringify(nextWarnings) !== JSON.stringify(prevWarnings)) {
+      data.warningsJson = JSON.stringify(nextWarnings);
+    }
+
+    if (Object.keys(data).length) {
+      await prisma.scheduleEntry.update({ where: { id: entry.id }, data });
+    }
+  }
+
+  await prisma.appSetting.upsert({
+    where: { key: SCHEDULE_ENTRY_OPS_CLEANUP_VERSION_KEY },
+    create: { key: SCHEDULE_ENTRY_OPS_CLEANUP_VERSION_KEY, value: "done" },
     update: { value: "done" },
   });
 }

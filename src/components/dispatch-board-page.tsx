@@ -32,14 +32,16 @@ import { PeriodSharePanel } from "@/components/period-share-panel";
 import { ExportMenu } from "@/components/export-menu";
 import { listSupplyPlanDates, supplyPlanMeta } from "@/lib/supply-plan-display";
 import { readSupplyPlanDisplay } from "@/lib/supply-plan-display-store";
+import { logisticsLooksLikePersonName } from "@/lib/excel-day-register";
 import {
   currentLoadingWarning,
-  filterResolvedBoxLoadingWarnings,
+  filterDisplayedScheduleWarnings,
   needsBoxLoadingReview,
 } from "@/lib/schedule-box-loading";
 import {
   migrateScheduleEntryAddressIfNeeded,
   migrateScheduleEntryExtrasIfNeeded,
+  migrateScheduleEntryOpsCleanupIfNeeded,
   resolveBoxLoadingMode,
   resolveCharterCompany,
   resolveCharterFare,
@@ -94,6 +96,7 @@ export default async function HomePage({
   await applyProductLoadingIfNeeded();
   await migrateScheduleEntryExtrasIfNeeded(prisma);
   await migrateScheduleEntryAddressIfNeeded(prisma);
+  await migrateScheduleEntryOpsCleanupIfNeeded(prisma);
 
   const loadSupply = view === "supply" || view === "delivery";
   const [regions, scheduleDates, vehicles, settings, customProducts, hiddenProducts, supplyPlanSnapshot] = await Promise.all([
@@ -213,9 +216,13 @@ export default async function HomePage({
   const warnings = [
     ...new Set(
       activeEntries.flatMap((entry) =>
-        filterResolvedBoxLoadingWarnings(
+        filterDisplayedScheduleWarnings(
           parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
-          resolveBoxLoadingMode(entry),
+          {
+            mode: resolveBoxLoadingMode(entry),
+            palletCount: entry.palletCount,
+            isPersonLogisticsWarning: logisticsLooksLikePersonName,
+          },
         ),
       ),
     ),
@@ -296,9 +303,13 @@ export default async function HomePage({
         canMoveUp={moveFlags.canMoveUp}
         canMoveDown={moveFlags.canMoveDown}
         warnings={[...new Set([
-          ...filterResolvedBoxLoadingWarnings(
+          ...filterDisplayedScheduleWarnings(
             parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
-            boxLoadingMode,
+            {
+              mode: boxLoadingMode,
+              palletCount: entry.palletCount,
+              isPersonLogisticsWarning: logisticsLooksLikePersonName,
+            },
           ),
           ...(needsBoxLoadingReview(entry.boxCount, entry.palletCount, boxLoadingMode)
             ? ["박스 적재 공간·방식 확인 필요"]
@@ -319,9 +330,13 @@ export default async function HomePage({
       const totalPallets = group.reduce((sum, entry) => sum + (entry.palletCount ?? 0), 0);
       const unknownPallets = group.filter((entry) => entry.palletCount == null).length;
       const warnings = [...new Set(group.flatMap((entry) =>
-        filterResolvedBoxLoadingWarnings(
+        filterDisplayedScheduleWarnings(
           parseJson<string[]>(entry.warningsJson, []).map(currentLoadingWarning),
-          resolveBoxLoadingMode(entry),
+          {
+            mode: resolveBoxLoadingMode(entry),
+            palletCount: entry.palletCount,
+            isPersonLogisticsWarning: logisticsLooksLikePersonName,
+          },
         ),
       ))];
       if (

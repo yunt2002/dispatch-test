@@ -430,6 +430,18 @@ export function hydrateExcelDayLocations(rows: ExcelDayRegisterRow[]): ExcelDayR
   });
 }
 
+/** 품명에 적힌 `(3 PLTS)` · `3 PLT` 표기를 읽는다. 임의 환산이 아니라 표기값. */
+export function palletCountFromProductLabel(productName: string | null | undefined): number | null {
+  const raw = productName?.replace(/\s+/g, " ").trim();
+  if (!raw) return null;
+  const match =
+    raw.match(/\((\d+)\s*PLTS?\)/i) ||
+    raw.match(/(?:^|[^\d])(\d+)\s*PLTS?\b/i);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  return Number.isInteger(amount) && amount > 0 ? amount : null;
+}
+
 export function recommendExcelDayRow(
   row: ExcelDayRegisterRow,
   options: Pick<Parameters<typeof recommendForQuantity>[0], "customProduct" | "vehicles" | "regions" | "kgPerPallet">,
@@ -437,9 +449,13 @@ export function recommendExcelDayRow(
   const adjustment = isExcelDayAdjustmentRow(row);
   const boxCount = !adjustment && row.boxCount != null && row.boxCount >= 0 ? row.boxCount : null;
   // null=PLT열 빈칸 유지, undefined=PLT열 없음(기존처럼 추천값), 음수·조정행은 합산 제외
-  const excelPallet = adjustment || (row.palletCount != null && row.palletCount < 0)
-    ? null
-    : row.palletCount;
+  let excelPallet: number | null | undefined =
+    adjustment || (row.palletCount != null && row.palletCount < 0) ? null : row.palletCount;
+  // 엑셀 PLT가 비어 있거나 열이 없어도 품명 `(3 PLTS)` 표기가 있으면 그 값을 쓴다.
+  if (!adjustment && excelPallet == null) {
+    const labeled = palletCountFromProductLabel(row.productName);
+    if (labeled != null) excelPallet = labeled;
+  }
   const result = recommendForQuantity({
     ...options,
     locationName: resolveExcelDayLocationName(row),
@@ -452,7 +468,7 @@ export function recommendExcelDayRow(
   return {
     quantity: row.quantity,
     boxCount,
-    palletCount: excelPallet === null ? null : result.palletCount,
+    palletCount: excelPallet === null ? null : (excelPallet ?? result.palletCount),
     result,
   };
 }
