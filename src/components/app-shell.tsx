@@ -102,9 +102,12 @@ function NavLinks({
 export function AppShell({
   children,
   accessGateEnabled = false,
+  openAccessWarning = false,
 }: {
   children: React.ReactNode;
   accessGateEnabled?: boolean;
+  /** Production에서 게이트 env가 비어 있을 때 상단 안내 */
+  openAccessWarning?: boolean;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -113,6 +116,7 @@ export function AppShell({
   const date = /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) ? selectedDate : undefined;
   const settingsActive = SETTINGS.some((item) => item.match(pathname));
   const [settingsOpen, setSettingsOpen] = useState(settingsActive);
+  const [hideOpenAccess, setHideOpenAccess] = useState(false);
   const isLogin = pathname === "/login";
   const homeHref = date ? `/?date=${encodeURIComponent(date)}` : "/";
 
@@ -122,6 +126,17 @@ export function AppShell({
 
   return (
     <div className="app-shell">
+      {openAccessWarning && !hideOpenAccess ? (
+        <div className="app-open-access-banner" role="status">
+          <p>
+            이 배포는 공유 비밀번호 게이트가 꺼져 있습니다. Vercel Environment Variables에{" "}
+            <code>APP_ACCESS_PASSWORD</code>와 <code>APP_SESSION_SECRET</code>을 넣고 재배포하세요.
+          </p>
+          <button type="button" className="dispatch-secondary-button" onClick={() => setHideOpenAccess(true)}>
+            닫기
+          </button>
+        </div>
+      ) : null}
       <header className="app-topbar">
         <Link
           className="app-brand"

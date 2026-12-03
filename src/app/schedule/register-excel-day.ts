@@ -287,7 +287,8 @@ async function finalizeExcelDayRegistration(
     });
     const fromLogistics = vehicleFromHint(row.vehicleHint, row.logistics, vehicles, palletCount);
     const selected = fromLogistics ?? result.recommended;
-    const logisticsFallback = Boolean(row.logistics && !fromLogistics);
+    const personLogistics = Boolean(row.logisticsMovedToStaff);
+    const logisticsFallback = Boolean(!personLogistics && row.logistics && !fromLogistics);
     const boxLoadingMode = inferDefaultBoxLoadingMode({
       boxCount,
       palletCount,
@@ -295,11 +296,15 @@ async function finalizeExcelDayRegistration(
       productName: row.productName,
     });
     const warnings = filterResolvedBoxLoadingWarnings([...result.warnings], boxLoadingMode);
-    if (logisticsFallback) {
+    if (personLogistics) {
+      warnings.push(
+        `물류 열 사람 이름「${row.staff ?? ""}」→ 납품직원 반영 · 차량은 추천`,
+      );
+    } else if (logisticsFallback) {
       warnings.push(
         row.vehicleHint
           ? `물류 「${row.logistics}」 차량을 찾지 못해 추천으로 대체`
-          : `물류 「${row.logistics}」를 인식하지 못해 추천으로 대체`,
+          : `물류 「${row.logistics}」를 인식하지 못해 추천으로 대체 · 카드에서 차량을 고르세요`,
       );
     }
     if (!selected) warnings.push("차량을 배정하지 못함 · 홈에서 직접 선택하세요");
@@ -333,7 +338,7 @@ async function finalizeExcelDayRegistration(
           .filter(Boolean)
           .join("\n"),
         warningsJson: JSON.stringify(warnings),
-        logistics: selected?.vehicleName || row.logistics || null,
+        logistics: selected?.vehicleName || (personLogistics ? null : row.logistics) || null,
         staff: resolveStaff(row, previousStaffByDate.get(deliveryDate) ?? new Map()),
         notes: null,
         deliveryAddress: address,
@@ -814,7 +819,8 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
       });
       const fromLogistics = vehicleFromHint(row.vehicleHint, row.logistics, vehicles, palletCount);
       const selected = fromLogistics ?? result.recommended;
-      const logisticsFallback = Boolean(row.logistics && !fromLogistics);
+      const personLogistics = Boolean(row.logisticsMovedToStaff);
+      const logisticsFallback = Boolean(!personLogistics && row.logistics && !fromLogistics);
       const boxLoadingMode = inferDefaultBoxLoadingMode({
         boxCount,
         palletCount,
@@ -822,11 +828,15 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
         productName: row.productName,
       });
       const warnings = filterResolvedBoxLoadingWarnings([...result.warnings], boxLoadingMode);
-      if (logisticsFallback) {
+      if (personLogistics) {
+        warnings.push(
+          `물류 열 사람 이름「${row.staff ?? ""}」→ 납품직원 반영 · 차량은 추천`,
+        );
+      } else if (logisticsFallback) {
         warnings.push(
           row.vehicleHint
             ? `물류 「${row.logistics}」 차량을 찾지 못해 추천으로 대체`
-            : `물류 「${row.logistics}」를 인식하지 못해 추천으로 대체`,
+            : `물류 「${row.logistics}」를 인식하지 못해 추천으로 대체 · 카드에서 차량을 고르세요`,
         );
       }
       if (!selected) warnings.push("차량을 배정하지 못함 · 홈에서 직접 선택하세요");
@@ -860,7 +870,7 @@ export async function applyEditedSupplyPlanDay(formData: FormData): Promise<Appl
             .filter(Boolean)
             .join("\n"),
           warningsJson: JSON.stringify(warnings),
-          logistics: selected?.vehicleName || row.logistics || null,
+          logistics: selected?.vehicleName || (personLogistics ? null : row.logistics) || null,
           staff: resolveStaff(row, previousStaff),
           notes: null,
           deliveryAddress: address,

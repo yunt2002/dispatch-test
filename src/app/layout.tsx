@@ -16,10 +16,14 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const gateOn = isAccessGateEnabled();
+  const openAccessWarning = process.env.VERCEL_ENV === "production" && !gateOn;
   return (
     <html lang="ko" className="h-full">
       <body className="min-h-full">
-        <AppShell accessGateEnabled={isAccessGateEnabled()}>{children}</AppShell>
+        <AppShell accessGateEnabled={gateOn} openAccessWarning={openAccessWarning}>
+          {children}
+        </AppShell>
       </body>
     </html>
   );

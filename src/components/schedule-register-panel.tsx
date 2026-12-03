@@ -418,10 +418,39 @@ export function ScheduleRegisterPanel({
             </p>
             <p>
               주소 추출 {excelPreview.summary.addressCount}건
-              {excelPreview.summary.unrecognizedLogistics
-                ? ` · 물류 미인식 ${excelPreview.summary.unrecognizedLogistics}건(등록 시 추천 대체)`
+              {excelPreview.summary.missingAddressCount
+                ? ` · 주소 없음 ${excelPreview.summary.missingAddressCount}건(마스터·엑셀 모두 비움 · 카드에서 입력)`
                 : ""}
             </p>
+            {excelPreview.summary.personLogisticsCount ? (
+              <p className="dispatch-route-note-warn">
+                물류 열 사람 이름 {excelPreview.summary.personLogisticsCount}건 → 납품직원으로 옮김
+                {excelPreview.summary.personLogisticsSamples.length
+                  ? ` (${excelPreview.summary.personLogisticsSamples.slice(0, 5).join(", ")}${
+                      excelPreview.summary.personLogisticsSamples.length > 5 ? "…" : ""
+                    })`
+                  : ""}
+                · 차량은 추천
+              </p>
+            ) : null}
+            {excelPreview.summary.unrecognizedLogistics ? (
+              <p className="dispatch-route-note-warn">
+                물류 미인식 {excelPreview.summary.unrecognizedLogistics}건(등록 시 추천 대체 · 카드에서 차량 확인)
+                {excelPreview.summary.unrecognizedLogisticsSamples.length
+                  ? ` · ${excelPreview.summary.unrecognizedLogisticsSamples.slice(0, 5).join(", ")}${
+                      excelPreview.summary.unrecognizedLogisticsSamples.length > 5 ? "…" : ""
+                    }`
+                  : ""}
+              </p>
+            ) : null}
+            {excelPreview.newProducts.length ? (
+              <p>
+                PLT·중량 보강이 필요할 수 있는 신규 품명 →{" "}
+                <a className="dispatch-text-link" href="/products">
+                  설정 · 상품
+                </a>
+              </p>
+            ) : null}
           </div>
         ) : null}
         <div className={isPage ? "mt-4 flex flex-wrap gap-2" : "dispatch-modal-actions"}>

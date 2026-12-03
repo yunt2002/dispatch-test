@@ -221,11 +221,21 @@ export default async function HomePage({
     ),
   ].slice(0, 4);
   // 박스 적재 방식(합적·낱개·별도 PLT)이 이미 잡힌 건은「PLT 미계산」안내에서 뺀다.
-  const pltUnknownCount = activeEntries.filter((entry) => {
+  const pltUnknownEntries = activeEntries.filter((entry) => {
     if (entry.palletCount != null) return false;
     const mode = resolveBoxLoadingMode(entry);
     return mode !== "shared" && mode !== "loose" && mode !== "pallet";
-  }).length;
+  });
+  const pltUnknownCount = pltUnknownEntries.length;
+  const pltUnknownProducts = [
+    ...new Set(
+      pltUnknownEntries
+        .map((entry) => entry.productName?.trim())
+        .filter((name): name is string => Boolean(name)),
+    ),
+  ]
+    .sort((a, b) => a.localeCompare(b, "ko"))
+    .slice(0, 6);
   const vehicleOptions = [...vehicles.map((vehicle) => ({
     id: vehicle.id,
     vehicleName: vehicle.vehicleName,
@@ -606,8 +616,13 @@ export default async function HomePage({
                 ) : null}
                 {pltUnknownCount > 0 ? (
                   <p>
-                    PLT 미계산 {formatNumber(pltUnknownCount)}건 — 설정→상품(박스/PLT·중량) 보강 또는
-                    카드「박스 적재」에서 지정
+                    PLT 미계산 {formatNumber(pltUnknownCount)}건
+                    {pltUnknownProducts.length
+                      ? ` · ${pltUnknownProducts.join(", ")}${pltUnknownCount > pltUnknownProducts.length ? "…" : ""}`
+                      : ""}{" "}
+                    —{" "}
+                    <a href="/products">설정→상품</a>
+                    (박스/PLT·중량) 보강 또는 카드「박스 적재」에서 지정
                   </p>
                 ) : null}
                 {warnings.length ? (

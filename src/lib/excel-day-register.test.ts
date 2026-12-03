@@ -6,9 +6,11 @@ import {
   EXCEL_DAY_REPLACE_WHERE,
   dedupeExcelDayRegisterRows,
   isExcelDayReplaceableEntry,
+  logisticsLooksLikePersonName,
   logisticsVehicleHint,
   missingLocationNames,
   missingProductNames,
+  normalizeExcelDayLogisticsRow,
   parseExcelDayRegisterRows,
   recommendExcelDayRow,
   resolveExcelDayLocationName,
@@ -28,10 +30,31 @@ test("물류 열을 자사 차량·용차·택배로 매핑한다", () => {
   assert.equal(logisticsVehicleHint("2호차"), "2호차");
   assert.equal(logisticsVehicleHint("스타리아"), "스타리아");
   assert.equal(logisticsVehicleHint("용차"), "용차");
+  assert.equal(logisticsVehicleHint("외부 차량"), "용차");
   assert.equal(logisticsVehicleHint("경동택배"), "택배");
   assert.equal(logisticsVehicleHint("택배"), "택배");
   assert.equal(logisticsVehicleHint(""), null);
   assert.equal(logisticsVehicleHint("미정"), null);
+  assert.equal(logisticsLooksLikePersonName("본부장님"), true);
+  assert.equal(logisticsLooksLikePersonName("1호 차량"), false);
+  const moved = normalizeExcelDayLogisticsRow({
+    rowNumber: 1,
+    deliveryDate: "2026-12-03",
+    customerName: "BMC",
+    locationName: "광주",
+    productName: "A",
+    productCode: "",
+    quantity: 1,
+    boxCount: 1,
+    logistics: "본부장님",
+    staff: null,
+    address: null,
+    vehicleHint: null,
+  });
+  assert.equal(moved.logisticsMovedToStaff, true);
+  assert.equal(moved.staff, "본부장님");
+  assert.equal(moved.logistics, "");
+  assert.equal(moved.vehicleHint, null);
 });
 
 test("선택한 납품일 행만 추출한다", () => {
@@ -191,13 +214,16 @@ test("요약·신규 품명·지역·주소 건수를 집계한다", () => {
   sheet.addRow(["일자", "업체명", "업체위치", "품명", "박스수량", "물류"]);
   sheet.addRow(["11/25", "A", "안양", "기존품", 1, "1호 차량"]);
   sheet.addRow(["11/25", "B", "신규지역", "신규품", 2, "알수없음"]);
+  sheet.addRow(["11/25", "C", "김해", "품C", 1, "본부장님"]);
   const rows = parseExcelDayRegisterRows(workbook, "2026-11-25");
   const summary = summarizeExcelDayRegisterRows(rows);
-  assert.equal(summary.count, 2);
+  assert.equal(summary.count, 3);
   assert.equal(summary.byLogistics["1호 차량"], 1);
   assert.equal(summary.unrecognizedLogistics, 1);
-  assert.deepEqual(missingProductNames(rows, ["기존품"]), ["신규품"]);
-  assert.deepEqual(missingLocationNames(rows, ["안양"]), ["신규지역"]);
+  assert.equal(summary.personLogisticsCount, 1);
+  assert.ok(summary.missingAddressCount >= 1);
+  assert.deepEqual(missingProductNames(rows, ["기존품"]), ["신규품", "품C"]);
+  assert.deepEqual(missingLocationNames(rows, ["안양", "김해"]), ["신규지역"]);
 });
 
 test("엑셀 재등록은 엑셀 신청만 교체하고 확정·완료·취소·수동은 보존한다", () => {

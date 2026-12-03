@@ -4,8 +4,12 @@ import {
   findComparisonSheet,
   type ComparisonShipment,
 } from "@/lib/comparison-workbook";
-import { resolveLocationFromCustomer } from "@/lib/delivery-customers";
+import {
+  resolveCustomerAddress,
+  resolveLocationFromCustomer,
+} from "@/lib/delivery-customers";
 import { recommendForQuantity } from "@/lib/dispatch-group";
+import { confirmedSimulationAddress } from "@/lib/simulation-address";
 import { simulationVehicleName } from "@/lib/simulation-vehicles";
 
 export type LogisticsVehicleHint = "1호차" | "2호차" | "스타리아" | "용차" | "택배" | null;
@@ -26,6 +30,8 @@ export type ExcelDayRegisterRow = {
   staff?: string | null;
   address: string | null;
   vehicleHint: LogisticsVehicleHint;
+  /** 물류 열에 사람 이름이 들어와 납품직원으로 옮긴 경우 */
+  logisticsMovedToStaff?: boolean;
 };
 
 export type ExcelDayRegisterSummary = {
@@ -34,7 +40,13 @@ export type ExcelDayRegisterSummary = {
   productNames: string[];
   locationNames: string[];
   addressCount: number;
+  /** 엑셀·마스터·확인 주소로도 채우지 못한 건수 */
+  missingAddressCount: number;
   unrecognizedLogistics: number;
+  unrecognizedLogisticsSamples: string[];
+  /** 물류 열 → 납품직원으로 옮긴 사람 이름 건수 */
+  personLogisticsCount: number;
+  personLogisticsSamples: string[];
   staffCount: number;
   staffNames: string[];
 };
@@ -45,14 +57,57 @@ export function logisticsVehicleHint(logistics: string): LogisticsVehicleHint {
   if (!raw) return null;
   const own = simulationVehicleName(raw);
   if (own) return own;
-  if (/용차/.test(raw)) return "용차";
-  if (/택배|경동/.test(raw)) return "택배";
-  // 「1호 차량」「2호차량」 외 표기
+  if (/용차|용\s*차|외부\s*차|차\s*대/.test(raw)) return "용차";
+  if (/택배|경동|로젠|한진|cj\s*대한통운|쿠팡/i.test(raw)) return "택배";
+  // 「1호 차량」「2호차량」「1호(지방)」 외 표기
   if (/1\s*호/.test(raw)) return "1호차";
   if (/2\s*호/.test(raw)) return "2호차";
-  if (/스타리|staria/i.test(raw)) return "스타리아";
+  if (/스타리|staria|스타리아/i.test(raw)) return "스타리아";
   if (/3\s*호/.test(raw)) return null; // 보드에 3호가 있어도 물류 표기가 드묾 → 서버에서 이름 매칭
   return null;
+}
+
+/**
+ * 물류 칸에 직함·호칭만 있는 경우(예: 본부장님).
+ * 차량 힌트가 잡히면 사람 이름으로 보지 않는다.
+ */
+export function logisticsLooksLikePersonName(logistics: string): boolean {
+  const raw = logistics.replace(/\s+/g, " ").trim();
+  if (!raw || logisticsVehicleHint(raw)) return false;
+  if (/미정|미지정|확인중|추후|배정|없음/.test(raw)) return false;
+  return (
+    /(님|장님)$/.test(raw) ||
+    /(본부장|팀장|과장|대리|주임|사원|부장|이사|실장|사장|대표|매니저)/.test(raw)
+  );
+}
+
+/** 사람 이름이 물류에 있으면 납품직원으로 옮기고 차량 힌트는 비운다. */
+export function normalizeExcelDayLogisticsRow(row: ExcelDayRegisterRow): ExcelDayRegisterRow {
+  const logistics = row.logistics.replace(/\s+/g, " ").trim();
+  const hint = logisticsVehicleHint(logistics);
+  if (!logistics) {
+    return { ...row, logistics: "", vehicleHint: null, logisticsMovedToStaff: false };
+  }
+  if (hint) {
+    return { ...row, logistics, vehicleHint: hint, logisticsMovedToStaff: false };
+  }
+  if (logisticsLooksLikePersonName(logistics)) {
+    return {
+      ...row,
+      logistics: "",
+      vehicleHint: null,
+      staff: row.staff?.trim() || logistics,
+      logisticsMovedToStaff: true,
+    };
+  }
+  return { ...row, logistics, vehicleHint: null, logisticsMovedToStaff: false };
+}
+
+export function excelDayRowHasResolvableAddress(row: ExcelDayRegisterRow): boolean {
+  if (row.address?.trim()) return true;
+  if (resolveCustomerAddress(row.customerName)) return true;
+  const location = resolveExcelDayLocationName(row);
+  return Boolean(confirmedSimulationAddress(row.customerName, location));
 }
 
 function fromComparison(row: ComparisonShipment): ExcelDayRegisterRow {
@@ -174,7 +229,8 @@ export function parseExcelDayRegisterRows(
       hydrateExcelDayLocations(
         extractComparisonShipments(sheet, dateOrRange)
           .filter((row) => row.customer.trim() || row.product.trim())
-          .map(fromComparison),
+          .map(fromComparison)
+          .map(normalizeExcelDayLogisticsRow),
       ),
     );
   }
@@ -196,7 +252,7 @@ export function parseExcelDayRegisterRows(
     for (const row of extractComparisonShipments(sheet, null)) {
       if (!dateInRange(row.date, range)) continue;
       if (!row.customer.trim() && !row.product.trim()) continue;
-      rows.push(fromComparison(row));
+      rows.push(normalizeExcelDayLogisticsRow(fromComparison(row)));
     }
   }
   return dedupeExcelDayRegisterRows(
@@ -250,6 +306,7 @@ function pickPreferredExcelDayRow(a: ExcelDayRegisterRow, b: ExcelDayRegisterRow
     staff: primary.staff || secondary.staff,
     address: primary.address || secondary.address,
     vehicleHint: primary.vehicleHint ?? secondary.vehicleHint,
+    logisticsMovedToStaff: Boolean(primary.logisticsMovedToStaff || secondary.logisticsMovedToStaff),
   };
 }
 
@@ -288,16 +345,29 @@ export function summarizeExcelDayRegisterRows(
   const products = new Set<string>();
   const locations = new Set<string>();
   const staffNames = new Set<string>();
+  const unrecognizedSamples = new Set<string>();
+  const personSamples = new Set<string>();
   let addressCount = 0;
+  let missingAddressCount = 0;
   let unrecognizedLogistics = 0;
+  let personLogisticsCount = 0;
   let staffCount = 0;
   for (const row of rows) {
-    const key = row.logistics || "(물류 미입력)";
+    const key = row.logisticsMovedToStaff
+      ? `(직원으로 이동) ${row.staff || "이름"}`
+      : row.logistics || "(물류 미입력)";
     byLogistics[key] = (byLogistics[key] ?? 0) + 1;
     if (row.productName) products.add(row.productName);
     if (row.locationName) locations.add(row.locationName);
     if (row.address) addressCount += 1;
-    if (!row.vehicleHint && row.logistics) unrecognizedLogistics += 1;
+    if (!excelDayRowHasResolvableAddress(row)) missingAddressCount += 1;
+    if (row.logisticsMovedToStaff) {
+      personLogisticsCount += 1;
+      if (row.staff) personSamples.add(row.staff);
+    } else if (!row.vehicleHint && row.logistics) {
+      unrecognizedLogistics += 1;
+      unrecognizedSamples.add(row.logistics);
+    }
     const staff = row.staff?.trim();
     if (staff) {
       staffCount += 1;
@@ -310,7 +380,15 @@ export function summarizeExcelDayRegisterRows(
     productNames: [...products].sort((a, b) => a.localeCompare(b, "ko")),
     locationNames: [...locations].sort((a, b) => a.localeCompare(b, "ko")),
     addressCount,
+    missingAddressCount,
     unrecognizedLogistics,
+    unrecognizedLogisticsSamples: [...unrecognizedSamples]
+      .sort((a, b) => a.localeCompare(b, "ko"))
+      .slice(0, 8),
+    personLogisticsCount,
+    personLogisticsSamples: [...personSamples]
+      .sort((a, b) => a.localeCompare(b, "ko"))
+      .slice(0, 8),
     staffCount,
     staffNames: [...staffNames].sort((a, b) => a.localeCompare(b, "ko")),
   };

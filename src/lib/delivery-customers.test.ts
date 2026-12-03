@@ -8,6 +8,8 @@ describe("delivery customers / 납품 root", () => {
     assert.match(resolveCustomerAddress("BMC") ?? "", /손재로/);
     assert.match(resolveCustomerAddress("만도브로제") ?? "", /첨단대로/);
     assert.match(resolveCustomerAddress("현담산업") ?? "", /아산/);
+    assert.match(resolveCustomerAddress("코아비스") ?? "", /연서면/);
+    assert.equal(resolveCustomerAddress("한온시스템"), null);
   });
 
   it("forces 2호 for root metro customers even in 충청", () => {

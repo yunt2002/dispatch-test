@@ -183,7 +183,8 @@ export const DELIVERY_CUSTOMERS: DeliveryCustomer[] = [
     id: "coreavis",
     name: "코아비스",
     aliases: ["코아비스", "coreavis"],
-    address: "",
+    // 시뮬 확인 주소(세종 연서)와 동일. 엑셀 주소가 없을 때 카드에 채운다.
+    address: "세종특별자치시 연서면 공단로 117",
     locationHint: "세종",
     vehicleHint: "FLEX",
   },
