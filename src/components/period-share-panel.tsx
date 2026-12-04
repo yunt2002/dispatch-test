@@ -368,6 +368,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         body: JSON.stringify({
           start,
           end,
+          fromAddress: fromAddress.trim() || undefined,
           recipients,
           cc,
           subject: subject.trim() || undefined,

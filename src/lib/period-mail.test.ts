@@ -15,6 +15,7 @@ import {
   defaultPeriodMailCcEmails,
   defaultPeriodMailToEmails,
   extractEmailAddress,
+  parseRecipientList,
   periodMailInlineImageStyle,
   periodMailRecipientLinesForUi,
   shouldUseFactoryPeriodMailTo,
@@ -101,11 +102,24 @@ describe("period mail default roster", () => {
 
   it("restores full To list when only Cc roster was saved into To", () => {
     assert.equal(shouldUseFactoryPeriodMailTo(defaultPeriodMailCcEmails()), true);
-    assert.equal(shouldUseFactoryPeriodMailTo(["neomagnetic1@gmail.com"]), true);
+    assert.equal(shouldUseFactoryPeriodMailTo([]), true);
+    // 테스트·축소 목록은 공장 기본으로 강제 덮어쓰지 않는다.
+    assert.equal(shouldUseFactoryPeriodMailTo(["neomagnetic1@gmail.com"]), false);
     assert.equal(shouldUseFactoryPeriodMailTo(defaultPeriodMailToEmails()), false);
     const ui = periodMailRecipientLinesForUi(defaultPeriodMailCcEmails(), "to");
     assert.match(ui, /sales@neomagnetic\.com/);
     assert.match(ui, /영업관리팀/);
+  });
+
+  it("parses multiline named addresses without splitting on commas inside names", () => {
+    const lines = parseRecipientList(
+      "'영업관리팀' <sales@neomagnetic.com>\n\"Kim, Jun\" <kimjjh71@neomagnetic.com>",
+    );
+    assert.deepEqual(lines, [
+      "'영업관리팀' <sales@neomagnetic.com>",
+      '"Kim, Jun" <kimjjh71@neomagnetic.com>',
+    ]);
+    assert.deepEqual(parseRecipientList("a@x.com, b@y.com"), ["a@x.com", "b@y.com"]);
   });
 });
 

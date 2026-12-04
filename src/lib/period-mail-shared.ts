@@ -37,6 +37,16 @@ export function extractEmailAddress(raw: string): string | null {
   return null;
 }
 
+/** textarea 명단 → 줄(또는 한 줄 CSV) 단위 토큰 */
+export function parseRecipientList(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  // textarea(줄바꿈)면 줄 단위만 쪼갠다. 한 줄 CSV만 쉼표/세미콜론 허용.
+  // (`"Kim, Jun" <a@b.com>` 처럼 이름 안 쉼표를 깨지 않기 위함)
+  const parts = /\r?\n/.test(trimmed) ? trimmed.split(/\r?\n/) : trimmed.split(/[,;]+/);
+  return [...new Set(parts.map((item) => item.trim()).filter(Boolean))];
+}
+
 /**
  * 현장 Outlook 기본 수신·참조 명단 (처음 열 때·설정 비어 있을 때).
  * 표시는 이름 포함, 발송·저장은 extractEmailAddress 로 메일만 씀.
@@ -94,14 +104,12 @@ function sameEmailSet(a: string[], b: string[]): boolean {
 }
 
 /**
- * 아직 현장 기본 To가 아니거나, 참조 명단만 잘못 저장된 경우 → 공장 기본 To 사용.
- * (테스트 메일만 저장·참조 4명이 To에 들어간 상태 보정)
+ * 비어 있거나, 참조 명단이 To에 잘못 들어간 경우만 공장 기본 To로 복구.
+ * (임의 축소·테스트 수신 목록은 덮어쓰지 않는다.)
  */
 export function shouldUseFactoryPeriodMailTo(emails: string[]): boolean {
   if (!emails.length) return true;
-  if (sameEmailSet(emails, defaultPeriodMailCcEmails())) return true;
-  if (!emails.some((email) => email.toLowerCase() === "sales@neomagnetic.com")) return true;
-  return false;
+  return sameEmailSet(emails, defaultPeriodMailCcEmails());
 }
 
 export function shouldUseFactoryPeriodMailCc(emails: string[]): boolean {

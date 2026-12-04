@@ -103,6 +103,8 @@ export async function POST(request: NextRequest) {
     end?: string;
     recipients?: string;
     cc?: string;
+    /** 저장 시에만 쓰는 Outlook용 송신 (서버 Resend From과 별개) */
+    fromAddress?: string;
     subject?: string;
     note?: string;
     saveRecipients?: boolean;
@@ -158,10 +160,15 @@ export async function POST(request: NextRequest) {
   const ccEmails = ccParsed.emails.filter((email) => !emails.includes(email));
 
   if (body.saveRecipients) {
+    const fromRaw = (body.fromAddress ?? saved.outlookFrom ?? "").trim();
+    const fromParsed = fromRaw ? normalizeRecipients([fromRaw]) : { emails: [] as string[], invalid: [] as string[] };
+    if (fromParsed.invalid.length) {
+      return Response.json({ error: `보내는 사람 메일 형식이 아닙니다: ${fromParsed.invalid[0]}` }, { status: 400 });
+    }
     await writePeriodMailSettings({
       recipients: emails,
       cc: ccEmails,
-      outlookFrom: saved.outlookFrom,
+      outlookFrom: fromParsed.emails[0] ?? saved.outlookFrom,
       defaultSubjectPrefix: saved.defaultSubjectPrefix,
     });
   }

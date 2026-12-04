@@ -81,17 +81,17 @@ export function buildOutlookPeriodMailJson(input: {
   const imageNames = (input.imageFileNames ?? []).filter((name) => name.trim().length > 0);
   const note = input.note?.trim() || undefined;
   const from = input.from?.trim() || undefined;
+  const toLines = outlookAddressLinesForEmails(input.to, "to");
+  const ccLines = input.cc?.length ? outlookAddressLinesForEmails(input.cc, "cc") : [];
   const bodyOptions = {
     note,
     roster: {
       from,
-      to: input.to,
-      cc: input.cc,
+      to: toLines,
+      cc: ccLines,
     },
   };
   const parts = buildPeriodMailBodyParts(start, end, bodyOptions);
-  const toLines = outlookAddressLinesForEmails(input.to, "to");
-  const ccLines = input.cc?.length ? outlookAddressLinesForEmails(input.cc, "cc") : [];
   return {
     version: 1,
     provider: "outlook-desktop",
