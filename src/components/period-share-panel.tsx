@@ -417,7 +417,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
               <strong>Outlook용 패키지 받기</strong> → ZIP 압축 해제 →{" "}
               <strong>메일초안열기.bat</strong> 실행. 본문에{" "}
               <strong>보내는/받는/참조 명단</strong> +{" "}
-              <strong>기간 전체 일정표 사진 1장</strong>(메일용 폭으로 축소) + 엑셀 첨부가 들어갑니다.
+              <strong>기간 전체 일정표 사진 1장</strong>(가로형 일정표 비율 유지) + 엑셀 첨부가 들어갑니다.
               보낼 때마다 ZIP을 새로 받으세요. 기본 기간은 이번 주(월~일)입니다.
             </p>
           </div>

@@ -229,7 +229,7 @@ try {
     $cid = if ($i -eq 0) { "schedule-table" } else { "schedule-table-$($i + 1)" }
     $attach = $draft.Attachments.Add($imagePaths[$i])
     $attach.PropertyAccessor.SetProperty($cidProp, $cid)
-    $html += "<p style=`"margin:12px 0 0;`"><img src=`"cid:$cid`" alt=`"납품 일정표`" style=`"max-width:680px;width:100%;height:auto;border:0;display:block;`" /></p>"
+    $html += "<p style=`"margin:12px 0 0;`"><img src=`"cid:$cid`" alt=`"납품 일정표`" style=`"max-width:1100px;width:100%;height:auto;border:0;display:block;`" /></p>"
   }
   if ($after) {
     $html += ConvertTo-HtmlParagraphs ("`n" + $after)

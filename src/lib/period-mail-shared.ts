@@ -15,11 +15,14 @@ export function collectPeriodMailImagePayloads(body: {
   return [];
 }
 
-/** 메일 본문 인라인 사진 표시 폭 (Outlook·웹메일 공통). */
-export const PERIOD_MAIL_IMAGE_DISPLAY_MAX_PX = 680;
+/**
+ * 메일 본문 인라인 사진 표시 폭 (Outlook·웹메일 공통).
+ * 표를 720처럼 좁히면 열이 깨져 세로로 길쭉해지므로, 가로형(~980+) 비율을 유지한다.
+ */
+export const PERIOD_MAIL_IMAGE_DISPLAY_MAX_PX = 1100;
 
-/** 캡처 후 다운스케일 목표 폭 — 레티나 과대 PNG 방지. */
-export const PERIOD_MAIL_CAPTURE_MAX_WIDTH_PX = 720;
+/** 캡처 후 다운스케일 상한 — 레티나 과대 PNG만 막고, 표 가로 비율은 유지. */
+export const PERIOD_MAIL_CAPTURE_MAX_WIDTH_PX = 1400;
 
 export function periodMailInlineImageStyle(maxWidthPx = PERIOD_MAIL_IMAGE_DISPLAY_MAX_PX): string {
   return `max-width:${maxWidthPx}px;width:100%;height:auto;border:0;display:block;`;
