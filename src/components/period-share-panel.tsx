@@ -415,9 +415,8 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             <h2>기간 공유 · 메일</h2>
             <p className="period-share-lead">
               <strong>Outlook용 패키지 받기</strong> → ZIP 압축 해제 →{" "}
-              <strong>메일초안열기.bat</strong> 실행. 본문에{" "}
-              <strong>보내는/받는/참조 명단</strong> +{" "}
-              <strong>기간 전체 일정표 사진 1장</strong>(가로형 일정표 비율 유지) + 엑셀 첨부가 들어갑니다.
+              <strong>메일초안열기.bat</strong> 실행. 받는/참조는 Outlook 헤더에만 넣고, 본문에는{" "}
+              <strong>기간 전체 일정표 사진 1장</strong>(가로형 비율) + 엑셀 첨부가 들어갑니다.
               보낼 때마다 ZIP을 새로 받으세요. 기본 기간은 이번 주(월~일)입니다.
             </p>
           </div>
@@ -499,7 +498,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         </label>
         {transport ? (
           <p className={transport.ready ? "period-share-transport is-ready" : "period-share-transport"}>
-            Outlook 패키지는 위 「보내는 사람」이 본문 명단·가능하면 Outlook 계정에 쓰입니다.{" "}
+            Outlook 패키지는 위 받는/참조를 Outlook 헤더에 넣고, 「보내는 사람」은 가능하면 계정에 맞춥니다.{" "}
             {transport.ready
               ? `「서버로 메일 보내기」만 서버 From(${transport.fromAddress ?? "MAIL_FROM"})을 씁니다.`
               : transport.message}

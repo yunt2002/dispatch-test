@@ -27,9 +27,8 @@ describe("outlook period mail package", () => {
     assert.equal(mail.to[1], "ops@company.com");
     assert.deepEqual(mail.cc, ['"이연숙 부장님" <lee@neomagnetic.com>']);
     assert.match(mail.subject, /납품예상 일정표 12\/01\(화\)~12\/07\(월\)/);
-    assert.match(mail.bodyBeforeImage, /■ 보내는 사람\nsender@neomagnetic\.com/);
-    assert.match(mail.bodyBeforeImage, /■ 받는 사람\n"영업관리팀" <sales@neomagnetic\.com>\nops@company\.com/);
-    assert.match(mail.bodyBeforeImage, /■ 참조\n"이연숙 부장님" <lee@neomagnetic\.com>/);
+    assert.doesNotMatch(mail.bodyBeforeImage, /■ 보내는 사람|■ 받는 사람|■ 참조/);
+    assert.match(mail.bodyBeforeImage, /^수신자 제위,/);
     assert.match(mail.bodyBeforeImage, /확인 부탁/);
     assert.match(mail.bodyAfterImage, /감사합니다/);
     assert.match(mail.bodyAfterImage, /영업관리팀/);

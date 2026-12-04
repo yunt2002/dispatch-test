@@ -32,44 +32,9 @@ export function periodMailRangeLabel(start: string, end: string): string {
   return `${formatMailSheetDate(start)}~${formatMailSheetDate(end)}`;
 }
 
-export type PeriodMailRoster = {
-  from?: string | null;
-  to?: string[];
-  cc?: string[];
-};
-
 export type PeriodMailBodyOptions = {
   note?: string;
-  roster?: PeriodMailRoster;
 };
-
-function cleanAddressList(values: string[] | undefined): string[] {
-  if (!values?.length) return [];
-  return [...new Set(values.map((item) => item.trim()).filter(Boolean))];
-}
-
-/** 본문 상단 명단 — 전달(FW) 시 헤더가 한 줄로 뭉개져도 본문에서 읽히게. */
-export function formatPeriodMailRoster(roster?: PeriodMailRoster | null): string {
-  if (!roster) return "";
-  const from = roster.from?.trim() || "";
-  const to = cleanAddressList(roster.to);
-  const cc = cleanAddressList(roster.cc);
-  if (!from && !to.length && !cc.length) return "";
-
-  const lines: string[] = [];
-  lines.push("■ 보내는 사람");
-  lines.push(from || "(미확인)");
-  lines.push("");
-  lines.push("■ 받는 사람");
-  if (to.length) lines.push(...to);
-  else lines.push("(없음)");
-  if (cc.length) {
-    lines.push("");
-    lines.push("■ 참조");
-    lines.push(...cc);
-  }
-  return lines.join("\n");
-}
 
 export type PeriodMailBodyParts = {
   /** 인사·안내 (+선택 메모). 일정표 사진 앞 */
@@ -78,7 +43,7 @@ export type PeriodMailBodyParts = {
   afterImage: string;
 };
 
-/** 일정표 사진 앞/뒤 본문을 나눈다. */
+/** 일정표 사진 앞/뒤 본문을 나눈다. (To/Cc는 Outlook·메일 헤더만 쓰고 본문에는 넣지 않는다.) */
 export function buildPeriodMailBodyParts(
   start: string,
   end: string,
@@ -89,17 +54,12 @@ export function buildPeriodMailBodyParts(
       ? { note: noteOrOptions }
       : noteOrOptions;
   const range = periodMailRangeLabel(start, end);
-  const rosterBlock = formatPeriodMailRoster(options.roster);
-  const beforeLines: string[] = [];
-  if (rosterBlock) {
-    beforeLines.push(rosterBlock, "");
-  }
-  beforeLines.push(
+  const beforeLines: string[] = [
     "수신자 제위,",
     "",
     `유첨과 같이 ${range} 납품 일정표 송부 드리오니, 업무에 참고 부탁드립니다.`,
     "변경사항 주기적으로 업데이트하여 공유 드리겠습니다",
-  );
+  ];
   const trimmedNote = options.note?.trim();
   if (trimmedNote) {
     beforeLines.push("", trimmedNote);

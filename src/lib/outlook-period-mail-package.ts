@@ -83,14 +83,7 @@ export function buildOutlookPeriodMailJson(input: {
   const from = input.from?.trim() || undefined;
   const toLines = outlookAddressLinesForEmails(input.to, "to");
   const ccLines = input.cc?.length ? outlookAddressLinesForEmails(input.cc, "cc") : [];
-  const bodyOptions = {
-    note,
-    roster: {
-      from,
-      to: toLines,
-      cc: ccLines,
-    },
-  };
+  const bodyOptions = { note };
   const parts = buildPeriodMailBodyParts(start, end, bodyOptions);
   return {
     version: 1,

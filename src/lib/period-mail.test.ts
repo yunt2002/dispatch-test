@@ -5,7 +5,6 @@ import {
   buildPeriodMailBodyParts,
   buildPeriodMailHtml,
   formatMailSheetDate,
-  formatPeriodMailRoster,
   PERIOD_MAIL_IMAGE_CID,
   PERIOD_MAIL_SIGNATURE,
   periodMailRangeLabel,
@@ -41,23 +40,12 @@ describe("period mail body", () => {
     assert.ok(text.includes(PERIOD_MAIL_SIGNATURE));
   });
 
-  it("formats from/to/cc as a vertical roster", () => {
-    const roster = formatPeriodMailRoster({
-      from: "ops@neomagnetic.com",
-      to: ["a@company.com", "b@company.com"],
-      cc: ["cc@company.com"],
-    });
-    assert.match(roster, /^■ 보내는 사람\nops@neomagnetic\.com/);
-    assert.match(roster, /■ 받는 사람\na@company\.com\nb@company\.com/);
-    assert.match(roster, /■ 참조\ncc@company\.com/);
-  });
-
-  it("places roster and optional note before the image section", () => {
+  it("starts with greeting and keeps optional note before the image section", () => {
     const parts = buildPeriodMailBodyParts("2026-12-02", "2026-12-02", {
       note: " 확인 부탁  ",
-      roster: { from: "ops@neo.com", to: ["a@x.com"] },
     });
-    assert.match(parts.beforeImage, /^■ 보내는 사람\nops@neo\.com/);
+    assert.match(parts.beforeImage, /^수신자 제위,/);
+    assert.doesNotMatch(parts.beforeImage, /■ 보내는 사람|■ 받는 사람|■ 참조/);
     assert.match(parts.beforeImage, /유첨과 같이 12\/02\(수\) 납품 일정표/);
     assert.match(parts.beforeImage, /확인 부탁$/);
     assert.match(parts.afterImage, /^감사합니다\./);
@@ -67,9 +55,8 @@ describe("period mail body", () => {
   it("builds HTML with capped image width between intro and signature", () => {
     const html = buildPeriodMailHtml("2026-12-02", "2026-12-09", {
       note: `<확인> & "메모"`,
-      roster: { from: "ops@neo.com", to: ["a@x.com"] },
     });
-    assert.match(html, /■ 보내는 사람/);
+    assert.doesNotMatch(html, /■ 보내는 사람|■ 받는 사람|■ 참조/);
     assert.match(html, /수신자 제위,/);
     assert.match(html, /&lt;확인&gt; &amp; &quot;메모&quot;/);
     assert.match(html, new RegExp(`src="cid:${PERIOD_MAIL_IMAGE_CID}"`));
@@ -78,11 +65,10 @@ describe("period mail body", () => {
     assert.match(html, /영업관리팀/);
     assert.doesNotMatch(html, /유가영|gyyoo@/i);
     assert.doesNotMatch(html, /<확인>/);
-    const rosterAt = html.indexOf("■ 보내는 사람");
     const introAt = html.indexOf("수신자 제위");
     const imageAt = html.indexOf(`src="cid:${PERIOD_MAIL_IMAGE_CID}"`);
     const thanksAt = html.indexOf("감사합니다");
-    assert.ok(rosterAt >= 0 && introAt > rosterAt && imageAt > introAt && thanksAt > imageAt);
+    assert.ok(introAt >= 0 && imageAt > introAt && thanksAt > imageAt);
   });
 });
 

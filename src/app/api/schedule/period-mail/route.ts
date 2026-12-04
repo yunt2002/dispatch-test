@@ -184,11 +184,7 @@ export async function POST(request: NextRequest) {
   const subjectBase = (body.subject?.trim() || saved.defaultSubjectPrefix).slice(0, 160);
   const subject = (subjectBase.includes(range) ? subjectBase : `${subjectBase} ${range}`).slice(0, 180);
   const note = (body.note ?? "").trim().slice(0, 2000);
-  const fromAddress = mailTransportStatus().fromAddress;
-  const bodyOptions = {
-    note: note || undefined,
-    roster: { from: fromAddress, to: emails, cc: ccEmails },
-  };
+  const bodyOptions = { note: note || undefined };
   const text = buildPeriodMailBody(start, end, bodyOptions);
   const contentIds = parsedImages.map((_, index) => periodMailImageContentId(index));
   const html = buildPeriodMailHtml(start, end, bodyOptions, contentIds);
