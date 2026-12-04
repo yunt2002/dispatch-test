@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toPng } from "html-to-image";
 import { weekRangeMonSun } from "@/lib/calendar-date";
 import { formatMailSheetDate, periodMailRangeLabel } from "@/lib/period-mail-body";
+import { PERIOD_MAIL_CAPTURE_MAX_WIDTH_PX } from "@/lib/period-mail-shared";
 import type { DeliveryExportRow } from "@/lib/delivery-schedule-model";
 import { PeriodMailTable } from "@/components/period-mail-table";
 
@@ -15,7 +16,7 @@ type Transport = {
   fromAddress: string | null;
   message: string;
 };
-type Settings = { recipients: string[]; defaultSubjectPrefix: string };
+type Settings = { recipients: string[]; cc?: string[]; defaultSubjectPrefix: string };
 
 /** 브라우저 canvas 한도(~16k)를 넘지 않도록 비율을 낮춘다. */
 const MAX_CAPTURE_PIXELS = 12_000;
@@ -42,6 +43,26 @@ function friendlyPeriodMailError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+async function downscalePngDataUrl(dataUrl: string, maxWidth: number): Promise<string> {
+  const image = new Image();
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("일정표 사진 축소에 실패했습니다."));
+    image.src = dataUrl;
+  });
+  if (image.width <= maxWidth) return dataUrl;
+  const scale = maxWidth / image.width;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/png");
+}
+
 async function captureElementPng(source: HTMLElement): Promise<string> {
   // 화면 밖 fixed 노드는 높이 측정이 잘릴 수 있어 body 클론으로 전체 캡처한다.
   const clone = source.cloneNode(true) as HTMLElement;
@@ -60,14 +81,14 @@ async function captureElementPng(source: HTMLElement): Promise<string> {
     const width = Math.max(clone.scrollWidth, clone.offsetWidth, 1);
     const height = Math.max(clone.scrollHeight, clone.offsetHeight, 1);
     const longest = Math.max(width, height);
-    // 긴 표는 배율을 낮춰 한 장으로 담는다.
-    let pixelRatio = 2;
-    if (height > 2200) pixelRatio = 1.25;
-    if (height > 4000) pixelRatio = 1;
+    // 메일용은 과한 레티나 배율을 피한다.
+    let pixelRatio = 1.25;
+    if (height > 2200) pixelRatio = 1;
+    if (height > 4000) pixelRatio = 0.9;
     if (longest * pixelRatio > MAX_CAPTURE_PIXELS) {
       pixelRatio = Math.max(0.75, MAX_CAPTURE_PIXELS / longest);
     }
-    return await toPng(clone, {
+    const raw = await toPng(clone, {
       cacheBust: true,
       pixelRatio,
       backgroundColor: "#ffffff",
@@ -81,6 +102,7 @@ async function captureElementPng(source: HTMLElement): Promise<string> {
         opacity: "1",
       },
     });
+    return await downscalePngDataUrl(raw, PERIOD_MAIL_CAPTURE_MAX_WIDTH_PX);
   } finally {
     clone.remove();
   }
@@ -95,6 +117,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
   const [recipients, setRecipients] = useState("");
+  const [cc, setCc] = useState("");
   const [subject, setSubject] = useState("");
   const [note, setNote] = useState("");
   const [saveRecipients, setSaveRecipients] = useState(true);
@@ -127,7 +150,8 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         const data = (await res.json()) as { settings: Settings; transport: Transport };
         if (cancelled) return;
         setTransport(data.transport);
-        setRecipients(data.settings.recipients.join(", "));
+        setRecipients(data.settings.recipients.join("\n"));
+        setCc((data.settings.cc ?? []).join("\n"));
         setSubject((current) => current || data.settings.defaultSubjectPrefix);
       } catch {
         if (!cancelled) {
@@ -244,6 +268,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           start,
           end,
           recipients,
+          cc,
           subject: subject.trim() || undefined,
           note,
           saveRecipients,
@@ -325,6 +350,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           start,
           end,
           recipients,
+          cc,
           subject: subject.trim() || undefined,
           note,
           saveRecipients,
@@ -370,8 +396,9 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             <p className="period-share-lead">
               <strong>Outlook용 패키지 받기</strong> → ZIP 압축 해제 →{" "}
               <strong>메일초안열기.bat</strong> 실행. 본문에{" "}
-              <strong>기간 전체 일정표 사진 1장</strong>(일자 묶음) + 엑셀 첨부가 들어갑니다. 보낼 때마다
-              ZIP을 새로 받으세요. 기본 기간은 이번 주(월~일)입니다.
+              <strong>보내는/받는/참조 명단</strong> +{" "}
+              <strong>기간 전체 일정표 사진 1장</strong>(메일용 폭으로 축소) + 엑셀 첨부가 들어갑니다.
+              보낼 때마다 ZIP을 새로 받으세요. 기본 기간은 이번 주(월~일)입니다.
             </p>
           </div>
           <Link
@@ -395,7 +422,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
           </label>
           <label className="period-share-wide">
-            송신 메일
+            보내는 사람 (서버 설정)
             <input
               type="text"
               value={transport?.fromAddress ?? ""}
@@ -405,12 +432,23 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             />
           </label>
           <label className="period-share-wide">
-            수신 메일 (쉼표로 구분)
-            <input
-              type="text"
+            받는 사람 (한 줄에 한 명)
+            <textarea
+              className="period-share-roster"
+              rows={5}
               value={recipients}
               onChange={(event) => setRecipients(event.target.value)}
-              placeholder="a@company.com, b@company.com"
+              placeholder={"a@company.com\nb@company.com"}
+            />
+          </label>
+          <label className="period-share-wide">
+            참조 (한 줄에 한 명, 선택)
+            <textarea
+              className="period-share-roster"
+              rows={3}
+              value={cc}
+              onChange={(event) => setCc(event.target.value)}
+              placeholder={"cc@company.com"}
             />
           </label>
           <label className="period-share-wide">
@@ -438,7 +476,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             checked={saveRecipients}
             onChange={(event) => setSaveRecipients(event.target.checked)}
           />
-          수신 주소를 다음에 기본값으로 저장
+          받는 사람·참조를 다음에 기본값으로 저장
         </label>
         {transport ? (
           <p className={transport.ready ? "period-share-transport is-ready" : "period-share-transport"}>

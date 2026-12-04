@@ -694,11 +694,20 @@ body {
 }
 .period-share-wide { grid-column: 1 / -1; }
 .period-share-grid input[type="date"],
-.period-share-grid input[type="text"] {
+.period-share-grid input[type="text"],
+.period-share-grid textarea.period-share-roster {
   border: 1px solid #d8d2c6;
   padding: 7px 8px;
   background: #fff;
+  font: inherit;
   font-weight: 500;
+  width: 100%;
+}
+.period-share-grid textarea.period-share-roster {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.45;
+  white-space: pre;
 }
 .period-share-grid input[readonly] {
   background: #f4f1ea;
@@ -738,28 +747,30 @@ body {
 .period-mail-table-capture {
   display: inline-block;
   width: max-content;
-  min-width: 980px;
-  padding: 10px 12px 14px;
+  min-width: 720px;
+  max-width: 720px;
+  padding: 8px 10px 12px;
   background: #fff;
   color: #111;
 }
 .period-mail-table-title {
-  margin: 0 0 8px;
-  font-size: 13px;
+  margin: 0 0 6px;
+  font-size: 12px;
   font-weight: 800;
   color: #222;
 }
 .period-mail-table {
   border-collapse: collapse;
-  min-width: 980px;
-  width: max-content;
-  font-size: 11.5px;
+  min-width: 0;
+  width: 100%;
+  table-layout: fixed;
+  font-size: 10px;
   background: #fff;
 }
 .period-mail-table th,
 .period-mail-table td {
   border: 1px solid #1f1f1f;
-  padding: 5px 6px;
+  padding: 3px 4px;
   text-align: center;
   vertical-align: middle;
   word-break: break-word;

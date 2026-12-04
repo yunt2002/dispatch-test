@@ -7,11 +7,14 @@ export const PERIOD_MAIL_SETTING_KEY = "period_mail:v1";
 
 export type PeriodMailSettings = {
   recipients: string[];
+  /** 참조(CC) — 없으면 빈 배열 */
+  cc: string[];
   defaultSubjectPrefix: string;
 };
 
 const DEFAULT_SETTINGS: PeriodMailSettings = {
   recipients: [],
+  cc: [],
   defaultSubjectPrefix: "납품예상 일정표",
 };
 
@@ -46,8 +49,12 @@ export async function readPeriodMailSettings(): Promise<PeriodMailSettings> {
     const recipients = Array.isArray(parsed.recipients)
       ? parsed.recipients.filter((item): item is string => typeof item === "string")
       : [];
+    const cc = Array.isArray(parsed.cc)
+      ? parsed.cc.filter((item): item is string => typeof item === "string")
+      : [];
     return {
       recipients: normalizeRecipients(recipients).emails,
+      cc: normalizeRecipients(cc).emails,
       defaultSubjectPrefix:
         typeof parsed.defaultSubjectPrefix === "string" && parsed.defaultSubjectPrefix.trim()
           ? parsed.defaultSubjectPrefix.trim().slice(0, 80)
@@ -61,6 +68,7 @@ export async function readPeriodMailSettings(): Promise<PeriodMailSettings> {
 export async function writePeriodMailSettings(settings: PeriodMailSettings): Promise<void> {
   const value = JSON.stringify({
     recipients: normalizeRecipients(settings.recipients).emails,
+    cc: normalizeRecipients(settings.cc ?? []).emails,
     defaultSubjectPrefix: settings.defaultSubjectPrefix.slice(0, 80) || DEFAULT_SETTINGS.defaultSubjectPrefix,
   } satisfies PeriodMailSettings);
   await prisma.appSetting.upsert({
@@ -110,6 +118,7 @@ export type PeriodMailImageAttachment = {
 
 export type SendPeriodMailInput = {
   to: string[];
+  cc?: string[];
   subject: string;
   text: string;
   html: string;
@@ -160,6 +169,7 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
       body: JSON.stringify({
         from,
         to: input.to,
+        ...(input.cc?.length ? { cc: input.cc } : {}),
         subject: input.subject,
         text: input.text,
         html: input.html,
@@ -200,6 +210,7 @@ export async function sendPeriodMail(input: SendPeriodMailInput): Promise<SendPe
     const info = await transporter.sendMail({
       from,
       to: input.to.join(", "),
+      ...(input.cc?.length ? { cc: input.cc.join(", ") } : {}),
       subject: input.subject,
       text: input.text,
       html: input.html,

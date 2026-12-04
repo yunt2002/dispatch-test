@@ -14,6 +14,7 @@ import {
   sendPeriodMail,
   writePeriodMailSettings,
 } from "@/lib/period-mail";
+import { collectPeriodMailImagePayloads } from "@/lib/period-mail-shared";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -60,19 +61,6 @@ function mapEntry(entry: {
   };
 }
 
-function collectImagePayloads(body: {
-  imageBase64?: string;
-  imageBase64List?: unknown;
-}): string[] {
-  if (Array.isArray(body.imageBase64List)) {
-    return body.imageBase64List.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
-  }
-  if (typeof body.imageBase64 === "string" && body.imageBase64.trim()) {
-    return [body.imageBase64];
-  }
-  return [];
-}
-
 export async function GET(request: NextRequest) {
   const startRaw = request.nextUrl.searchParams.get("start")?.trim() ?? "";
   const endRaw = request.nextUrl.searchParams.get("end")?.trim() ?? "";
@@ -114,6 +102,7 @@ export async function POST(request: NextRequest) {
     start?: string;
     end?: string;
     recipients?: string;
+    cc?: string;
     subject?: string;
     note?: string;
     saveRecipients?: boolean;
@@ -135,7 +124,7 @@ export async function POST(request: NextRequest) {
   const start = startRaw <= endRaw ? startRaw : endRaw;
   const end = startRaw <= endRaw ? endRaw : startRaw;
 
-  const rawImages = collectImagePayloads(body);
+  const rawImages = collectPeriodMailImagePayloads(body);
   if (!rawImages.length) {
     return Response.json({ error: "일정표 이미지가 없습니다. 다시 보내 주세요." }, { status: 400 });
   }
@@ -156,17 +145,22 @@ export async function POST(request: NextRequest) {
   const requested = body.recipients != null
     ? parseRecipientList(body.recipients)
     : saved.recipients;
+  const requestedCc = body.cc != null ? parseRecipientList(body.cc) : saved.cc;
   const { emails, invalid } = normalizeRecipients(requested);
-  if (invalid.length) {
-    return Response.json({ error: `메일 형식이 아닙니다: ${invalid.slice(0, 3).join(", ")}` }, { status: 400 });
+  const ccParsed = normalizeRecipients(requestedCc);
+  if (invalid.length || ccParsed.invalid.length) {
+    const bad = [...invalid, ...ccParsed.invalid].slice(0, 3).join(", ");
+    return Response.json({ error: `메일 형식이 아닙니다: ${bad}` }, { status: 400 });
   }
   if (!emails.length) {
     return Response.json({ error: "수신 메일 주소를 한 개 이상 입력하세요." }, { status: 400 });
   }
+  const ccEmails = ccParsed.emails.filter((email) => !emails.includes(email));
 
   if (body.saveRecipients) {
     await writePeriodMailSettings({
       recipients: emails,
+      cc: ccEmails,
       defaultSubjectPrefix: saved.defaultSubjectPrefix,
     });
   }
@@ -182,9 +176,14 @@ export async function POST(request: NextRequest) {
   const subjectBase = (body.subject?.trim() || saved.defaultSubjectPrefix).slice(0, 160);
   const subject = (subjectBase.includes(range) ? subjectBase : `${subjectBase} ${range}`).slice(0, 180);
   const note = (body.note ?? "").trim().slice(0, 2000);
-  const text = buildPeriodMailBody(start, end, note || undefined);
+  const fromAddress = mailTransportStatus().fromAddress;
+  const bodyOptions = {
+    note: note || undefined,
+    roster: { from: fromAddress, to: emails, cc: ccEmails },
+  };
+  const text = buildPeriodMailBody(start, end, bodyOptions);
   const contentIds = parsedImages.map((_, index) => periodMailImageContentId(index));
-  const html = buildPeriodMailHtml(start, end, note || undefined, contentIds);
+  const html = buildPeriodMailHtml(start, end, bodyOptions, contentIds);
 
   const images = parsedImages.map((parsed, index) => ({
     filename:
@@ -197,6 +196,7 @@ export async function POST(request: NextRequest) {
 
   const result = await sendPeriodMail({
     to: emails,
+    cc: ccEmails,
     subject,
     text,
     html,

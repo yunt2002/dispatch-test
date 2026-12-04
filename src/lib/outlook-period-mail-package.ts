@@ -12,6 +12,8 @@ export type OutlookPeriodMailJson = {
   provider: "outlook-desktop";
   start: string;
   end: string;
+  /** 본문 명단·참고용 (Outlook From은 PC 계정) */
+  from?: string;
   to: string[];
   cc?: string[];
   subject: string;
@@ -63,6 +65,7 @@ export function buildOutlookPeriodMailSubject(
 export function buildOutlookPeriodMailJson(input: {
   start: string;
   end: string;
+  from?: string | null;
   to: string[];
   cc?: string[];
   subject?: string;
@@ -76,12 +79,22 @@ export function buildOutlookPeriodMailJson(input: {
   const end = input.end;
   const imageNames = (input.imageFileNames ?? []).filter((name) => name.trim().length > 0);
   const note = input.note?.trim() || undefined;
-  const parts = buildPeriodMailBodyParts(start, end, note);
+  const from = input.from?.trim() || undefined;
+  const bodyOptions = {
+    note,
+    roster: {
+      from,
+      to: input.to,
+      cc: input.cc,
+    },
+  };
+  const parts = buildPeriodMailBodyParts(start, end, bodyOptions);
   return {
     version: 1,
     provider: "outlook-desktop",
     start,
     end,
+    ...(from ? { from } : {}),
     to: [...input.to],
     ...(input.cc?.length ? { cc: [...input.cc] } : {}),
     subject: buildOutlookPeriodMailSubject(
@@ -90,7 +103,7 @@ export function buildOutlookPeriodMailJson(input: {
       input.subject,
       input.defaultSubjectPrefix,
     ),
-    body: buildPeriodMailBody(start, end, note),
+    body: buildPeriodMailBody(start, end, bodyOptions),
     bodyBeforeImage: parts.beforeImage,
     bodyAfterImage: parts.afterImage,
     excelFileName: outlookPeriodExcelFileName(start, end),

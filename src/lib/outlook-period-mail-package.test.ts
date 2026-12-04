@@ -12,7 +12,9 @@ describe("outlook period mail package", () => {
     const mail = buildOutlookPeriodMailJson({
       start: "2026-12-01",
       end: "2026-12-07",
+      from: "sender@neomagnetic.com",
       to: ["ops@company.com"],
+      cc: ["cc@company.com"],
       note: "확인 부탁",
       createdAt: "2026-12-03T00:00:00.000Z",
       imageFileNames: ["납품일정사진_12-01(화)~12-07(월).png"],
@@ -20,8 +22,13 @@ describe("outlook period mail package", () => {
     assert.equal(mail.version, 1);
     assert.equal(mail.provider, "outlook-desktop");
     assert.equal(mail.displayOnly, true);
+    assert.equal(mail.from, "sender@neomagnetic.com");
     assert.equal(mail.to[0], "ops@company.com");
+    assert.deepEqual(mail.cc, ["cc@company.com"]);
     assert.match(mail.subject, /납품예상 일정표 12\/01\(화\)~12\/07\(월\)/);
+    assert.match(mail.bodyBeforeImage, /■ 보내는 사람\nsender@neomagnetic\.com/);
+    assert.match(mail.bodyBeforeImage, /■ 받는 사람\nops@company\.com/);
+    assert.match(mail.bodyBeforeImage, /■ 참조\ncc@company\.com/);
     assert.match(mail.bodyBeforeImage, /확인 부탁/);
     assert.match(mail.bodyAfterImage, /감사합니다/);
     assert.match(mail.bodyAfterImage, /영업관리팀/);

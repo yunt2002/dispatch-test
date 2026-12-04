@@ -10,29 +10,18 @@ import {
   outlookPeriodPackageZipName,
 } from "@/lib/outlook-period-mail-package";
 import {
+  mailTransportStatus,
   normalizeRecipients,
   parseRecipientList,
   readPeriodMailSettings,
   writePeriodMailSettings,
 } from "@/lib/period-mail";
 import { parsePeriodMailPngBase64 } from "@/lib/period-mail-image";
+import { collectPeriodMailImagePayloads } from "@/lib/period-mail-shared";
 import { buildZipStore } from "@/lib/zip-store";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
-
-function collectImagePayloads(body: {
-  imageBase64?: string;
-  imageBase64List?: unknown;
-}): string[] {
-  if (Array.isArray(body.imageBase64List)) {
-    return body.imageBase64List.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
-  }
-  if (typeof body.imageBase64 === "string" && body.imageBase64.trim()) {
-    return [body.imageBase64];
-  }
-  return [];
-}
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
@@ -41,6 +30,7 @@ export async function POST(request: NextRequest) {
     from?: string;
     to?: string;
     recipients?: string;
+    cc?: string;
     subject?: string;
     note?: string;
     saveRecipients?: boolean;
@@ -64,15 +54,19 @@ export async function POST(request: NextRequest) {
 
   const saved = await readPeriodMailSettings();
   const requested = body.recipients != null ? parseRecipientList(body.recipients) : saved.recipients;
+  const requestedCc = body.cc != null ? parseRecipientList(body.cc) : saved.cc;
   const { emails, invalid } = normalizeRecipients(requested);
-  if (invalid.length) {
-    return Response.json({ error: `메일 형식이 아닙니다: ${invalid.slice(0, 3).join(", ")}` }, { status: 400 });
+  const ccParsed = normalizeRecipients(requestedCc);
+  if (invalid.length || ccParsed.invalid.length) {
+    const bad = [...invalid, ...ccParsed.invalid].slice(0, 3).join(", ");
+    return Response.json({ error: `메일 형식이 아닙니다: ${bad}` }, { status: 400 });
   }
   if (!emails.length) {
     return Response.json({ error: "수신 메일 주소를 한 개 이상 입력하세요." }, { status: 400 });
   }
+  const ccEmails = ccParsed.emails.filter((email) => !emails.includes(email));
 
-  const imagePayloads = collectImagePayloads(body);
+  const imagePayloads = collectPeriodMailImagePayloads(body);
   if (!imagePayloads.length) {
     return Response.json(
       { error: "일정표 사진이 없습니다. 기간 미리보기가 준비된 뒤 다시 받아 주세요." },
@@ -101,6 +95,7 @@ export async function POST(request: NextRequest) {
   if (body.saveRecipients) {
     await writePeriodMailSettings({
       recipients: emails,
+      cc: ccEmails,
       defaultSubjectPrefix: saved.defaultSubjectPrefix,
     });
   }
@@ -124,7 +119,9 @@ export async function POST(request: NextRequest) {
   const mail = buildOutlookPeriodMailJson({
     start,
     end,
+    from: mailTransportStatus().fromAddress,
     to: emails,
+    cc: ccEmails,
     subject: body.subject,
     note: note || undefined,
     defaultSubjectPrefix: saved.defaultSubjectPrefix,
