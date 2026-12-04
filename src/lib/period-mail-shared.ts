@@ -93,11 +93,32 @@ function sameEmailSet(a: string[], b: string[]): boolean {
   return left.every((email, index) => email === right[index]);
 }
 
+/**
+ * 아직 현장 기본 To가 아니거나, 참조 명단만 잘못 저장된 경우 → 공장 기본 To 사용.
+ * (테스트 메일만 저장·참조 4명이 To에 들어간 상태 보정)
+ */
+export function shouldUseFactoryPeriodMailTo(emails: string[]): boolean {
+  if (!emails.length) return true;
+  if (sameEmailSet(emails, defaultPeriodMailCcEmails())) return true;
+  if (!emails.some((email) => email.toLowerCase() === "sales@neomagnetic.com")) return true;
+  return false;
+}
+
+export function shouldUseFactoryPeriodMailCc(emails: string[]): boolean {
+  if (!emails.length) return true;
+  return sameEmailSet(emails, defaultPeriodMailCcEmails());
+}
+
 /** UI 명단: 공장 기본 목록이면 이름 포함 줄, 아니면 메일 한 줄씩 */
 export function periodMailRecipientLinesForUi(emails: string[], kind: "to" | "cc"): string {
-  const defaults = kind === "to" ? defaultPeriodMailToEmails() : defaultPeriodMailCcEmails();
   const lines = kind === "to" ? DEFAULT_PERIOD_MAIL_TO_LINES : DEFAULT_PERIOD_MAIL_CC_LINES;
-  if (!emails.length || sameEmailSet(emails, defaults)) return lines.join("\n");
+  if (kind === "to") {
+    if (shouldUseFactoryPeriodMailTo(emails) || sameEmailSet(emails, defaultPeriodMailToEmails())) {
+      return lines.join("\n");
+    }
+    return emails.join("\n");
+  }
+  if (shouldUseFactoryPeriodMailCc(emails)) return lines.join("\n");
   return emails.join("\n");
 }
 

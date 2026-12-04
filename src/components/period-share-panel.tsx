@@ -450,23 +450,23 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             />
           </label>
           <label className="period-share-wide">
-            받는 사람 (한 줄에 한 명)
+            받는 사람 (한 줄에 한 명 · 기본 배포 명단)
             <textarea
               className="period-share-roster"
-              rows={5}
+              rows={12}
               value={recipients}
               onChange={(event) => setRecipients(event.target.value)}
-              placeholder={"a@company.com\nb@company.com"}
+              placeholder={"'영업관리팀' <sales@neomagnetic.com>"}
             />
           </label>
           <label className="period-share-wide">
             참조 (한 줄에 한 명, 선택)
             <textarea
               className="period-share-roster"
-              rows={3}
+              rows={4}
               value={cc}
               onChange={(event) => setCc(event.target.value)}
-              placeholder={"cc@company.com"}
+              placeholder={"ghkim@neomagnetic.com"}
             />
           </label>
           <label className="period-share-wide">

@@ -6,6 +6,7 @@ import {
   defaultPeriodMailCcEmails,
   defaultPeriodMailToEmails,
   extractEmailAddress,
+  shouldUseFactoryPeriodMailTo,
 } from "@/lib/period-mail-shared";
 
 export const PERIOD_MAIL_SETTING_KEY = "period_mail:v1";
@@ -66,22 +67,29 @@ export async function readPeriodMailSettings(): Promise<PeriodMailSettings> {
     const ccRaw = Array.isArray(parsed.cc)
       ? parsed.cc.filter((item): item is string => typeof item === "string")
       : [];
-    const recipients = normalizeRecipients(recipientsRaw).emails;
-    const cc = normalizeRecipients(ccRaw).emails;
+    const recipientsParsed = normalizeRecipients(recipientsRaw).emails;
+    const ccParsed = normalizeRecipients(ccRaw).emails;
     const outlookFromRaw =
       typeof parsed.outlookFrom === "string" ? parsed.outlookFrom.trim() : "";
     const outlookFrom =
       outlookFromRaw && isEmail(outlookFromRaw) ? extractEmailAddress(outlookFromRaw) : defaults.outlookFrom;
-    return {
-      // 예전에 빈 배열로 저장된 경우에도 현장 기본 명단을 쓴다.
-      recipients: recipients.length ? recipients : defaults.recipients,
-      cc: cc.length ? cc : defaults.cc,
+    const healTo = shouldUseFactoryPeriodMailTo(recipientsParsed);
+    const healCc = !ccParsed.length;
+    const settings: PeriodMailSettings = {
+      // 빈 값·테스트 메일만·참조 명단이 To에 들어간 경우 → 현장 기본 To로 복구
+      recipients: healTo ? defaults.recipients : recipientsParsed,
+      cc: healCc ? defaults.cc : ccParsed,
       outlookFrom,
       defaultSubjectPrefix:
         typeof parsed.defaultSubjectPrefix === "string" && parsed.defaultSubjectPrefix.trim()
           ? parsed.defaultSubjectPrefix.trim().slice(0, 80)
           : defaults.defaultSubjectPrefix,
     };
+    // 잘못 저장된 To(참조 4명·테스트 메일)는 DB에도 기본 명단으로 고쳐 둔다.
+    if (healTo || healCc) {
+      void writePeriodMailSettings(settings).catch(() => undefined);
+    }
+    return settings;
   } catch {
     return defaults;
   }

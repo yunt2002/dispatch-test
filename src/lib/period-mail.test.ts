@@ -16,6 +16,8 @@ import {
   defaultPeriodMailToEmails,
   extractEmailAddress,
   periodMailInlineImageStyle,
+  periodMailRecipientLinesForUi,
+  shouldUseFactoryPeriodMailTo,
 } from "./period-mail-shared";
 
 describe("period mail body", () => {
@@ -95,6 +97,15 @@ describe("period mail default roster", () => {
     assert.ok(defaultPeriodMailToEmails().includes("sesoko@neomagnetic.com"));
     assert.ok(defaultPeriodMailCcEmails().includes("lee@neomagnetic.com"));
     assert.equal(defaultPeriodMailToEmails().includes("produce@neomagnetic.com"), true);
+  });
+
+  it("restores full To list when only Cc roster was saved into To", () => {
+    assert.equal(shouldUseFactoryPeriodMailTo(defaultPeriodMailCcEmails()), true);
+    assert.equal(shouldUseFactoryPeriodMailTo(["neomagnetic1@gmail.com"]), true);
+    assert.equal(shouldUseFactoryPeriodMailTo(defaultPeriodMailToEmails()), false);
+    const ui = periodMailRecipientLinesForUi(defaultPeriodMailCcEmails(), "to");
+    assert.match(ui, /sales@neomagnetic\.com/);
+    assert.match(ui, /영업관리팀/);
   });
 });
 
