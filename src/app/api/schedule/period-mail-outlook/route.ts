@@ -29,6 +29,8 @@ export async function POST(request: NextRequest) {
     end?: string;
     from?: string;
     to?: string;
+    /** Outlook 초안·명단용 송신 (예: gyyoo@neomagnetic.com) */
+    fromAddress?: string;
     recipients?: string;
     cc?: string;
     subject?: string;
@@ -66,6 +68,19 @@ export async function POST(request: NextRequest) {
   }
   const ccEmails = ccParsed.emails.filter((email) => !emails.includes(email));
 
+  const fromRaw = (body.fromAddress ?? saved.outlookFrom ?? mailTransportStatus().fromAddress ?? "").trim();
+  const fromParsed = fromRaw ? normalizeRecipients([fromRaw]) : { emails: [] as string[], invalid: [] as string[] };
+  if (fromParsed.invalid.length) {
+    return Response.json({ error: `보내는 사람 메일 형식이 아닙니다: ${fromParsed.invalid[0]}` }, { status: 400 });
+  }
+  if (!fromParsed.emails.length) {
+    return Response.json(
+      { error: "보내는 사람(Outlook용) 메일 주소를 입력하세요. 회사 메일(예: gyyoo@neomagnetic.com)을 넣으면 됩니다." },
+      { status: 400 },
+    );
+  }
+  const fromAddress = fromParsed.emails[0]!;
+
   const imagePayloads = collectPeriodMailImagePayloads(body);
   if (!imagePayloads.length) {
     return Response.json(
@@ -96,6 +111,7 @@ export async function POST(request: NextRequest) {
     await writePeriodMailSettings({
       recipients: emails,
       cc: ccEmails,
+      outlookFrom: fromAddress,
       defaultSubjectPrefix: saved.defaultSubjectPrefix,
     });
   }
@@ -119,7 +135,7 @@ export async function POST(request: NextRequest) {
   const mail = buildOutlookPeriodMailJson({
     start,
     end,
-    from: mailTransportStatus().fromAddress,
+    from: fromAddress,
     to: emails,
     cc: ccEmails,
     subject: body.subject,

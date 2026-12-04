@@ -161,6 +161,7 @@ export async function POST(request: NextRequest) {
     await writePeriodMailSettings({
       recipients: emails,
       cc: ccEmails,
+      outlookFrom: saved.outlookFrom,
       defaultSubjectPrefix: saved.defaultSubjectPrefix,
     });
   }

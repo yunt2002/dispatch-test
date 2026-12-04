@@ -9,12 +9,15 @@ export type PeriodMailSettings = {
   recipients: string[];
   /** 참조(CC) — 없으면 빈 배열 */
   cc: string[];
+  /** Outlook 초안·본문 명단용 송신 주소 (서버 Resend From과 별개) */
+  outlookFrom: string | null;
   defaultSubjectPrefix: string;
 };
 
 const DEFAULT_SETTINGS: PeriodMailSettings = {
   recipients: [],
   cc: [],
+  outlookFrom: null,
   defaultSubjectPrefix: "납품예상 일정표",
 };
 
@@ -52,9 +55,14 @@ export async function readPeriodMailSettings(): Promise<PeriodMailSettings> {
     const cc = Array.isArray(parsed.cc)
       ? parsed.cc.filter((item): item is string => typeof item === "string")
       : [];
+    const outlookFromRaw =
+      typeof parsed.outlookFrom === "string" ? parsed.outlookFrom.trim() : "";
+    const outlookFrom =
+      outlookFromRaw && isEmail(outlookFromRaw) ? outlookFromRaw : DEFAULT_SETTINGS.outlookFrom;
     return {
       recipients: normalizeRecipients(recipients).emails,
       cc: normalizeRecipients(cc).emails,
+      outlookFrom,
       defaultSubjectPrefix:
         typeof parsed.defaultSubjectPrefix === "string" && parsed.defaultSubjectPrefix.trim()
           ? parsed.defaultSubjectPrefix.trim().slice(0, 80)
@@ -66,9 +74,11 @@ export async function readPeriodMailSettings(): Promise<PeriodMailSettings> {
 }
 
 export async function writePeriodMailSettings(settings: PeriodMailSettings): Promise<void> {
+  const outlookFromRaw = settings.outlookFrom?.trim() || "";
   const value = JSON.stringify({
     recipients: normalizeRecipients(settings.recipients).emails,
     cc: normalizeRecipients(settings.cc ?? []).emails,
+    outlookFrom: outlookFromRaw && isEmail(outlookFromRaw) ? outlookFromRaw : null,
     defaultSubjectPrefix: settings.defaultSubjectPrefix.slice(0, 80) || DEFAULT_SETTINGS.defaultSubjectPrefix,
   } satisfies PeriodMailSettings);
   await prisma.appSetting.upsert({

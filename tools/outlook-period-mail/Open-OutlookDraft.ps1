@@ -192,6 +192,33 @@ try {
   }
   $draft.Subject = [string]$mail.subject
 
+  # mail.json 의 from 과 같은 Outlook 계정이 있으면 그 계정으로 송신
+  $fromWanted = $null
+  if ($mail.from) { $fromWanted = ([string]$mail.from).Trim().ToLowerInvariant() }
+  if ($fromWanted) {
+    $matched = $false
+    try {
+      foreach ($account in @($outlook.Session.Accounts)) {
+        $smtp = $null
+        try { $smtp = [string]$account.SmtpAddress } catch { $smtp = $null }
+        if (-not $smtp) {
+          try { $smtp = [string]$account.DisplayName } catch { $smtp = $null }
+        }
+        if ($smtp -and $smtp.Trim().ToLowerInvariant() -eq $fromWanted) {
+          $draft.SendUsingAccount = $account
+          $matched = $true
+          Write-Info "송신 계정: $smtp"
+          break
+        }
+      }
+    } catch {
+      $matched = $false
+    }
+    if (-not $matched) {
+      Write-Info "보내는 사람($fromWanted)과 같은 Outlook 계정을 못 찾았습니다. 초안에서 From을 직접 고르세요."
+    }
+  }
+
   # 엑셀은 일반 첨부. 본문 순서: 인사 → 일정표 사진 → 감사합니다·서명
   [void]$draft.Attachments.Add($excelPath)
   $before = if ($mail.bodyBeforeImage) { [string]$mail.bodyBeforeImage } else { [string]$mail.body }

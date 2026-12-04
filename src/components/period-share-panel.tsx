@@ -16,7 +16,12 @@ type Transport = {
   fromAddress: string | null;
   message: string;
 };
-type Settings = { recipients: string[]; cc?: string[]; defaultSubjectPrefix: string };
+type Settings = {
+  recipients: string[];
+  cc?: string[];
+  outlookFrom?: string | null;
+  defaultSubjectPrefix: string;
+};
 
 /** 브라우저 canvas 한도(~16k)를 넘지 않도록 비율을 낮춘다. */
 const MAX_CAPTURE_PIXELS = 12_000;
@@ -116,6 +121,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
   const initial = useMemo(() => weekRangeAround(boardDate), [boardDate]);
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
+  const [fromAddress, setFromAddress] = useState("");
   const [recipients, setRecipients] = useState("");
   const [cc, setCc] = useState("");
   const [subject, setSubject] = useState("");
@@ -150,6 +156,11 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         const data = (await res.json()) as { settings: Settings; transport: Transport };
         if (cancelled) return;
         setTransport(data.transport);
+        setFromAddress(
+          data.settings.outlookFrom?.trim() ||
+            data.transport.fromAddress?.trim() ||
+            "",
+        );
         setRecipients(data.settings.recipients.join("\n"));
         setCc((data.settings.cc ?? []).join("\n"));
         setSubject((current) => current || data.settings.defaultSubjectPrefix);
@@ -233,6 +244,10 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         setMessage({ tone: "error", text: "보낼 일정표가 없습니다. 기간에 등록된 납품이 있는지 확인하세요." });
         return;
       }
+      if (!fromAddress.trim()) {
+        setMessage({ tone: "error", text: "보내는 사람(Outlook용) 메일 주소를 입력하세요." });
+        return;
+      }
       if (!recipients.trim()) {
         setMessage({ tone: "error", text: "수신 메일 주소를 한 개 이상 입력하세요." });
         return;
@@ -267,6 +282,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         body: JSON.stringify({
           start,
           end,
+          fromAddress: fromAddress.trim() || undefined,
           recipients,
           cc,
           subject: subject.trim() || undefined,
@@ -422,13 +438,12 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
           </label>
           <label className="period-share-wide">
-            보내는 사람 (서버 설정)
+            보내는 사람 (Outlook 초안용 · 수정 가능)
             <input
               type="text"
-              value={transport?.fromAddress ?? ""}
-              readOnly
-              placeholder="서버 MAIL_FROM 미설정"
-              aria-readonly="true"
+              value={fromAddress}
+              onChange={(event) => setFromAddress(event.target.value)}
+              placeholder="예: gyyoo@neomagnetic.com"
             />
           </label>
           <label className="period-share-wide">
@@ -476,12 +491,13 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             checked={saveRecipients}
             onChange={(event) => setSaveRecipients(event.target.checked)}
           />
-          받는 사람·참조를 다음에 기본값으로 저장
+          보내는 사람·받는 사람·참조를 다음에 기본값으로 저장
         </label>
         {transport ? (
           <p className={transport.ready ? "period-share-transport is-ready" : "period-share-transport"}>
-            {transport.fromAddress
-              ? `${transport.message} · 송신은 서버 설정(MAIL_FROM) 기준입니다.`
+            Outlook 패키지는 위 「보내는 사람」이 본문 명단·가능하면 Outlook 계정에 쓰입니다.{" "}
+            {transport.ready
+              ? `「서버로 메일 보내기」만 서버 From(${transport.fromAddress ?? "MAIL_FROM"})을 씁니다.`
               : transport.message}
           </p>
         ) : null}
@@ -499,7 +515,13 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           <button
             type="button"
             className="dispatch-primary-button"
-            disabled={outlookBusy || entriesLoading || !entries.length || !recipients.trim()}
+            disabled={
+              outlookBusy ||
+              entriesLoading ||
+              !entries.length ||
+              !fromAddress.trim() ||
+              !recipients.trim()
+            }
             onClick={() => void downloadOutlookPackage()}
           >
             {outlookBusy ? "패키지 만드는 중…" : "Outlook용 패키지 받기"}
