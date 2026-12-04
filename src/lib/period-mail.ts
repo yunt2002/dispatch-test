@@ -18,7 +18,7 @@ export type PeriodMailSettings = {
   recipients: string[];
   /** 참조(CC) — 없으면 빈 배열 */
   cc: string[];
-  /** Outlook 초안·본문 명단용 송신 주소 (서버 Resend From과 별개) */
+  /** Outlook 초안 From 계정 맞출 때 쓰는 송신 주소 (서버 Resend From과 별개) */
   outlookFrom: string | null;
   defaultSubjectPrefix: string;
 };

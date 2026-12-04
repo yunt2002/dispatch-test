@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
-import { dateRangeLabel, isIsoDate } from "@/lib/delivery-export";
+import { isIsoDate } from "@/lib/delivery-export";
 import {
   buildPeriodMailBody,
   buildPeriodMailHtml,
   periodMailImageContentId,
+  periodMailRangeLabel,
 } from "@/lib/period-mail-body";
 import { parsePeriodMailPngBase64 } from "@/lib/period-mail-image";
 import {
@@ -180,7 +181,8 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  const range = dateRangeLabel(start, end);
+  // Outlook 패키지·본문과 동일하게 0채움 기간 라벨 사용 (12/01(화)~…)
+  const range = periodMailRangeLabel(start, end);
   const subjectBase = (body.subject?.trim() || saved.defaultSubjectPrefix).slice(0, 160);
   const subject = (subjectBase.includes(range) ? subjectBase : `${subjectBase} ${range}`).slice(0, 180);
   const note = (body.note ?? "").trim().slice(0, 2000);

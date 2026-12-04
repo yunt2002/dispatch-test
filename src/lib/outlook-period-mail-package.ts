@@ -13,7 +13,7 @@ export type OutlookPeriodMailJson = {
   provider: "outlook-desktop";
   start: string;
   end: string;
-  /** 본문 명단·참고용 (Outlook From은 PC 계정) */
+  /** Outlook SendUsingAccount 매칭용 (실제 From은 PC 계정) */
   from?: string;
   to: string[];
   cc?: string[];

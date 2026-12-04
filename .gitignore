@@ -53,6 +53,9 @@ next-env.d.ts
 # local sample / ops files
 *.xlsx
 *.xls
+# CI·단위테스트용 공급계획 fixture 만 추적
+!fixtures/*.xlsx
+!fixtures/*.xls
 *.tmp*
 
 # python solver
