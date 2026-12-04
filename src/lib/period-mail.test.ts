@@ -11,7 +11,12 @@ import {
   periodMailRangeLabel,
 } from "./period-mail-body";
 import { parsePeriodMailPngBase64, PERIOD_MAIL_PNG_MAX_BYTES } from "./period-mail-image";
-import { periodMailInlineImageStyle } from "./period-mail-shared";
+import {
+  defaultPeriodMailCcEmails,
+  defaultPeriodMailToEmails,
+  extractEmailAddress,
+  periodMailInlineImageStyle,
+} from "./period-mail-shared";
 
 describe("period mail body", () => {
   it("formats zero-padded weekday dates for the body", () => {
@@ -75,6 +80,21 @@ describe("period mail body", () => {
     const imageAt = html.indexOf(`src="cid:${PERIOD_MAIL_IMAGE_CID}"`);
     const thanksAt = html.indexOf("감사합니다");
     assert.ok(rosterAt >= 0 && introAt > rosterAt && imageAt > introAt && thanksAt > imageAt);
+  });
+});
+
+describe("period mail default roster", () => {
+  it("extracts emails from Outlook-style name brackets", () => {
+    assert.equal(extractEmailAddress("'영업관리팀' <sales@neomagnetic.com>"), "sales@neomagnetic.com");
+    assert.equal(extractEmailAddress('"이연숙 부장님" <lee@neomagnetic.com>'), "lee@neomagnetic.com");
+    assert.equal(extractEmailAddress("produce@neomagnetic.com"), "produce@neomagnetic.com");
+  });
+
+  it("includes the field default To/Cc lists", () => {
+    assert.ok(defaultPeriodMailToEmails().includes("sales@neomagnetic.com"));
+    assert.ok(defaultPeriodMailToEmails().includes("sesoko@neomagnetic.com"));
+    assert.ok(defaultPeriodMailCcEmails().includes("lee@neomagnetic.com"));
+    assert.equal(defaultPeriodMailToEmails().includes("produce@neomagnetic.com"), true);
   });
 });
 

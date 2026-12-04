@@ -2,6 +2,11 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { PERIOD_MAIL_IMAGE_CID } from "@/lib/period-mail-body";
+import {
+  defaultPeriodMailCcEmails,
+  defaultPeriodMailToEmails,
+  extractEmailAddress,
+} from "@/lib/period-mail-shared";
 
 export const PERIOD_MAIL_SETTING_KEY = "period_mail:v1";
 
@@ -14,72 +19,83 @@ export type PeriodMailSettings = {
   defaultSubjectPrefix: string;
 };
 
-const DEFAULT_SETTINGS: PeriodMailSettings = {
-  recipients: [],
-  cc: [],
-  outlookFrom: null,
-  defaultSubjectPrefix: "납품예상 일정표",
-};
+function buildDefaultSettings(): PeriodMailSettings {
+  return {
+    recipients: defaultPeriodMailToEmails(),
+    cc: defaultPeriodMailCcEmails(),
+    outlookFrom: null,
+    defaultSubjectPrefix: "납품예상 일정표",
+  };
+}
 
 function isEmail(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  return Boolean(extractEmailAddress(value));
 }
 
 export function parseRecipientList(raw: string): string[] {
-  return [...new Set(
-    raw
-      .split(/[,;\n]+/)
-      .map((item) => item.trim())
-      .filter(Boolean),
-  )];
+  return [
+    ...new Set(
+      raw
+        .split(/[,;\n]+/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 export function normalizeRecipients(values: string[]): { emails: string[]; invalid: string[] } {
   const emails: string[] = [];
   const invalid: string[] = [];
   for (const value of values) {
-    if (isEmail(value)) emails.push(value);
-    else invalid.push(value);
+    const email = extractEmailAddress(value);
+    if (email) emails.push(email);
+    else if (value.trim()) invalid.push(value.trim());
   }
   return { emails: [...new Set(emails)], invalid };
 }
 
 export async function readPeriodMailSettings(): Promise<PeriodMailSettings> {
+  const defaults = buildDefaultSettings();
   const row = await prisma.appSetting.findUnique({ where: { key: PERIOD_MAIL_SETTING_KEY } });
-  if (!row?.value) return { ...DEFAULT_SETTINGS };
+  if (!row?.value) return defaults;
   try {
     const parsed = JSON.parse(row.value) as Partial<PeriodMailSettings>;
-    const recipients = Array.isArray(parsed.recipients)
+    const recipientsRaw = Array.isArray(parsed.recipients)
       ? parsed.recipients.filter((item): item is string => typeof item === "string")
       : [];
-    const cc = Array.isArray(parsed.cc)
+    const ccRaw = Array.isArray(parsed.cc)
       ? parsed.cc.filter((item): item is string => typeof item === "string")
       : [];
+    const recipients = normalizeRecipients(recipientsRaw).emails;
+    const cc = normalizeRecipients(ccRaw).emails;
     const outlookFromRaw =
       typeof parsed.outlookFrom === "string" ? parsed.outlookFrom.trim() : "";
     const outlookFrom =
-      outlookFromRaw && isEmail(outlookFromRaw) ? outlookFromRaw : DEFAULT_SETTINGS.outlookFrom;
+      outlookFromRaw && isEmail(outlookFromRaw) ? extractEmailAddress(outlookFromRaw) : defaults.outlookFrom;
     return {
-      recipients: normalizeRecipients(recipients).emails,
-      cc: normalizeRecipients(cc).emails,
+      // 예전에 빈 배열로 저장된 경우에도 현장 기본 명단을 쓴다.
+      recipients: recipients.length ? recipients : defaults.recipients,
+      cc: cc.length ? cc : defaults.cc,
       outlookFrom,
       defaultSubjectPrefix:
         typeof parsed.defaultSubjectPrefix === "string" && parsed.defaultSubjectPrefix.trim()
           ? parsed.defaultSubjectPrefix.trim().slice(0, 80)
-          : DEFAULT_SETTINGS.defaultSubjectPrefix,
+          : defaults.defaultSubjectPrefix,
     };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return defaults;
   }
 }
 
 export async function writePeriodMailSettings(settings: PeriodMailSettings): Promise<void> {
+  const defaults = buildDefaultSettings();
   const outlookFromRaw = settings.outlookFrom?.trim() || "";
+  const outlookFromEmail = extractEmailAddress(outlookFromRaw);
   const value = JSON.stringify({
     recipients: normalizeRecipients(settings.recipients).emails,
     cc: normalizeRecipients(settings.cc ?? []).emails,
-    outlookFrom: outlookFromRaw && isEmail(outlookFromRaw) ? outlookFromRaw : null,
-    defaultSubjectPrefix: settings.defaultSubjectPrefix.slice(0, 80) || DEFAULT_SETTINGS.defaultSubjectPrefix,
+    outlookFrom: outlookFromEmail,
+    defaultSubjectPrefix: settings.defaultSubjectPrefix.slice(0, 80) || defaults.defaultSubjectPrefix,
   } satisfies PeriodMailSettings);
   await prisma.appSetting.upsert({
     where: { key: PERIOD_MAIL_SETTING_KEY },

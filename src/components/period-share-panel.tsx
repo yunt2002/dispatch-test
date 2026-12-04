@@ -6,7 +6,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toPng } from "html-to-image";
 import { weekRangeMonSun } from "@/lib/calendar-date";
 import { formatMailSheetDate, periodMailRangeLabel } from "@/lib/period-mail-body";
-import { PERIOD_MAIL_CAPTURE_MAX_WIDTH_PX } from "@/lib/period-mail-shared";
+import {
+  PERIOD_MAIL_CAPTURE_MAX_WIDTH_PX,
+  periodMailRecipientLinesForUi,
+} from "@/lib/period-mail-shared";
 import type { DeliveryExportRow } from "@/lib/delivery-schedule-model";
 import { PeriodMailTable } from "@/components/period-mail-table";
 
@@ -161,8 +164,8 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             data.transport.fromAddress?.trim() ||
             "",
         );
-        setRecipients(data.settings.recipients.join("\n"));
-        setCc((data.settings.cc ?? []).join("\n"));
+        setRecipients(periodMailRecipientLinesForUi(data.settings.recipients, "to"));
+        setCc(periodMailRecipientLinesForUi(data.settings.cc ?? [], "cc"));
         setSubject((current) => current || data.settings.defaultSubjectPrefix);
       } catch {
         if (!cancelled) {

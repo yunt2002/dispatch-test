@@ -3,6 +3,7 @@ import {
   buildPeriodMailBodyParts,
   periodMailRangeLabel,
 } from "@/lib/period-mail-body";
+import { outlookAddressLinesForEmails } from "@/lib/period-mail-shared";
 
 export const OUTLOOK_MAIL_JSON_NAME = "mail.json";
 export const OUTLOOK_MAIL_MAX_IMAGES = 21;
@@ -89,14 +90,16 @@ export function buildOutlookPeriodMailJson(input: {
     },
   };
   const parts = buildPeriodMailBodyParts(start, end, bodyOptions);
+  const toLines = outlookAddressLinesForEmails(input.to, "to");
+  const ccLines = input.cc?.length ? outlookAddressLinesForEmails(input.cc, "cc") : [];
   return {
     version: 1,
     provider: "outlook-desktop",
     start,
     end,
     ...(from ? { from } : {}),
-    to: [...input.to],
-    ...(input.cc?.length ? { cc: [...input.cc] } : {}),
+    to: toLines,
+    ...(ccLines.length ? { cc: ccLines } : {}),
     subject: buildOutlookPeriodMailSubject(
       start,
       end,
