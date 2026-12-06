@@ -6,6 +6,13 @@ import {
   outlookPeriodPackageZipName,
 } from "./outlook-period-mail-package";
 import { buildZipStore, crc32 } from "./zip-store";
+import { windowsBatchBytes } from "./outlook-helper-assets";
+
+describe("Windows installer format", () => {
+  it("converts mixed line endings to CRLF without doubling existing CRs", () => {
+    assert.equal(new TextDecoder().decode(windowsBatchBytes("one\ntwo\r\nthree\rfour")), "one\r\ntwo\r\nthree\r\nfour");
+  });
+});
 
 describe("outlook period mail package", () => {
   it("builds mail.json with excel file name and draft-only default", () => {

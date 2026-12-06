@@ -3,6 +3,11 @@ import { join } from "node:path";
 
 const HELPER_DIR = join(process.cwd(), "tools", "outlook-period-mail");
 
+/** Windows cmd.exe requires CRLF even when deployed from an LF-only Git checkout. */
+export function windowsBatchBytes(text: string): Uint8Array {
+  return new TextEncoder().encode(text.replace(/\r\n|\r|\n/g, "\r\n"));
+}
+
 export const OUTLOOK_HELPER_BAT_NAME = "메일초안열기.bat";
 export const OUTLOOK_HELPER_PS1_NAME = "Open-OutlookDraft.ps1";
 export const OUTLOOK_HELPER_README_NAME = "사용법.txt";
@@ -29,7 +34,7 @@ export function loadOutlookHelperZipFiles(): { name: string; data: Uint8Array }[
   const enc = new TextEncoder();
   return [
     { name: OUTLOOK_HELPER_README_NAME, data: enc.encode(OUTLOOK_HELPER_HOWTO) },
-    { name: OUTLOOK_HELPER_BAT_NAME, data: enc.encode(readHelperText(OUTLOOK_HELPER_BAT_NAME)) },
+    { name: OUTLOOK_HELPER_BAT_NAME, data: windowsBatchBytes(readHelperText(OUTLOOK_HELPER_BAT_NAME)) },
     { name: OUTLOOK_HELPER_PS1_NAME, data: enc.encode(readHelperText(OUTLOOK_HELPER_PS1_NAME)) },
   ];
 }
