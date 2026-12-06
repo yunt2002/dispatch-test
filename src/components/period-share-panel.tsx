@@ -235,7 +235,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
     return qs ? `${pathname}?${qs}` : pathname;
   }
 
-  async function downloadOutlookPackage() {
+  async function downloadOutlookPackage(openOnPc = false) {
     setOutlookBusy(true);
     setMessage(null);
     try {
@@ -306,6 +306,22 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
       }
 
       const blob = await res.blob();
+      if (openOnPc) {
+        let localResponse: Response;
+        try {
+          localResponse = await fetch("http://127.0.0.1:47831/draft", {
+            method: "POST",
+            headers: { "Content-Type": "application/zip" },
+            body: blob,
+          });
+        } catch {
+          throw new Error("PC 메일 도우미에 연결할 수 없습니다. 도우미가 실행 중인지, 브라우저의 로컬 네트워크 접근이 허용되어 있는지 확인하세요.");
+        }
+        const result = (await localResponse.json().catch(() => ({}))) as { error?: string };
+        if (!localResponse.ok) throw new Error(result.error || "Outlook 초안을 열지 못했습니다.");
+        setMessage({ tone: "ok", text: "Outlook 초안을 열었습니다. 받는 사람과 첨부 파일을 확인한 후 직접 보내세요." });
+        return;
+      }
       const disposition = res.headers.get("Content-Disposition") ?? "";
       const utfName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
       const plainName = disposition.match(/filename="([^"]+)"/i)?.[1];
@@ -326,7 +342,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
     } catch (error) {
       setMessage({
         tone: "error",
-        text: friendlyPeriodMailError(error, "Outlook용 패키지 받기에 실패했습니다."),
+        text: openOnPc && error instanceof Error ? error.message : friendlyPeriodMailError(error, "Outlook용 패키지 받기에 실패했습니다."),
       });
     } finally {
       setOutlookBusy(false);
@@ -414,10 +430,8 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           <div>
             <h2>기간 공유 · 메일</h2>
             <p className="period-share-lead">
-              <strong>Outlook용 패키지 받기</strong> → ZIP 압축 해제 →{" "}
-              <strong>메일초안열기.bat</strong> 실행. 받는/참조는 Outlook 헤더에만 넣고, 본문에는{" "}
-              <strong>기간 전체 일정표 사진 1장</strong>(가로형 비율) + 엑셀 첨부가 들어갑니다.
-              보낼 때마다 ZIP을 새로 받으세요. 기본 기간은 이번 주(월~일)입니다.
+              PC 메일 도우미가 실행 중이면 <strong>Outlook 초안 열기</strong>로 일정표 사진과 엑셀을 자동으로 준비합니다.
+              초안을 확인한 뒤 직접 보내세요. 도우미를 사용할 수 없으면 Outlook용 패키지를 받을 수 있습니다.
             </p>
           </div>
           <Link
@@ -515,9 +529,20 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           <a className="dispatch-secondary-button" href={downloadHref}>
             기간 엑셀 받기
           </a>
+          <a className="dispatch-secondary-button" href="/api/schedule/outlook-helper">
+            PC 메일 도우미 설치 파일 받기
+          </a>
           <button
             type="button"
             className="dispatch-primary-button"
+            disabled={outlookBusy || entriesLoading || !entries.length || !fromAddress.trim() || !recipients.trim()}
+            onClick={() => void downloadOutlookPackage(true)}
+          >
+            {outlookBusy ? "초안 준비 중…" : "Outlook 초안 열기"}
+          </button>
+          <button
+            type="button"
+            className="dispatch-secondary-button"
             disabled={
               outlookBusy ||
               entriesLoading ||

@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
       "./prisma/schema.prisma",
     ],
     "/api/schedule/period-mail-outlook": ["./tools/outlook-period-mail/**"],
+    "/api/schedule/outlook-helper": ["./tools/outlook-period-mail/**"],
   },
 };
 
