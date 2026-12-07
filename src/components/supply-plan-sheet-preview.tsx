@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   applyEditedSupplyPlanDay,
@@ -26,6 +26,9 @@ import { formatSheetDate } from "@/lib/format";
 import { buildSupplyPlanWorkView } from "@/lib/supply-plan-work-view";
 
 type ViewMode = "work" | "excel";
+const subscribeHydration = () => () => {};
+const isHydrated = () => true;
+const isServer = () => false;
 
 export function SupplyPlanSheetPreview({
   snapshot,
@@ -621,16 +624,13 @@ function WorkQtyInput({
   label: string;
   onChange: (text: string) => void;
 }) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribeHydration, isHydrated, isServer);
   const [value, setValue] = useState(text);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
+  const [previousText, setPreviousText] = useState(text);
+  if (previousText !== text) {
+    setPreviousText(text);
     setValue(text);
-  }, [text]);
+  }
 
   if (!mounted) {
     return (
@@ -763,16 +763,13 @@ function SupplyPlanCell({
   const left = stickyLeftPx(colIndex, stickyCols, colWidths, row);
   const sticky = left != null;
   const multiline = cell.text.includes("\n") || cell.role === "title";
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribeHydration, isHydrated, isServer);
   const [value, setValue] = useState(cell.text);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
+  const [previousText, setPreviousText] = useState(cell.text);
+  if (previousText !== cell.text) {
+    setPreviousText(cell.text);
     setValue(cell.text);
-  }, [cell.text]);
+  }
 
   const ariaLabel =
     cell.role === "date"

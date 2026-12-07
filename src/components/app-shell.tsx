@@ -6,7 +6,7 @@ import { useState, type MouseEvent } from "react";
 import { ensureSupplyPlanSaved } from "@/components/supply-plan-sync";
 
 const DAILY = [
-  { href: "/help", label: "사용설명서", match: (p: string, _q?: URLSearchParams) => p.startsWith("/help") },
+  { href: "/help", label: "사용설명서", match: (p: string) => p.startsWith("/help") },
   {
     href: "/",
     label: "기간 공유",

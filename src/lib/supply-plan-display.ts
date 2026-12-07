@@ -802,7 +802,7 @@ export function addSupplyPlanDateColumn(
       insertCol: dateColumnInsertIndex(sheet.rows[block.headerIndex]!, isoDate),
     }));
 
-    let rows = sheet.rows.map((row) => [...row]);
+    const rows = sheet.rows.map((row) => [...row]);
     // 아래쪽 블록부터 끼워 위쪽 splice가 아래 rowIndex를 밀지 않게 한다.
     for (const block of [...planned].sort((a, b) => b.rowStart - a.rowStart)) {
       const { insertCol, headerIndex, rowStart, rowEnd } = block;
@@ -871,7 +871,8 @@ export function removeSupplyPlanDateColumn(
           const nextSpan = span - 1;
           if (nextSpan > 1) next[c] = { ...cell, colSpan: nextSpan };
           else {
-            const { colSpan: _ignored, ...rest } = cell;
+            const rest = { ...cell };
+            delete rest.colSpan;
             next[c] = rest;
           }
         }

@@ -306,7 +306,7 @@ export function parseDailySupplyPlan(
       continue;
     }
 
-    let beforeCount = rows.length;
+    const beforeCount = rows.length;
     const maxRow = Math.min(sheet.rowCount || 0, 400);
 
     for (let r = 1; r <= maxRow; r++) {

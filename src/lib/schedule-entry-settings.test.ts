@@ -77,7 +77,7 @@ test("신청·확정만 지우고 설정 키도 정리한다", async () => {
     {
       scheduleEntry: {
         async findMany({ where }) {
-          const statusFilter = (where as { AND: [{}, { status: { in: string[] } }] }).AND[1].status.in;
+          const statusFilter = (where as { AND: [unknown, { status: { in: string[] } }] }).AND[1].status.in;
           return entries.filter((row) => statusFilter.includes(row.status)).map((row) => ({ id: row.id }));
         },
         async deleteMany({ where }) {

@@ -125,6 +125,12 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
   const initial = useMemo(() => weekRangeAround(boardDate), [boardDate]);
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
+  const [previousBoardDate, setPreviousBoardDate] = useState(boardDate);
+  if (previousBoardDate !== boardDate) {
+    setPreviousBoardDate(boardDate);
+    setStart(initial.start);
+    setEnd(initial.end);
+  }
   const [fromAddress, setFromAddress] = useState("");
   const [recipients, setRecipients] = useState("");
   const [cc, setCc] = useState("");
@@ -138,12 +144,6 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
   const [busy, setBusy] = useState(false);
   const [outlookBusy, setOutlookBusy] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const next = weekRangeAround(boardDate);
-    setStart(next.start);
-    setEnd(next.end);
-  }, [boardDate]);
 
   useEffect(() => {
     if (!shareOpen) return;

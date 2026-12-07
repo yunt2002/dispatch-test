@@ -59,7 +59,7 @@ export function ScheduleRegisterPanel({
   const [excelFile, setExcelFile] = useState<File | null>(null);
   const [excelDragActive, setExcelDragActive] = useState(false);
   const excelInputRef = useRef<HTMLInputElement>(null);
-  const [excelPreview, setExcelPreview] = useState<{
+  const [savedExcelPreview, setExcelPreview] = useState<{
     summary: ExcelDayRegisterSummary;
     newProducts: string[];
     newLocations: string[];
@@ -67,7 +67,10 @@ export function ScheduleRegisterPanel({
     dateCount?: number;
     dateLabel?: string;
   } | null>(null);
-  const [excelError, setExcelError] = useState("");
+  const [previewError, setExcelError] = useState("");
+  const missingRange = active && !!excelFile && dateScope === "range" && !dateStart && !dateEnd;
+  const excelError = missingRange ? "기간 등록을 쓰려면 시작일 또는 종료일을 입력하세요." : previewError;
+  const excelPreview = missingRange ? null : savedExcelPreview;
   const [previewPending, startPreview] = useTransition();
   const isPage = variant === "page";
   const fileInputId = isPage ? "planExcelFile" : "excelFile";
@@ -76,11 +79,8 @@ export function ScheduleRegisterPanel({
 
   useEffect(() => {
     if (!active || !excelFile) return;
-    if (dateScope === "range" && !dateStart && !dateEnd) {
-      setExcelPreview(null);
-      setExcelError("기간 등록을 쓰려면 시작일 또는 종료일을 입력하세요.");
-      return;
-    }
+    if (missingRange) return;
+    let cancelled = false;
     const form = new FormData();
     form.set("file", excelFile);
     form.set("date", date);
@@ -91,6 +91,7 @@ export function ScheduleRegisterPanel({
     }
     startPreview(async () => {
       const result = mode === "supply" ? await previewSupplyPlan(form) : await previewExcelDay(form);
+      if (cancelled) return;
       if ("error" in result && result.error) {
         setExcelPreview(null);
         setExcelError(result.error);
@@ -111,7 +112,8 @@ export function ScheduleRegisterPanel({
         dateLabel: result.dateLabel,
       });
     });
-  }, [active, excelFile, mode, dateScope, dateStart, dateEnd, date]);
+    return () => { cancelled = true; };
+  }, [active, excelFile, mode, dateScope, dateStart, dateEnd, date, missingRange]);
 
   function applyExcelFile(file: File | null, syncInput = false) {
     const error = file ? excelUploadError(file) : null;
@@ -155,6 +157,7 @@ export function ScheduleRegisterPanel({
           aria-selected={mode === "supply"}
           className={mode === "supply" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
           onClick={() => {
+            if (mode === "supply") return;
             setExcelPreview(null);
             setExcelError("");
             setMode("supply");
@@ -168,6 +171,7 @@ export function ScheduleRegisterPanel({
           aria-selected={mode === "excel"}
           className={mode === "excel" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
           onClick={() => {
+            if (mode === "excel") return;
             setExcelPreview(null);
             setExcelError("");
             setMode("excel");
@@ -204,6 +208,7 @@ export function ScheduleRegisterPanel({
                 aria-checked={dateScope === "day"}
                 className={dateScope === "day" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
                 onClick={() => {
+                  if (dateScope === "day") return;
                   setDateScope("day");
                   setExcelPreview(null);
                   setExcelError("");
@@ -217,6 +222,7 @@ export function ScheduleRegisterPanel({
                 aria-checked={dateScope === "range"}
                 className={dateScope === "range" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
                 onClick={() => {
+                  if (dateScope === "range") return;
                   setDateScope("range");
                   setExcelPreview(null);
                   setExcelError("");
@@ -230,6 +236,7 @@ export function ScheduleRegisterPanel({
                 aria-checked={dateScope === "all"}
                 className={dateScope === "all" ? "dispatch-register-mode is-active" : "dispatch-register-mode"}
                 onClick={() => {
+                  if (dateScope === "all") return;
                   setDateScope("all");
                   setExcelPreview(null);
                   setExcelError("");

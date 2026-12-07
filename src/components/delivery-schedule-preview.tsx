@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateDeliveryOpsFields, type DeliveryOpsField } from "@/app/schedule/actions";
 import { deliveryScheduleMeta } from "@/lib/delivery-schedule-meta";
@@ -93,16 +93,17 @@ export function DeliverySchedulePreview({
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [previousInputs, setPreviousInputs] = useState({ date, entries });
+  if (previousInputs.date !== date || previousInputs.entries !== entries) {
+    setPreviousInputs({ date, entries });
+    setDrafts({});
+    setMessage(null);
+  }
 
   const dayRows = useMemo(() => prepareDayRows(date, entries), [date, entries]);
   const mergeSpans = useMemo(() => deliveryMergeSpanMap(dayRows), [dayRows]);
   const visibleIndexes = useMemo(() => visibleHeaderIndexes(dayRows), [dayRows]);
   const otherSupplyDates = supplyDates.filter((item) => item !== date).slice(0, 8);
-
-  useEffect(() => {
-    setDrafts({});
-    setMessage(null);
-  }, [date, entries]);
 
   function draftKey(field: DeliveryOpsField, ids: string[]) {
     return `${field}:${ids.join(",")}`;

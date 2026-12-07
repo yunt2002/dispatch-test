@@ -3,7 +3,6 @@ import { parseJson } from "@/lib/format";
 import type { VehicleRecommendation } from "@/lib/dispatch-group";
 import {
   matchDeliveryCustomer,
-  resolveCustomerAddress,
   STALE_DELIVERY_CUSTOMER_ADDRESSES,
 } from "@/lib/delivery-customers";
 import {

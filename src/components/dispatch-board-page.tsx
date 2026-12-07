@@ -13,7 +13,6 @@ import { prisma } from "@/lib/prisma";
 import { computeShipmentWeightKg } from "@/lib/pallet-weight";
 import { matchProductLoading } from "@/lib/product-loading";
 import { findCustomProduct, readCustomProduct } from "@/lib/custom-product";
-import { HIDDEN_PRODUCT_PREFIX } from "@/lib/product-visibility";
 import { applyProductLoadingIfNeeded } from "@/lib/product-loading-apply";
 import { getDispatchSettings } from "@/lib/settings";
 import { matchRouteZone } from "@/lib/route-master";
@@ -100,7 +99,7 @@ export default async function HomePage({
   await migrateScheduleEntryOpsCleanupIfNeeded(prisma);
 
   const loadSupply = view === "supply" || view === "delivery";
-  const [regions, scheduleDates, vehicles, settings, customProducts, hiddenProducts, supplyPlanSnapshot] = await Promise.all([
+  const [regions, scheduleDates, vehicles, settings, customProducts, supplyPlanSnapshot] = await Promise.all([
     prisma.regionMaster.findMany({ orderBy: { locationName: "asc" } }),
     prisma.scheduleEntry.findMany({
       distinct: ["deliveryDate"],
@@ -113,7 +112,6 @@ export default async function HomePage({
     }),
     getDispatchSettings(),
     prisma.product.findMany({ where: { productCode: { startsWith: "USER-" } }, select: { productName: true, specialLoadingCondition: true, isActive: true }, orderBy: { productName: "asc" } }),
-    prisma.appSetting.findMany({ where: { key: { startsWith: HIDDEN_PRODUCT_PREFIX } }, select: { value: true } }),
     loadSupply ? readSupplyPlanDisplay() : Promise.resolve(null),
   ]);
 
