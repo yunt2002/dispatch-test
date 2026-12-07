@@ -6,6 +6,7 @@ $script:expectedHash = '92480239264744fe0386a1bd8275786fefa126e3129e56a68e22b52c
 $script:hash = $script:expectedHash
 $script:signatureStatus = 'Valid'
 $script:started = 0
+$script:phases = @()
 function Invoke-WebRequest { param($Uri, $OutFile, [switch]$UseBasicParsing) }
 function Get-FileHash { param($LiteralPath, $Algorithm) [pscustomobject]@{ Hash = $script:hash } }
 function Get-AuthenticodeSignature {
@@ -14,6 +15,10 @@ function Get-AuthenticodeSignature {
 }
 function Test-Path { param($LiteralPath, $PathType) return $true }
 function Remove-Item { param($LiteralPath, [switch]$Force, $ErrorAction) }
+function Set-Content {
+  param($LiteralPath, $Encoding, [Parameter(ValueFromPipeline=$true)]$Value)
+  process { $script:phases += ($Value | ConvertFrom-Json).stage }
+}
 function Start-Process {
   param($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle)
   $script:started++
@@ -22,8 +27,9 @@ function Start-Process {
   return $process
 }
 $bootstrap = Join-Path $PSScriptRoot 'Install-Python.ps1'
-. $bootstrap
+. $bootstrap -ProgressPath 'C:\fake\progress.json'
 if ($script:started -ne 1) { throw 'Expected verified Python installer to run once.' }
+if (($script:phases -join ',') -ne 'python-download,python-install') { throw 'Expected download and install phases.' }
 $script:hash = 'bad'
 try { . $bootstrap; throw 'Bad hash was accepted.' } catch {
   if ($_.Exception.Message -notmatch 'checksum') { throw }

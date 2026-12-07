@@ -1,3 +1,4 @@
+param([string]$ProgressPath)
 # Official Python 3.14.10 Windows x64 installer, verified against python.org.
 $ErrorActionPreference = 'Stop'
 $url = 'https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.exe'
@@ -9,6 +10,7 @@ if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString
   throw 'Automatic Python setup supports 64-bit x64 Windows only.'
 }
 try {
+  if ($ProgressPath) { '{"stage":"python-download"}' | Set-Content -LiteralPath $ProgressPath -Encoding UTF8 }
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   Invoke-WebRequest -Uri $url -OutFile $tempFile -UseBasicParsing
   if ((Get-FileHash -LiteralPath $tempFile -Algorithm SHA256).Hash -ne $expectedSha256) {
@@ -18,6 +20,7 @@ try {
   if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Python Software Foundation(?:,|$)') {
     throw 'The downloaded Python installer signature is invalid.'
   }
+  if ($ProgressPath) { '{"stage":"python-install"}' | Set-Content -LiteralPath $ProgressPath -Encoding UTF8 }
   $args = @('/quiet', 'InstallAllUsers=0', 'PrependPath=0', 'Include_launcher=0', 'Include_test=0', 'Include_pip=0', ('TargetDir=' + $target))
   # A target path containing spaces must be quoted as a single process argument.
   $args[-1] = '"TargetDir=' + $target + '"'

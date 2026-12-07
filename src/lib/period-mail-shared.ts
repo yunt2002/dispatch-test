@@ -116,8 +116,14 @@ export function shouldUseFactoryPeriodMailTo(emails: string[]): boolean {
 }
 
 export function shouldUseFactoryPeriodMailCc(emails: string[]): boolean {
-  if (!emails.length) return true;
   return sameEmailSet(emails, defaultPeriodMailCcEmails());
+}
+
+/** 기존 설정에 CC 항목이 없을 때만 기본값을 사용한다. 명시적인 빈 배열은 유지한다. */
+export function resolveSavedPeriodMailCc(value: unknown): string[] {
+  if (!Array.isArray(value)) return defaultPeriodMailCcEmails();
+  return [...new Set(value.filter((item): item is string => typeof item === "string")
+    .map(extractEmailAddress).filter((email): email is string => Boolean(email)))];
 }
 
 /** UI 명단: 공장 기본 목록이면 이름 포함 줄, 아니면 메일 한 줄씩 */

@@ -17,6 +17,7 @@ import {
   parseRecipientList,
   periodMailInlineImageStyle,
   periodMailRecipientLinesForUi,
+  resolveSavedPeriodMailCc,
   shouldUseFactoryPeriodMailTo,
 } from "./period-mail-shared";
 
@@ -73,6 +74,13 @@ describe("period mail body", () => {
 });
 
 describe("period mail default roster", () => {
+  it("keeps a deliberately empty CC list while defaulting missing legacy settings", () => {
+    assert.deepEqual(resolveSavedPeriodMailCc(undefined), defaultPeriodMailCcEmails());
+    assert.deepEqual(resolveSavedPeriodMailCc([]), []);
+    assert.equal(periodMailRecipientLinesForUi([], "cc"), "");
+    assert.deepEqual(resolveSavedPeriodMailCc(["user@example.com"]), ["user@example.com"]);
+    assert.equal(periodMailRecipientLinesForUi(["user@example.com"], "cc"), "user@example.com");
+  });
   it("extracts emails from Outlook-style name brackets", () => {
     assert.equal(extractEmailAddress("'영업관리팀' <sales@neomagnetic.com>"), "sales@neomagnetic.com");
     assert.equal(extractEmailAddress('"이연숙 부장님" <lee@neomagnetic.com>'), "lee@neomagnetic.com");

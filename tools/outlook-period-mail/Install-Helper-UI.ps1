@@ -45,71 +45,67 @@ $close.Location = New-Object System.Drawing.Point(365, 245)
 $close.Add_Click({ $form.Close() })
 $form.Controls.Add($close)
 
-function Test-Python([string]$PythonW) {
-  if ($PythonW -match '\\Microsoft\\WindowsApps\\') { return $false }
-  if (-not $PythonW -or -not (Test-Path -LiteralPath $PythonW -PathType Leaf)) { return $false }
-  $pythonExe = Join-Path (Split-Path -Parent $PythonW) 'python.exe'
-  if (-not (Test-Path -LiteralPath $pythonExe -PathType Leaf)) { return $false }
-  try {
-    $check = Start-Process -FilePath $pythonExe -ArgumentList @('-c', '"import sys;sys.exit(sys.version_info<(3,9))"') -PassThru -WindowStyle Hidden
-    if (-not $check.WaitForExit(8000)) { return $false }
-    return $check.ExitCode -eq 0
-  } catch { return $false }
-}
+$script:installProcess = $null
+$script:progressFile = $null
+$script:currentStage = ''
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 250
+$form.Add_FormClosing({ param($sender, $eventArgs) if ($timer.Enabled) { $eventArgs.Cancel = $true } })
+$timer.Add_Tick({
+  $progress = $null
+  if ($script:progressFile -and (Test-Path -LiteralPath $script:progressFile)) {
+    try { $progress = Get-Content -LiteralPath $script:progressFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+  }
+  if ($progress -and $progress.stage -ne 'error') {
+    $script:currentStage = [string]$progress.stage
+    switch ($progress.stage) {
+      'python-check' { $status.Text = 'Python 설치 여부를 확인하고 있습니다...' }
+      'python-download' { $status.Text = "공식 Python을 내려받고 확인하고 있습니다...`r`n인터넷 연결에 따라 몇 분 걸릴 수 있습니다." }
+      'python-install' { $status.Text = 'Python을 설치하고 있습니다. 잠시 기다려 주세요...' }
+      'helper-install' { $status.Text = '메일 도우미를 설치하고 실행을 확인하고 있습니다...' }
+    }
+  }
+  $script:installProcess.Refresh()
+  if (-not $script:installProcess.HasExited) { return }
+  $timer.Stop()
+  $close.Enabled = $true
+  if ($script:installProcess.ExitCode -eq 0 -and $progress -and $progress.stage -eq 'complete') {
+    $status.ForeColor = [System.Drawing.Color]::FromArgb(20, 115, 65)
+    $status.Text = "설치가 완료됐습니다. 도우미가 정상 실행 중입니다.`r`n배차 웹의 기간 공유에서 ‘Outlook 초안 열기’를 눌러 주세요.`r`n메일은 Outlook에서 확인한 뒤 직접 보냅니다."
+    $install.Text = '설치 완료'
+  } else {
+    $status.ForeColor = [System.Drawing.Color]::Firebrick
+    if ($progress -and $progress.failedStage) { $script:currentStage = [string]$progress.failedStage }
+    $message = switch ($script:currentStage) {
+      'python-download' { 'Python 다운로드 또는 파일 확인에 실패했습니다. 인터넷 연결과 보안 설정을 확인해 주세요.' }
+      'python-install' { 'Python 설치에 실패했습니다. 회사 PC의 보안 설정과 디스크 공간을 확인해 주세요.' }
+      'helper-install' { '메일 도우미 실행에 실패했습니다. 보안 설정과 포트 47831 사용 여부를 확인해 주세요.' }
+      default { '설치 파일과 회사 PC의 보안 설정을 확인해 주세요.' }
+    }
+    $status.Text = "설치하지 못했습니다.`r`n$message"
+    $install.Enabled = $true
+    $install.Text = '다시 시도'
+  }
+  if ($script:progressFile) { Remove-Item -LiteralPath $script:progressFile -Force -ErrorAction SilentlyContinue }
+})
 
 $install.Add_Click({
   $install.Enabled = $false
   $close.Enabled = $false
+  $script:currentStage = ''
   $status.ForeColor = [System.Drawing.Color]::FromArgb(40, 80, 145)
-  $status.Text = "설치 중입니다. 잠시만 기다려 주세요...`r`n기존 도우미를 확인하고 새 버전을 실행합니다."
-  $form.Refresh()
-
+  $status.Text = '설치를 준비하고 있습니다...'
   try {
-    $python = Get-Command pythonw.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
-    if (-not (Test-Python $python)) {
-      $python = Join-Path $env:LOCALAPPDATA 'DispatchOutlookHelper\Python314\pythonw.exe'
-    }
-    if (-not (Test-Python $python)) {
-      $root = Join-Path $env:LOCALAPPDATA 'Programs\Python'
-      $python = Get-ChildItem -LiteralPath $root -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue |
-        Sort-Object Name -Descending |
-        ForEach-Object { Join-Path $_.FullName 'pythonw.exe' } |
-        Where-Object { Test-Python $_ } | Select-Object -First 1
-    }
-    if (-not $python) {
-      $registryPaths = @('HKCU:\Software\Python\PythonCore\*\InstallPath', 'HKLM:\Software\Python\PythonCore\*\InstallPath', 'HKLM:\Software\WOW6432Node\Python\PythonCore\*\InstallPath')
-      $python = Get-ItemProperty -Path $registryPaths -ErrorAction SilentlyContinue |
-        ForEach-Object { if ($_.'(default)') { Join-Path $_.'(default)' 'pythonw.exe' } } |
-        Where-Object { Test-Python $_ } | Select-Object -First 1
-    }
-    if (-not $python) {
-      $status.Text = "Python이 없어 공식 설치 파일을 내려받고 있습니다.`r`n인터넷 연결에 따라 몇 분 걸릴 수 있습니다."
-      $form.Refresh()
-      $pythonSetup = Join-Path $PSScriptRoot 'Install-Python.ps1'
-      if (-not (Test-Path -LiteralPath $pythonSetup -PathType Leaf)) { throw 'Python 설치 파일이 없습니다. ZIP 전체를 다시 받아 압축을 풀어 주세요.' }
-      $setupProcess = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $pythonSetup + '"')) -PassThru -WindowStyle Hidden
-      if (-not $setupProcess.WaitForExit(660000)) { throw 'Python 설치 시간이 초과됐습니다. 인터넷 연결과 보안 설정을 확인해 주세요.' }
-      $python = Join-Path $env:LOCALAPPDATA 'DispatchOutlookHelper\Python314\pythonw.exe'
-      if ($setupProcess.ExitCode -ne 0 -or -not (Test-Python $python)) { throw 'Python 자동 설치에 실패했습니다. 인터넷 연결과 회사 PC의 보안 설정을 확인해 주세요.' }
-      $status.Text = "Python 설치가 완료됐습니다.`r`n메일 도우미를 설치하고 실행을 확인합니다."
-      $form.Refresh()
-    }
-    $env:PYTHONW = $python
-    $env:DEST = Join-Path $env:LOCALAPPDATA 'DispatchOutlookHelper'
-    $installer = Join-Path $PSScriptRoot 'Install-Helper.ps1'
-    if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw '설치 파일이 없습니다. ZIP 전체를 압축 해제한 뒤 다시 실행해 주세요.' }
-    $process = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $installer + '"')) -PassThru -WindowStyle Hidden
-    if (-not $process.WaitForExit(30000)) { throw '설치 응답 시간이 초과됐습니다. 잠시 후 다시 시도해 주세요.' }
-    if ($process.ExitCode -ne 0) { throw '도우미를 실행하지 못했습니다. Python과 회사 PC의 보안 설정, 포트 47831 사용 여부를 확인해 주세요.' }
-    $status.ForeColor = [System.Drawing.Color]::FromArgb(20, 115, 65)
-    $status.Text = "설치가 완료됐습니다. 도우미가 정상 실행 중입니다.`r`n배차 웹의 기간 공유에서 ‘Outlook 초안 열기’를 눌러 주세요.`r`n메일은 Outlook에서 확인한 뒤 직접 보냅니다."
-    $install.Text = '설치 완료'
+    $workflow = Join-Path $PSScriptRoot 'Install-Workflow.ps1'
+    if (-not (Test-Path -LiteralPath $workflow -PathType Leaf)) { throw 'missing' }
+    $script:progressFile = Join-Path ([IO.Path]::GetTempPath()) ('dispatch-install-' + [guid]::NewGuid().ToString('N') + '.json')
+    $script:installProcess = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $workflow + '"'), '-ProgressPath', ('"' + $script:progressFile + '"')) -PassThru -WindowStyle Hidden
+    $timer.Start()
   } catch {
     $status.ForeColor = [System.Drawing.Color]::Firebrick
-    $status.Text = "설치하지 못했습니다.`r`n$($_.Exception.Message)"
+    $status.Text = '설치 파일을 열지 못했습니다. ZIP을 다시 받아 전체 압축을 풀어 주세요.'
     $install.Enabled = $true
     $install.Text = '다시 시도'
-  } finally {
     $close.Enabled = $true
   }
 })

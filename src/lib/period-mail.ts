@@ -7,6 +7,7 @@ import {
   defaultPeriodMailToEmails,
   extractEmailAddress,
   parseRecipientList,
+  resolveSavedPeriodMailCc,
   shouldUseFactoryPeriodMailTo,
 } from "@/lib/period-mail-shared";
 
@@ -56,22 +57,17 @@ export async function readPeriodMailSettings(): Promise<PeriodMailSettings> {
     const recipientsRaw = Array.isArray(parsed.recipients)
       ? parsed.recipients.filter((item): item is string => typeof item === "string")
       : [];
-    const ccRaw = Array.isArray(parsed.cc)
-      ? parsed.cc.filter((item): item is string => typeof item === "string")
-      : [];
     const recipientsParsed = normalizeRecipients(recipientsRaw).emails;
-    const ccParsed = normalizeRecipients(ccRaw).emails;
+    const ccParsed = resolveSavedPeriodMailCc(parsed.cc);
     const outlookFromRaw =
       typeof parsed.outlookFrom === "string" ? parsed.outlookFrom.trim() : "";
     const outlookFrom =
       outlookFromRaw && isEmail(outlookFromRaw) ? extractEmailAddress(outlookFromRaw) : defaults.outlookFrom;
     const healTo = shouldUseFactoryPeriodMailTo(recipientsParsed);
-    const useFactoryCc = !ccParsed.length;
     const settings: PeriodMailSettings = {
       // 빈 To·참조 명단이 To에 들어간 경우 → 현장 기본 To로 복구
       recipients: healTo ? defaults.recipients : recipientsParsed,
-      // 빈 CC는 읽기 때 기본 참조를 쓰되, 의도적으로 비운 저장을 매번 DB에 다시 쓰지는 않는다.
-      cc: useFactoryCc ? defaults.cc : ccParsed,
+      cc: ccParsed,
       outlookFrom,
       defaultSubjectPrefix:
         typeof parsed.defaultSubjectPrefix === "string" && parsed.defaultSubjectPrefix.trim()
