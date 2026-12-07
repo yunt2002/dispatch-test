@@ -557,9 +557,6 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           <a className="dispatch-secondary-button" href="/api/schedule/outlook-helper">
             PC 메일 도우미 설치 파일 받기
           </a>
-          <a className="dispatch-secondary-button" href="/downloads/DispatchMailSetup.exe" download>
-            Python 없는 설치 파일 받기 (시험용)
-          </a>
           <button
             type="button"
             className="dispatch-primary-button"
@@ -592,9 +589,6 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             {busy ? "보내는 중…" : "서버로 메일 보내기"}
           </button>
         </div>
-        <p className="period-share-transport">
-          시험용 설치 파일은 Python을 별도로 설치하지 않지만, 일부 회사 PC에서 실행이 제한될 수 있습니다. 기존 설치 파일도 계속 사용할 수 있습니다.
-        </p>
         <details className="period-share-install-help">
           <summary>유의사항 · 도우미 설치 파일이 열리지 않을 때</summary>
           <p>배차 시스템에서 받은 ZIP을 압축 해제한 후, 아래 순서로 확인하세요.</p>
