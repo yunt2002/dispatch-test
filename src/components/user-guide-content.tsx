@@ -323,7 +323,7 @@ export const USER_GUIDE_SECTIONS = [
         <p>처음 한 번만 Windows PC에 메일 도우미를 설치합니다. 클래식 Outlook과 Python 3이 설치되어 있어야 합니다.</p>
         <ol>
           <li>홈 <strong>기간 공유 → PC 메일 도우미 설치 파일 받기</strong>를 누릅니다.</li>
-          <li>받은 ZIP을 압축 해제하고 <strong>도우미설치.bat</strong>을 실행합니다. 설치가 끝나면 도우미는 Windows 로그인 시 자동으로 실행됩니다.</li>
+          <li>받은 ZIP을 압축 해제하고 <strong>도우미설치.bat</strong>을 실행한 뒤 설치 창에서 <strong>설치 시작</strong>을 누릅니다. 정상 실행 확인 후 설치 완료가 표시되며, 이후 Windows 로그인 시 자동으로 실행됩니다.</li>
           <li>기간 공유에서 시작일·종료일, 보내는 사람, 받는 사람과 참조를 확인하고 <strong>Outlook 초안 열기</strong>를 누릅니다.</li>
           <li>Outlook에 열린 초안의 보내는 계정, 수신자·참조, 일정표 사진과 엑셀 첨부를 확인하고 직접 <strong>보내기</strong>를 누릅니다.</li>
         </ol>
