@@ -2,6 +2,12 @@
 
 회사 PC의 **Outlook 데스크톱**으로 기간 납품 엑셀 메일 초안을 엽니다.
 
+## Python 없는 설치 파일 (시험용)
+
+Python을 별도로 설치하지 않는 `DispatchMailSetup.exe`는 `build-exe.ps1`로 빌드할 수 있습니다.
+빌드 PC에는 Python과 PyInstaller가 필요하며, 결과물은 프로젝트의 `.outlook-build/dist`에 생성됩니다.
+웹의 **Python 없는 설치 파일 받기 (시험용)**에서 내려받을 수 있습니다. Windows 애플리케이션 제어 정책이 실행을 차단한 환경에서는 설치·초안 생성 검증을 마치지 못했으므로, 정책이 허용하는 PC에서 시험하기 전까지 기존 ZIP 설치 방식을 계속 사용합니다.
+
 ## PC 도우미 설치 후 쓰기
 
 클래식 Outlook과 Python 3 (`pythonw.exe`)이 필요합니다. 설치기는 PATH와

@@ -63,3 +63,4 @@ next-env.d.ts
 /solver/__pycache__/
 /solver/**/__pycache__/
 *.pyc
+/.outlook-build/

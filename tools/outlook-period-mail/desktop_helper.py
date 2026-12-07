@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import zipfile
@@ -125,4 +126,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if "--self-test" in sys.argv:
+        if not (ROOT / "Open-OutlookDraft.ps1").is_file():
+            raise SystemExit(1)
+        raise SystemExit(0)
     ThreadingHTTPServer(("127.0.0.1", 47831), Handler).serve_forever()
