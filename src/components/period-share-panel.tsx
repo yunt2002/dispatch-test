@@ -12,6 +12,7 @@ import {
 } from "@/lib/period-mail-shared";
 import type { DeliveryExportRow } from "@/lib/delivery-schedule-model";
 import { PeriodMailTable } from "@/components/period-mail-table";
+import { periodMailSnapshot } from "@/lib/period-mail-snapshot";
 
 type Transport = {
   ready: boolean;
@@ -292,6 +293,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           note,
           saveRecipients: false,
           displayOnly: true,
+          previewSnapshot: periodMailSnapshot(entries),
           imageBase64,
         }),
       });
@@ -415,6 +417,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           subject: subject.trim() || undefined,
           note,
           saveRecipients,
+          previewSnapshot: periodMailSnapshot(entries),
           imageBase64,
         }),
       });

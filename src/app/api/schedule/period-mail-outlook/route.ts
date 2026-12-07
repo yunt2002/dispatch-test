@@ -20,6 +20,7 @@ import { parsePeriodMailPngBase64 } from "@/lib/period-mail-image";
 import { collectPeriodMailImagePayloads } from "@/lib/period-mail-shared";
 import { buildZipStore } from "@/lib/zip-store";
 import { prisma } from "@/lib/prisma";
+import { periodMailSnapshot } from "@/lib/period-mail-snapshot";
 
 export const runtime = "nodejs";
 
@@ -40,6 +41,7 @@ export async function POST(request: NextRequest) {
     imageBase64?: string;
     /** 기간 전체 표 사진(보통 1장). 길면 분할 캡처도 허용 */
     imageBase64List?: string[];
+    previewSnapshot?: string;
   } | null;
 
   if (!body) {
@@ -119,6 +121,9 @@ export async function POST(request: NextRequest) {
       { error: "보낼 일정표가 없습니다. 기간에 등록된 납품이 있는지 확인하세요." },
       { status: 400 },
     );
+  }
+  if (typeof body.previewSnapshot !== "string" || body.previewSnapshot !== periodMailSnapshot(entries)) {
+    return Response.json({ error: "미리보기 이후 일정이 변경되었습니다. 기간을 다시 선택해 일정을 새로 불러온 뒤 다시 시도하세요." }, { status: 409 });
   }
 
   const note = (body.note ?? "").trim().slice(0, 2000);

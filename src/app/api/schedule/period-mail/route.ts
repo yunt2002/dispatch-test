@@ -17,6 +17,7 @@ import {
 } from "@/lib/period-mail";
 import { collectPeriodMailImagePayloads } from "@/lib/period-mail-shared";
 import { prisma } from "@/lib/prisma";
+import { periodMailSnapshot } from "@/lib/period-mail-snapshot";
 
 export const runtime = "nodejs";
 
@@ -113,6 +114,7 @@ export async function POST(request: NextRequest) {
     imageBase64?: string;
     /** 일자별로 나눈 PNG 목록 */
     imageBase64List?: string[];
+    previewSnapshot?: string;
   } | null;
 
   if (!body) {
@@ -174,12 +176,17 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const count = await prisma.scheduleEntry.count({
+  const currentEntries = await prisma.scheduleEntry.findMany({
     where: {
       deliveryDate: { gte: start, lte: end },
       status: { not: "CANCELLED" },
     },
+    orderBy: [{ deliveryDate: "asc" }, { createdAt: "asc" }],
   });
+  if (typeof body.previewSnapshot !== "string" || body.previewSnapshot !== periodMailSnapshot(currentEntries)) {
+    return Response.json({ error: "미리보기 이후 일정이 변경되었습니다. 기간을 다시 선택해 일정을 새로 불러온 뒤 다시 시도하세요." }, { status: 409 });
+  }
+  const count = currentEntries.length;
 
   // Outlook 패키지·본문과 동일하게 0채움 기간 라벨 사용 (12/01(화)~…)
   const range = periodMailRangeLabel(start, end);
@@ -214,7 +221,7 @@ export async function POST(request: NextRequest) {
   }
 
   const logKey = `period_mail_log:${new Date().toISOString()}:${Math.random().toString(36).slice(2, 8)}`;
-  await prisma.appSetting.create({
+  try { await prisma.appSetting.create({
     data: {
       key: logKey,
       value: JSON.stringify({
@@ -231,7 +238,9 @@ export async function POST(request: NextRequest) {
         attachment: "png-inline",
       }),
     },
-  });
+  }); } catch (error) {
+    console.error("메일은 발송됐으나 발송 기록 저장에 실패했습니다.", error);
+  }
 
   return Response.json({
     ok: true,

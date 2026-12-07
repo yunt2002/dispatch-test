@@ -243,7 +243,7 @@ async function readExcelDayRows(file: File, range: ExcelDateRange) {
 async function finalizeExcelDayRegistration(
   rows: ExcelDayRegisterRow[],
   label: string,
-  options?: { preferredDate?: string; section?: "supply" | "delivery" | "board" },
+  options?: { preferredDate?: string; section?: "supply" | "delivery" | "board"; supplySnapshot?: SupplyPlanDisplaySnapshot },
 ): Promise<never> {
   const dates = [...new Set(rows.map((row) => row.deliveryDate))].sort();
   const focusDate = pickFocusDate(options?.preferredDate, dates);
@@ -416,14 +416,14 @@ async function finalizeExcelDayRegistration(
         recommendation: `${createdRows.length}건 · ${label} · ${dates.length}일`,
         selectedResult: `삭제 ${removedCount} · 품명+${addedProducts} · 지역+${addedRegions}`,
       },
-    });
+    }).catch((error) => console.error("일정은 등록됐으나 기록 저장에 실패했습니다.", error));
     replacement = { removedCount, createdRows };
   } catch (error) {
     const partial =
       completedDates.length > 0
         ? ` · 이미 반영 ${completedDates.length}/${dates.length}일(${completedDates[0]}${
             completedDates.length > 1 ? `~${completedDates[completedDates.length - 1]}` : ""
-          }). 같은 저장을 다시 누르면 남은 날짜부터 덮어씁니다`
+          }). 다시 등록하면 선택한 모든 날짜를 다시 덮어씁니다. 반영된 일정을 확인하고 남은 날짜만 선택해 등록하세요.`
         : "";
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       go({
@@ -447,6 +447,15 @@ async function finalizeExcelDayRegistration(
   }
 
   const { removedCount, createdRows } = replacement;
+  let snapshotWarning: string | null = null;
+  if (options?.supplySnapshot) {
+    try {
+      await writeSupplyPlanDisplay(options.supplySnapshot);
+    } catch (error) {
+      console.error("일정은 등록됐으나 공급계획 화면 저장에 실패했습니다.", error);
+      snapshotWarning = "일정은 저장됐지만 공급계획 원본 화면은 저장하지 못했습니다.";
+    }
+  }
   const matchedPreservedCount = entryData.length - createdRows.length;
   // 보드 날짜에 생성 건이 없으면 실제 데이터가 있는 첫 날짜로 이동
   const createdDates = [...new Set(createdRows.map((item) => item.schedule.deliveryDate))].sort();
@@ -471,6 +480,7 @@ async function finalizeExcelDayRegistration(
     addedRegions ? `신규 지역 ${addedRegions}` : null,
     warnCount ? `물류 미인식 ${warnCount}건(추천 대체)` : null,
     rebalanceDates.length > 1 ? `차량 재배정 ${rebalanceDates.length}일` : null,
+    snapshotWarning,
   ].filter(Boolean);
 
   go({
@@ -541,6 +551,7 @@ export async function registerSupplyPlan(formData: FormData) {
   }
 
   let rows: ExcelDayRegisterRow[];
+  let snapshot: SupplyPlanDisplaySnapshot;
   try {
     const fileError = excelUploadError(file);
     if (fileError) throw new Error(fileError);
@@ -548,7 +559,7 @@ export async function registerSupplyPlan(formData: FormData) {
     const parsed = parseDailySupplyPlan(workbook, range);
     rows = supplyPlanRowsToExcelDayRows(parsed);
     // 원본 시트 화면 저장 — 배차 신청에서 엑셀 그대로 보여 주기
-    await writeSupplyPlanDisplay(extractSupplyPlanDisplay(workbook, file.name));
+    snapshot = extractSupplyPlanDisplay(workbook, file.name);
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 160) : "공급 계획을 읽지 못했습니다.";
     go({ date: preferredDate ?? undefined, error: message });
@@ -566,6 +577,7 @@ export async function registerSupplyPlan(formData: FormData) {
   return finalizeExcelDayRegistration(rows, "공급계획", {
     preferredDate: preferredDate ?? undefined,
     section: "supply",
+    supplySnapshot: snapshot,
   });
 }
 
