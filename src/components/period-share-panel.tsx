@@ -470,6 +470,16 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             닫기
           </Link>
         </div>
+        <details className="period-share-install-help">
+          <summary>유의사항 · 도우미 설치 파일이 열리지 않을 때</summary>
+          <p>배차 시스템에서 받은 ZIP을 압축 해제한 후, 아래 순서로 확인하세요.</p>
+          <ol>
+            <li><strong>도우미설치.bat</strong> 파일을 마우스 오른쪽 버튼으로 클릭하고 <strong>속성</strong>을 선택합니다.</li>
+            <li><strong>일반</strong> 탭 아래쪽의 <strong>보안</strong> 항목에 <strong>차단 해제</strong>가 표시되면 체크합니다.</li>
+            <li><strong>적용 → 확인</strong>을 누른 뒤 설치 파일을 다시 실행합니다.</li>
+          </ol>
+          <p>이 항목은 모든 PC에 표시되지는 않습니다. 배차 시스템에서 받은 파일인지 확인한 후 진행하세요. 스마트 앱 컨트롤이나 회사 보안 정책에 의한 차단은 이 방법으로 해결되지 않을 수 있습니다.</p>
+        </details>
         <div className="period-share-grid">
           <label>
             시작일
@@ -589,16 +599,6 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
             {busy ? "보내는 중…" : "서버로 메일 보내기"}
           </button>
         </div>
-        <details className="period-share-install-help">
-          <summary>유의사항 · 도우미 설치 파일이 열리지 않을 때</summary>
-          <p>배차 시스템에서 받은 ZIP을 압축 해제한 후, 아래 순서로 확인하세요.</p>
-          <ol>
-            <li><strong>도우미설치.bat</strong> 파일을 마우스 오른쪽 버튼으로 클릭하고 <strong>속성</strong>을 선택합니다.</li>
-            <li><strong>일반</strong> 탭 아래쪽의 <strong>보안</strong> 항목에 <strong>차단 해제</strong>가 표시되면 체크합니다.</li>
-            <li><strong>적용 → 확인</strong>을 누른 뒤 설치 파일을 다시 실행합니다.</li>
-          </ol>
-          <p>이 항목은 모든 PC에 표시되지는 않습니다. 배차 시스템에서 받은 파일인지 확인한 후 진행하세요. 스마트 앱 컨트롤이나 회사 보안 정책에 의한 차단은 이 방법으로 해결되지 않을 수 있습니다.</p>
-        </details>
         {message ? (
           <p className={message.tone === "error" ? "period-share-msg is-error" : "period-share-msg"}>
             {message.text}
