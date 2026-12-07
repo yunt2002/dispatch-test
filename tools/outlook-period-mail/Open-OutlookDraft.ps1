@@ -194,9 +194,11 @@ try {
 
   # mail.json 의 from 과 같은 Outlook 계정이 있으면 그 계정으로 송신
   $fromWanted = $null
+  $accountStatus = "unspecified"
   if ($mail.from) { $fromWanted = ([string]$mail.from).Trim().ToLowerInvariant() }
   if ($fromWanted) {
     $matched = $false
+    $accountStatus = "unmatched"
     try {
       foreach ($account in @($outlook.Session.Accounts)) {
         $smtp = $null
@@ -207,12 +209,14 @@ try {
         if ($smtp -and $smtp.Trim().ToLowerInvariant() -eq $fromWanted) {
           $draft.SendUsingAccount = $account
           $matched = $true
+          $accountStatus = "matched"
           Write-Info "송신 계정: $smtp"
           break
         }
       }
     } catch {
       $matched = $false
+      $accountStatus = "unmatched"
     }
     if (-not $matched) {
       Write-Info "보내는 사람($fromWanted)과 같은 Outlook 계정을 못 찾았습니다. 초안에서 From을 직접 고르세요."
@@ -238,6 +242,7 @@ try {
 
   if ($displayOnly) {
     $draft.Display($false)
+    [Console]::Out.WriteLine("DISPATCH_ACCOUNT_STATUS=$accountStatus")
     Write-Info "초안을 열었습니다. Outlook에서 확인 후 보내세요."
   } else {
     [void]$draft.Send()

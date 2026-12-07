@@ -107,15 +107,6 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  if (body.saveRecipients) {
-    await writePeriodMailSettings({
-      recipients: emails,
-      cc: ccEmails,
-      outlookFrom: fromAddress,
-      defaultSubjectPrefix: saved.defaultSubjectPrefix,
-    });
-  }
-
   const entries = await prisma.scheduleEntry.findMany({
     where: {
       deliveryDate: { gte: start, lte: end },
@@ -170,6 +161,16 @@ export async function POST(request: NextRequest) {
     })),
   ]);
 
+  // Older clients request saving here; wait until the package is ready.
+  if (body.saveRecipients) {
+    await writePeriodMailSettings({
+      recipients: emails,
+      cc: ccEmails,
+      outlookFrom: fromAddress,
+      defaultSubjectPrefix: saved.defaultSubjectPrefix,
+    });
+  }
+
   const zipName = outlookPeriodPackageZipName(start, end);
   const encoded = encodeURIComponent(zipName);
   return new Response(Buffer.from(zip), {
@@ -181,4 +182,28 @@ export async function POST(request: NextRequest) {
       "X-Dispatch-Outlook-To": emails.join(","),
     },
   });
+}
+
+/** Save only after the client has successfully opened a draft or downloaded a package. */
+export async function PUT(request: NextRequest) {
+  const body = (await request.json().catch(() => null)) as {
+    recipients?: string; cc?: string; fromAddress?: string;
+  } | null;
+  if (!body || typeof body.recipients !== "string" || typeof body.cc !== "string" || typeof body.fromAddress !== "string") {
+    return Response.json({ error: "메일 설정이 올바르지 않습니다." }, { status: 400 });
+  }
+  const to = normalizeRecipients(parseRecipientList(body.recipients));
+  const cc = normalizeRecipients(parseRecipientList(body.cc));
+  const from = normalizeRecipients([body.fromAddress]);
+  if (!to.emails.length || to.invalid.length || cc.invalid.length || from.invalid.length || from.emails.length !== 1) {
+    return Response.json({ error: "메일 주소를 확인하세요." }, { status: 400 });
+  }
+  const saved = await readPeriodMailSettings();
+  await writePeriodMailSettings({
+    recipients: to.emails,
+    cc: cc.emails.filter((email) => !to.emails.includes(email)),
+    outlookFrom: from.emails[0]!,
+    defaultSubjectPrefix: saved.defaultSubjectPrefix,
+  });
+  return Response.json({ ok: true });
 }

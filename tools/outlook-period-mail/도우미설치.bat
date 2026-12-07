@@ -9,11 +9,7 @@ if not defined PYTHONW (
   pause
   exit /b 1
 )
-if not exist "%DEST%" mkdir "%DEST%"
-copy /y "%~dp0desktop_helper.py" "%DEST%\desktop_helper.py" >nul || goto error
-copy /y "%~dp0Open-OutlookDraft.ps1" "%DEST%\Open-OutlookDraft.ps1" >nul || goto error
-powershell -NoProfile -Command "$w = New-Object -ComObject WScript.Shell; $s = $w.CreateShortcut((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\Dispatch Outlook Helper.lnk')); $s.TargetPath = $env:PYTHONW; $s.Arguments = ('"' + $env:DEST + '\desktop_helper.py"'); $s.WorkingDirectory = $env:DEST; $s.Save()" || goto error
-start "" "%PYTHONW%" "%DEST%\desktop_helper.py"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install-Helper.ps1" || goto error
 echo 설치 완료. 이후 Windows 로그인 시 자동 실행됩니다.
 echo 배차 웹에서 Outlook 초안 열기를 눌러 확인하세요.
 pause

@@ -290,7 +290,7 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
           cc,
           subject: subject.trim() || undefined,
           note,
-          saveRecipients,
+          saveRecipients: false,
           displayOnly: true,
           imageBase64,
         }),
@@ -317,9 +317,18 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
         } catch {
           throw new Error("PC 메일 도우미에 연결할 수 없습니다. 도우미가 실행 중인지, 브라우저의 로컬 네트워크 접근이 허용되어 있는지 확인하세요.");
         }
-        const result = (await localResponse.json().catch(() => ({}))) as { error?: string };
+        const result = (await localResponse.json().catch(() => ({}))) as { error?: string; helperVersion?: number; accountStatus?: string };
         if (!localResponse.ok) throw new Error(result.error || "Outlook 초안을 열지 못했습니다.");
-        setMessage({ tone: "ok", text: "Outlook 초안을 열었습니다. 받는 사람과 첨부 파일을 확인한 후 직접 보내세요." });
+        const saved = await saveOutlookRecipients();
+        const accountWarning = result.accountStatus === "matched"
+          ? ""
+          : result.accountStatus === "unmatched"
+            ? " 입력한 보내는 계정을 Outlook에서 찾지 못했습니다. 초안에서 보내는 사람을 직접 선택하세요."
+            : " 보내는 계정 일치 여부를 확인하지 못했습니다. 도우미를 최신 버전으로 설치하고 초안에서 보내는 사람을 확인하세요.";
+        setMessage({
+          tone: accountWarning || !saved ? "error" : "ok",
+          text: `Outlook 초안을 열었습니다. 받는 사람과 첨부 파일을 확인한 후 직접 보내세요.${accountWarning}${saved ? "" : " 수신자 기본값은 저장하지 못했습니다."}`,
+        });
         return;
       }
       const disposition = res.headers.get("Content-Disposition") ?? "";
@@ -335,9 +344,11 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
       anchor.click();
       URL.revokeObjectURL(url);
 
+      const saved = await saveOutlookRecipients();
+
       setMessage({
-        tone: "ok",
-        text: "ZIP 받음(기간 전체 표 사진 1장 + 엑셀). ① 압축 해제 ②「메일초안열기.bat」실행 ③ Outlook에서 확인 후 보내기.",
+        tone: saved ? "ok" : "error",
+        text: `ZIP 받음(기간 전체 표 사진 1장 + 엑셀). ① 압축 해제 ②「메일초안열기.bat」실행 ③ Outlook에서 확인 후 보내기.${saved ? "" : " 수신자 기본값은 저장하지 못했습니다."}`,
       });
     } catch (error) {
       setMessage({
@@ -346,6 +357,20 @@ export function PeriodSharePanel({ boardDate }: { boardDate: string }) {
       });
     } finally {
       setOutlookBusy(false);
+    }
+  }
+
+  async function saveOutlookRecipients(): Promise<boolean> {
+    if (!saveRecipients) return true;
+    try {
+      const response = await fetch("/api/schedule/period-mail-outlook", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipients, cc, fromAddress: fromAddress.trim() }),
+      });
+      return response.ok;
+    } catch {
+      return false;
     }
   }
 

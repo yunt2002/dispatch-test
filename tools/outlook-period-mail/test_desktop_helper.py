@@ -59,12 +59,20 @@ class PackageTests(unittest.TestCase):
                 response.read()
                 run.assert_not_called()
                 headers["Origin"] = "https://dispatch-test1.vercel.app"
-                connection.request("POST", "/draft", package(mail), headers)
-                response = connection.getresponse()
-                self.assertEqual(response.status, 200)
-                self.assertEqual(response.getheader("Access-Control-Allow-Origin"), headers["Origin"])
-                response.read()
-                run.assert_called_once()
+                for output, expected in [
+                    (b"DISPATCH_ACCOUNT_STATUS=matched\r\n", "matched"),
+                    (b"DISPATCH_ACCOUNT_STATUS=unmatched\r\n", "unmatched"),
+                    (b"", "unknown"),
+                ]:
+                    run.return_value.stdout = output
+                    connection.request("POST", "/draft", package(mail), headers)
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.getheader("Access-Control-Allow-Origin"), headers["Origin"])
+                    payload = json.loads(response.read())
+                    self.assertEqual(payload["accountStatus"], expected)
+                    self.assertEqual(payload["helperVersion"], 2)
+                self.assertEqual(run.call_count, 3)
                 connection.close()
         finally:
             server.shutdown()

@@ -13,6 +13,7 @@ ORIGINS = {"https://dispatch-test1.vercel.app", "http://localhost:3000"}
 MAX_BYTES = 40 * 1024 * 1024
 ROOT = Path(__file__).resolve().parent
 LOCK = threading.Lock()
+HELPER_VERSION = 2
 
 
 def unpack_package(data, directory):
@@ -78,6 +79,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Private-Network", "true")
         self.end_headers()
 
+    def do_GET(self):
+        if self.path != "/health" or self.headers.get("Host") != "127.0.0.1:47831":
+            return self.respond(404, {"error": "Not found"})
+        self.respond(200, {"helperVersion": HELPER_VERSION})
+
     def do_POST(self):
         if not self.allowed() or self.path != "/draft":
             return self.respond(403, {"error": "허용되지 않은 요청입니다."})
@@ -104,7 +110,14 @@ class Handler(BaseHTTPRequestHandler):
                         raise RuntimeError("Outlook 초안을 열지 못했습니다. 클래식 Outlook 실행 및 로그인 상태를 확인하세요.")
             finally:
                 LOCK.release()
-            self.respond(200, {"ok": True})
+            output = result.stdout or b""
+            if b"DISPATCH_ACCOUNT_STATUS=matched" in output:
+                account_status = "matched"
+            elif b"DISPATCH_ACCOUNT_STATUS=unmatched" in output:
+                account_status = "unmatched"
+            else:
+                account_status = "unknown"
+            self.respond(200, {"ok": True, "helperVersion": HELPER_VERSION, "accountStatus": account_status})
         except (ValueError, zipfile.BadZipFile, UnicodeError, json.JSONDecodeError) as exc:
             self.respond(400, {"error": str(exc) or "패키지를 읽지 못했습니다."})
         except Exception:
