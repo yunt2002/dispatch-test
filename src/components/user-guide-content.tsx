@@ -317,10 +317,18 @@ export const USER_GUIDE_SECTIONS = [
           홈 <strong>내보내기</strong>에는 <strong>납품일정(호차별·당일)</strong>,{" "}
           <strong>이 달 / 전체(개정안 양식)</strong>이 있습니다. 개정안 엑셀의{" "}
           <strong>PLT</strong>·<strong>용차비용</strong>은 다시 등록할 때도 유지됩니다.
-          확정 탭 <strong>운송 금액</strong>은 내보내기에 넣지 않습니다. 기간 메일은 홈{" "}
-          <strong>기간 공유</strong>에서 <strong>Outlook용 패키지</strong>를 받아 압축 해제한 뒤{" "}
-          <strong>메일초안열기.bat</strong>로 Outlook 초안을 엽니다.
+          확정 탭 <strong>운송 금액</strong>은 내보내기에 넣지 않습니다.
         </p>
+        <p><strong>기간 일정표를 Outlook으로 보내기</strong></p>
+        <p>처음 한 번만 Windows PC에 메일 도우미를 설치합니다. 클래식 Outlook과 Python 3이 설치되어 있어야 합니다.</p>
+        <ol>
+          <li>홈 <strong>기간 공유 → PC 메일 도우미 설치 파일 받기</strong>를 누릅니다.</li>
+          <li>받은 ZIP을 압축 해제하고 <strong>도우미설치.bat</strong>을 실행합니다. 설치가 끝나면 도우미는 Windows 로그인 시 자동으로 실행됩니다.</li>
+          <li>기간 공유에서 시작일·종료일, 보내는 사람, 받는 사람과 참조를 확인하고 <strong>Outlook 초안 열기</strong>를 누릅니다.</li>
+          <li>Outlook에 열린 초안의 보내는 계정, 수신자·참조, 일정표 사진과 엑셀 첨부를 확인하고 직접 <strong>보내기</strong>를 누릅니다.</li>
+        </ol>
+        <p>두 번째부터는 매번 설치하거나 ZIP을 받을 필요가 없습니다. 도우미가 연결되지 않으면 실행 여부를 확인하고, 브라우저가 로컬 네트워크 접근을 물으면 허용합니다. 도우미를 업데이트한 후에는 Windows에 다시 로그인하세요.</p>
+        <p>도우미를 사용할 수 없다면 <strong>Outlook용 패키지 받기</strong>로 ZIP을 받아 압축을 풀고 <strong>메일초안열기.bat</strong>을 실행할 수 있습니다. 이 대안은 메일을 만들 때마다 새 ZIP이 필요합니다. 예전에 받은 설치 파일에서 오류가 나면 설치 ZIP을 다시 받아 사용하세요.</p>
       </>
     ),
   },
