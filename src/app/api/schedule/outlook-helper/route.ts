@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 
 export function GET() {
   const root = join(process.cwd(), "tools", "outlook-period-mail");
-  const files = ["도우미설치.bat", "desktop_helper.py", "Open-OutlookDraft.ps1", "Install-Helper.ps1", "Install-Helper-UI.ps1"];
+  const files = ["도우미설치.bat", "desktop_helper.py", "Open-OutlookDraft.ps1", "Install-Helper.ps1", "Install-Helper-UI.ps1", "Install-Python.ps1"];
   const zip = buildZipStore(files.map((name) => ({
     name,
     data: name.endsWith(".bat")

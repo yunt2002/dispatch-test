@@ -320,7 +320,7 @@ export const USER_GUIDE_SECTIONS = [
           확정 탭 <strong>운송 금액</strong>은 내보내기에 넣지 않습니다.
         </p>
         <p><strong>기간 일정표를 Outlook으로 보내기</strong></p>
-        <p>처음 한 번만 Windows PC에 메일 도우미를 설치합니다. 클래식 Outlook과 Python 3이 설치되어 있어야 합니다.</p>
+        <p>처음 한 번만 Windows PC에 메일 도우미를 설치합니다. 클래식 Outlook이 필요하며, Python이 없으면 인터넷에서 공식 Python을 내려받아 함께 설치합니다.</p>
         <ol>
           <li>홈 <strong>기간 공유 → PC 메일 도우미 설치 파일 받기</strong>를 누릅니다.</li>
           <li>받은 ZIP을 압축 해제하고 <strong>도우미설치.bat</strong>을 실행한 뒤 설치 창에서 <strong>설치 시작</strong>을 누릅니다. 정상 실행 확인 후 설치 완료가 표시되며, 이후 Windows 로그인 시 자동으로 실행됩니다.</li>
