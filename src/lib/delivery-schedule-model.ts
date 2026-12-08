@@ -197,6 +197,27 @@ export function sortDeliveryRows(rows: DeliveryExportRow[]): DeliveryExportRow[]
   });
 }
 
+/** 메일에서는 같은 물류·직원의 업체들을 인접하게 모은다. */
+export function sortPeriodMailRows(rows: DeliveryExportRow[]): DeliveryExportRow[] {
+  return sortDeliveryRows(rows).sort((a, b) =>
+    a.deliveryDate.localeCompare(b.deliveryDate) ||
+    logisticsSortRank(a) - logisticsSortRank(b) ||
+    logisticsFromEntry(a).localeCompare(logisticsFromEntry(b), "ko") ||
+    (a.staff ?? "").trim().localeCompare((b.staff ?? "").trim(), "ko"),
+  );
+}
+
+/** 메일의 물류·직원은 날짜와 두 표기가 모두 같을 때만 함께 합친다. */
+export function periodMailMergeSpanMap(rows: DeliveryExportRow[]) {
+  const base = deliveryMergeSpanMap(rows);
+  const groupSpans = deliveryMergeRowSpans(rows, (row) => {
+    const logistics = logisticsFromEntry(row);
+    const staff = (row.staff ?? "").trim();
+    return logistics && staff ? JSON.stringify([row.deliveryDate, logistics, staff]) : "";
+  });
+  return { ...base, 물류: groupSpans, 납품직원: groupSpans };
+}
+
 /** 화면·엑셀 공통 행 값 (개정안 열 순서). */
 export function deliveryRowValues(
   row: DeliveryExportRow,

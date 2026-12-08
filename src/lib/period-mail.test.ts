@@ -10,6 +10,7 @@ import {
   periodMailRangeLabel,
 } from "./period-mail-body";
 import { parsePeriodMailPngBase64, PERIOD_MAIL_PNG_MAX_BYTES } from "./period-mail-image";
+import { periodMailMergeSpanMap, sortPeriodMailRows } from "./delivery-schedule-model";
 import {
   defaultPeriodMailCcEmails,
   defaultPeriodMailToEmails,
@@ -20,6 +21,26 @@ import {
   resolveSavedPeriodMailCc,
   shouldUseFactoryPeriodMailTo,
 } from "./period-mail-shared";
+
+describe("period mail table", () => {
+  it("업체가 달라도 같은 날짜·물류·담당자를 모으되 다른 값이나 빈 값은 합치지 않는다", () => {
+    const base = { deliveryDate: "2026-12-08", locationName: "인천", logistics: "1호차" };
+    const rows = sortPeriodMailRows([
+      { ...base, customerName: "가", staff: "홍길동" },
+      { ...base, customerName: "나", staff: "김담당" },
+      { ...base, customerName: "다", staff: "홍길동" },
+      { ...base, customerName: "라", staff: "" },
+      { ...base, customerName: "마", staff: "" },
+      { ...base, customerName: "바", staff: "홍길동", logistics: "2호차" },
+      { ...base, customerName: "사", staff: "홍길동", deliveryDate: "2026-12-09" },
+    ]);
+    assert.deepEqual(rows.map((row) => row.customerName), ["라", "마", "나", "가", "다", "바", "사"]);
+    const spans = periodMailMergeSpanMap(rows);
+    assert.deepEqual(spans.물류, [1, 1, 1, 2, 0, 1, 1]);
+    assert.deepEqual(spans.납품직원, [1, 1, 1, 2, 0, 1, 1]);
+    assert.deepEqual(spans.업체명, [1, 1, 1, 1, 1, 1, 1]);
+  });
+});
 
 describe("period mail body", () => {
   it("formats zero-padded weekday dates for the body", () => {

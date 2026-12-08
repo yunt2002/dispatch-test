@@ -2,9 +2,9 @@
 
 import { forwardRef, useMemo } from "react";
 import {
-  deliveryMergeSpanMap,
+  periodMailMergeSpanMap,
   deliveryRowValues,
-  sortDeliveryRows,
+  sortPeriodMailRows,
   type DeliveryExportRow,
 } from "@/lib/delivery-schedule-model";
 import { formatNumber } from "@/lib/format";
@@ -51,7 +51,7 @@ function cellText(value: string | number | null | undefined) {
 }
 
 function prepareRows(entries: DeliveryExportRow[]) {
-  return sortDeliveryRows(
+  return sortPeriodMailRows(
     entries.map((entry) => {
       const family = matchProductLoading(entry.productCode ?? null, entry.productName ?? null);
       return {
@@ -67,7 +67,7 @@ function prepareRows(entries: DeliveryExportRow[]) {
 export const PeriodMailTable = forwardRef<HTMLDivElement, { entries: DeliveryExportRow[]; rangeLabel: string }>(
   function PeriodMailTable({ entries, rangeLabel }, ref) {
     const rows = useMemo(() => prepareRows(entries), [entries]);
-    const mergeSpans = useMemo(() => deliveryMergeSpanMap(rows), [rows]);
+    const mergeSpans = useMemo(() => periodMailMergeSpanMap(rows), [rows]);
 
     return (
       <div ref={ref} className="period-mail-table-capture" data-period-mail-capture="1">
