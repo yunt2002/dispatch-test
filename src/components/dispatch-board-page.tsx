@@ -517,17 +517,18 @@ export default async function HomePage({
       <header className="dispatch-page-head">
         <div>
           <p className="dispatch-eyebrow">DAILY DELIVERY BOARD</p>
-          <h1>배차 관리</h1>
-          <p>{headCopy}</p>
+          <h1>{params.share === "period" ? "기간 공유" : "배차 관리"}</h1>
+          <p>{params.share === "period" ? "기간별 납품 일정을 확인하고 메일을 준비합니다." : headCopy}</p>
         </div>
-        <div className="dispatch-head-actions">
+        {params.share !== "period" ? <div className="dispatch-head-actions">
           <ScheduleRegisterDialog date={date} />
           <ExportMenu date={date} />
-        </div>
+        </div> : null}
       </header>
 
       <PeriodSharePanel boardDate={date} />
 
+      {params.share !== "period" ? <>
       <ErrorText message={params.error} />
       <SuccessText message={params.ok} />
       {params.notice && params.excelRetry ? (
@@ -888,6 +889,7 @@ export default async function HomePage({
         </div>
       )}
       </SupplyPlanSyncProvider>
+      </> : null}
     </div>
   );
 }

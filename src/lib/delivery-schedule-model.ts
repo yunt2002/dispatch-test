@@ -145,6 +145,18 @@ export function logisticsMergeKey(row: DeliveryExportRow): string {
   return `${row.deliveryDate}|${row.customerName || ""}|${logisticsFromEntry(row)}`;
 }
 
+/** 화면에 보이는 물류 표기를 기준으로 날짜 안에서 운송 수단을 모은다. */
+function logisticsSortRank(row: DeliveryExportRow): number {
+  const text = logisticsFromEntry(row).replace(/\s+/g, "");
+  if (!text) return 6;
+  if (/택배|경동|로젠|한진|대한통운|쿠팡/i.test(text)) return 4;
+  if (/용차|외부차|차대/.test(text)) return 3;
+  if (/^1호(?:차|차량)?(?:$|[^0-9])/.test(text)) return 0;
+  if (/^2호(?:차|차량)?(?:$|[^0-9])/.test(text)) return 1;
+  if (/스타리아|스타리|staria/i.test(text)) return 2;
+  return 5;
+}
+
 /** 화면·엑셀 공통: 일자/업체/위치/물류·직원·용차비 병합 span */
 export function deliveryMergeSpanMap(rows: DeliveryExportRow[]): Partial<
   Record<(typeof DELIVERY_HEADERS)[number], number[]>
@@ -153,16 +165,16 @@ export function deliveryMergeSpanMap(rows: DeliveryExportRow[]): Partial<
     일자: deliveryMergeRowSpans(rows, (row) => row.deliveryDate),
     업체명: deliveryMergeRowSpans(
       rows,
-      (row) => `${row.deliveryDate}|${row.customerName || ""}`,
+      (row) => `${row.deliveryDate}|${logisticsSortRank(row)}|${row.customerName || ""}`,
     ),
     업체위치: deliveryMergeRowSpans(
       rows,
-      (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.locationName || ""}`,
+      (row) => `${row.deliveryDate}|${logisticsSortRank(row)}|${row.customerName || ""}|${row.locationName || ""}`,
     ),
     물류: deliveryMergeRowSpans(rows, logisticsMergeKey),
     납품직원: deliveryMergeRowSpans(
       rows,
-      (row) => `${row.deliveryDate}|${row.customerName || ""}|${row.staff ?? ""}`,
+      (row) => `${row.deliveryDate}|${logisticsSortRank(row)}|${row.customerName || ""}|${row.staff ?? ""}`,
     ),
     용차비용: deliveryMergeRowSpans(rows, (row) => {
       const fare = resolveCharterFare(row);
@@ -175,6 +187,8 @@ export function sortDeliveryRows(rows: DeliveryExportRow[]): DeliveryExportRow[]
   return [...rows].sort((a, b) => {
     const byDate = a.deliveryDate.localeCompare(b.deliveryDate);
     if (byDate !== 0) return byDate;
+    const byTransport = logisticsSortRank(a) - logisticsSortRank(b);
+    if (byTransport !== 0) return byTransport;
     const byCustomer = (a.customerName || "").localeCompare(b.customerName || "", "ko");
     if (byCustomer !== 0) return byCustomer;
     const byLocation = (a.locationName || "").localeCompare(b.locationName || "", "ko");

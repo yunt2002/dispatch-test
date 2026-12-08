@@ -19,6 +19,34 @@ import {
 } from "./delivery-export";
 
 describe("delivery excel export", () => {
+  it("날짜별로 1호·2호·스타리아·용차·택배를 모으고 같은 업체 품목을 붙인다", () => {
+    const base = { deliveryDate: "2026-12-08", locationName: "인천" };
+    const rows = sortDeliveryRows([
+      { ...base, customerName: "가", productName: "택배", logistics: "경동택배" },
+      { ...base, customerName: "다", productName: "2호", logistics: "2호차" },
+      { ...base, customerName: "나", productName: "용차", logistics: "용차 (동해화물)" },
+      { ...base, customerName: "가", productName: "1호-1", logistics: "1호 차량(4t)" },
+      { ...base, customerName: "가", productName: "1호-2", logistics: "1호차" },
+      { ...base, customerName: "가", productName: "스타리아", logistics: "스타리아" },
+      { ...base, customerName: "가", productName: "기타", logistics: "별도 운송" },
+      { ...base, customerName: "가", productName: "미정", logistics: "" },
+      { ...base, deliveryDate: "2026-12-07", customerName: "나", productName: "전날 택배", logistics: "택배" },
+    ]);
+    assert.deepEqual(rows.map((row) => row.productName), ["전날 택배", "1호-1", "1호-2", "2호", "스타리아", "용차", "택배", "기타", "미정"]);
+  });
+
+  it("같은 업체의 다른 운송 수단은 업체·직원 셀을 합치지 않는다", () => {
+    const rows = sortDeliveryRows([
+      { deliveryDate: "2026-12-08", customerName: "가상 업체", locationName: "인천", logistics: "2호차", staff: "담당자" },
+      { deliveryDate: "2026-12-08", customerName: "가상 업체", locationName: "인천", logistics: "1호차", staff: "담당자" },
+      { deliveryDate: "2026-12-08", customerName: "가상 업체", locationName: "인천", logistics: "1호차", staff: "담당자" },
+    ]);
+    const spans = deliveryMergeSpanMap(rows);
+    assert.deepEqual(spans.업체명, [2, 0, 1]);
+    assert.deepEqual(spans.업체위치, [2, 0, 1]);
+    assert.deepEqual(spans.납품직원, [2, 0, 1]);
+  });
+
   it("merges same-day company location and logistics spans", () => {
     const rows = sortDeliveryRows([
       {
